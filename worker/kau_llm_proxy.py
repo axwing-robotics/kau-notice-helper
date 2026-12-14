@@ -188,7 +188,9 @@ def call_upstream(cfg, mode, user):
         "messages": [{"role": "system", "content": SYSTEM[mode]}, {"role": "user", "content": user}],
         "max_tokens": 700 if mode == "rewrite" else 400,
     }
-    if cfg.reasoning:
+    if cfg.reasoning in ("off", "disabled", "none"):
+        body["thinking"] = {"type": "disabled"}   # 추론을 끄면 약 3초, 켜면(low) 7~13초
+    elif cfg.reasoning:
         body["reasoning_effort"] = cfg.reasoning
     req = urllib.request.Request(cfg.url, data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json", "Authorization": "Bearer " + cfg.key})

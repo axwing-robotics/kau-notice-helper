@@ -1,6 +1,6 @@
 # 언어모델 프록시 (네이버 클라우드 서버 배포본)
 
-구조: 브라우저(GitHub Pages) -> `https://kau.211-233-211-203.sslip.io/llm` (Caddy, 자동 HTTPS) -> `kau_llm_proxy.py`(127.0.0.1:8793, 키는 환경변수) -> Kimi API(kimi-k3.1-pro, 추론 강도 low).
+구조: 브라우저(GitHub Pages) -> `https://kau.211-233-211-203.sslip.io/llm` (Caddy, 자동 HTTPS) -> `kau_llm_proxy.py`(127.0.0.1:8793, 키는 환경변수) -> Kimi API(kimi-k3.1-pro, 추론 끔: 약 3초).
 
 `kau_llm_proxy.py`는 파이썬 표준 라이브러리만 쓴다. 이 폴더의 `llm_proxy.js`(Cloudflare Worker용)는 같은 규격의 대안 구현이다.
 
