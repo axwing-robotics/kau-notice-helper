@@ -1,0 +1,22 @@
+[Unit]
+Description=KAU notice helper LLM proxy (team Xwing, KAU AI Builders Challenge)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kauproxy
+Group=kauproxy
+EnvironmentFile=/etc/kau-proxy.env
+ExecStart=/usr/bin/python3 -I /opt/kau-proxy/kau_llm_proxy.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/kau-proxy
+MemoryMax=120M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

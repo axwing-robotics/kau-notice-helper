@@ -85,7 +85,7 @@
       paint(); bar.prepend(btn);
     }
     const fine = d.querySelector('.fine');
-    if (fine && !d.getElementById('llmFine')) fine.append(' ', h('span', { id: 'llmFine', text: '위쪽 ‘AI 문장’이 켜져 있으면, 학번·전화번호·메일을 가린 질문과 공개 공지 발췌가 AI 서버로 전송돼요. 끄면 아무것도 보내지 않아요.' }));
+    if (fine && !d.getElementById('llmFine')) fine.append(' ', h('span', { id: 'llmFine', text: '위쪽 ‘AI 문장’이 켜져 있으면, 학번·전화번호·메일을 가린 질문과 공개 공지 발췌가 AI 서버(Moonshot AI의 Kimi API, 우리 팀 서버를 거침)로 전송돼요. 끄면 아무것도 보내지 않아요.' }));
   }
 
   // app.js가 답을 그린 직후 부른다. ctx = { r, el, ask(q, opt), render(r2) -> element, askOpt }

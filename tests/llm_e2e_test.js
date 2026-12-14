@@ -109,7 +109,7 @@ async function main() {
 
     // ── (vii) config.js 자동 연결(브라우저 없이 vm으로)
     { const src = fs.readFileSync(path.join(P, 'config.js'), 'utf8');
-      const run = (endpoint, search, hasLib) => { const ev = []; const win = {}; if (hasLib !== false) win.KauLLM = L; const ctx = { window: win, location: { search: search || '' }, document: { addEventListener: (n, f) => ev.push([n, f]) }, URLSearchParams }; vm.runInNewContext(src.replace("window.KAU_LLM_ENDPOINT = '';", 'window.KAU_LLM_ENDPOINT = ' + JSON.stringify(endpoint) + ';'), ctx); return { win, ev }; };
+      const run = (endpoint, search, hasLib) => { const ev = []; const win = { KAU_LLM_ENDPOINT: endpoint }; if (hasLib !== false) win.KauLLM = L; const ctx = { window: win, location: { search: search || '' }, document: { addEventListener: (n, f) => ev.push([n, f]) }, URLSearchParams }; vm.runInNewContext(src, ctx); return { win, ev }; };
       let x = run('', ''); rec('(vii) config.js: 엔드포인트가 비어 있으면 KAU_LLM은 null(꺼짐)', x.win.KAU_LLM === null && x.win.KAU_LLM_ENDPOINT === '');
       x = run('https://kau-llm.example.workers.dev/', ''); rec('(vii) config.js: 엔드포인트가 있으면 KAU_LLM이 makeClient 함수', typeof x.win.KAU_LLM === 'function' && x.win.KAU_LLM.endpoint === 'https://kau-llm.example.workers.dev/');
       x = run('', '?llm=http://127.0.0.1:8787/?scenario=normal'); rec('(vii) config.js: ?llm= 로 loopback 주소를 시험용으로 쓸 수 있다', typeof x.win.KAU_LLM === 'function');

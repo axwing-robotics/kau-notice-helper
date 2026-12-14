@@ -1,0 +1,16 @@
+# 기존 Caddyfile 끝에 덧붙인다(앞서 caddy validate 로 검증한 뒤 reload). 주소는 서버 공인 IP를 sslip.io 형태로 쓴 예이다.
+kau.211-233-211-203.sslip.io {
+    encode gzip
+    @llm path /llm /health
+    handle @llm {
+        reverse_proxy 127.0.0.1:8793
+    }
+    handle {
+        respond "not found" 404
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        -Server
+    }
+}
