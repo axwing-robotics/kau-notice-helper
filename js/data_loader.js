@@ -157,6 +157,7 @@
     const get = makeFetcher(base, f);
     const mode = opt.mode || root.KAU_DATA_MODE || 'auto';
     const common = [get('alias.json'), get('menus.json'), get('contacts.json'), get('changes.json').catch(() => [])];
+    common.forEach(pr => pr.catch(() => {})); // 본문 파일(corpus)을 못 읽어 먼저 던져도 이 요청들의 늦은 실패가 '처리 안 된 거부'로 남지 않게 한다(아래 await Promise.all이 원래 오류를 그대로 던진다)
     let ix = null, corpus = null;
     if (mode === 'slim' || mode === 'auto') {
       try { ix = await get('corpus_index.json'); } catch (e) { if (mode === 'slim') throw e; }

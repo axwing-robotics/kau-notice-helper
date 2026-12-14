@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- 스크립트는 같은 출처 파일만. 언어모델 프록시(connect-src)와 시험용 loopback(?llm=)만 밖으로 연결할 수 있다.
+     style-src의 'unsafe-inline'은 js/llm_ui.js가 실행 중에 <style>을 넣기 때문에 필요하다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://kau.211-233-211-203.sslip.io http://127.0.0.1:* http://localhost:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>KAU 공지 도우미 · 일반공지·학사공지</title>
 <meta name="description" content="한국항공대학교 일반공지와 학사공지를 읽고, 지금 신청할 수 있는지 날짜까지 계산해서 원문 링크와 함께 답합니다.">
 <link rel="icon" type="image/png" href="assets/maha_favicon.png">
@@ -51,6 +55,7 @@
 
 <script src="js/engine_v3.js"></script>
 <script src="config.js"></script>
+<script src="js/pii_mask.js"></script>
 <script src="js/agent.js"></script>
 <script src="js/llm_adapter.js"></script>
 <script src="js/llm_ui.js"></script>

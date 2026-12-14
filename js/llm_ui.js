@@ -14,9 +14,12 @@
     const adapter = o.adapter, storage = o.storage;
     const getClient = o.getClient || (() => null);
     const log = o.log || (() => {});
+    // 검색어 바꾸기(못 찾은 질문): 실제 Kimi로 블라인드 못 찾음 20건을 재 보니 바꾼 뒤 1위 정답 11/19로, 기존 '제목이 비슷한 공지' 목록(15/20)보다 낮았다. 그래서 기본은 꺼 두고, 옵션 expand 가 true 일 때만 쓴다.
+    const expandOn = () => (typeof o.expand === 'function' ? !!o.expand() : !!o.expand);
     const get = () => { try { return storage ? storage.getItem(KEY) : null; } catch (e) { return null; } };
     return {
       available: () => typeof getClient() === 'function',
+      expandEnabled: () => expandOn(),
       isOn() { return get() !== '0'; },
       setOn(on) { try { if (storage) storage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* 저장소 사용 불가: 이번 화면에서만 */ } },
       active() { return this.available() && this.isOn(); },
@@ -30,6 +33,7 @@
       },
       // 못 찾은 질문의 검색어 바꾸기
       async assist(ans, askFn, askOpt) {
+        if (!expandOn()) return { used: false, why: '검색어 바꾸기 꺼짐(기본)', skipped: true };
         if (!this.active()) return { used: false, why: this.available() ? '꺼짐' : '미연결', skipped: true };
         if (!ans || ans.kind !== 'none') return { used: false, why: '대상 아님', skipped: true };
         const r = await adapter.searchAssist(ans, getClient(), askFn, { askOpt: askOpt || {} });
@@ -59,6 +63,7 @@
       storage: (() => { try { return w.localStorage; } catch (e) { return null; } })(),
       getClient: () => { if (!w.KAU_LLM && typeof w.KAU_LLM_CONNECT === 'function') w.KAU_LLM_CONNECT(); return typeof w.KAU_LLM === 'function' ? w.KAU_LLM : null; },
       log: m => { try { console.info('[KAU LLM] ' + m); } catch (e) { /* 콘솔 없음 */ } },
+      expand: () => w.KAU_LLM_EXPAND === true,   // 기본 꺼짐(config.js 설명 참조)
     });
     return CTRL;
   }
@@ -79,7 +84,7 @@
     const bar = d.querySelector('.top-actions');
     if (bar && !d.getElementById('btnLlm')) {
       const label = h('span', { class: 'lbl' });
-      const btn = h('button', { type: 'button', id: 'btnLlm', class: 'btn-quiet llm-sw', role: 'switch', 'aria-label': 'AI 문장 쓰기', title: 'AI가 답 문장을 다듬고, 못 찾은 질문의 검색어를 바꿔요. 끄면 AI 서버로 아무것도 보내지 않아요.' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), label);
+      const btn = h('button', { type: 'button', id: 'btnLlm', class: 'btn-quiet llm-sw', role: 'switch', 'aria-label': 'AI 문장 쓰기', title: 'AI가 답 문장을 다듬어요. 끄면 AI 서버로 아무것도 보내지 않아요.' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), label);
       const paint = () => { const on = C.isOn(); btn.setAttribute('aria-checked', on ? 'true' : 'false'); label.textContent = 'AI 문장 ' + (on ? '켜짐' : '꺼짐'); };
       btn.addEventListener('click', () => { C.setOn(!C.isOn()); paint(); });
       paint(); bar.prepend(btn);
@@ -95,6 +100,7 @@
       const { h } = dom();
       const r = ctx.r, el = ctx.el;
       if (r.kind === 'none') {
+        if (!C.expandEnabled()) return;   // 검색어 바꾸기는 기본 꺼짐
         const pend = h('p', { class: 'llm-pending', role: 'status', text: '다른 검색어로 다시 찾아보는 중이에요…' });
         el.prepend(pend);
         C.assist(r, ctx.ask, ctx.askOpt).then(o => {
@@ -128,7 +134,7 @@
   function statusNote() {
     const C = ctrl();
     if (!C.available()) return '답 문장은 코드가 공지 본문에서 읽은 값으로 조립해요. 언어모델(AI)은 지금 연결돼 있지 않아요.';
-    return '답 문장은 코드가 공지 본문에서 읽은 값으로 조립해요. 위쪽 ‘AI 문장’이 켜져 있으면 AI가 문장을 다듬고 못 찾은 질문의 검색어를 바꾸는 데만 쓰여요. AI 문장은 날짜·숫자·링크·신청 상태를 코드로 대조해 통과한 것만 보여 주고, 켜고 끄는 건 위쪽 스위치로 해요.' + (C.isOn() ? '' : ' (지금은 꺼져 있어요)');
+    return '답 문장은 코드가 공지 본문에서 읽은 값으로 조립해요. 위쪽 ‘AI 문장’이 켜져 있으면 AI는 답 문장을 다듬는 데만 쓰여요(검색 순위와 날짜는 건드리지 않아요). AI 문장은 날짜·숫자·링크·신청 상태를 코드로 대조해 통과한 것만 보여 주고, 켜고 끄는 건 위쪽 스위치로 해요.' + (C.isOn() ? '' : ' (지금은 꺼져 있어요)');
   }
 
   const api = { makeController, after, mount, statusNote, KEY };

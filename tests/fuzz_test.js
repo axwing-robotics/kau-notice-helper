@@ -106,7 +106,7 @@ function cardInv(c, today, hm, ctx) {
   if (c.kind === 'menu') return;
   const doc = ag.byId.get(c.id);
   if (!doc) return fail('카드 id가 말뭉치에 없음', c.id, repro);
-  const s = c.status || {}, L = String(s.label || '');
+  const s = c.status || {}, L = String(s.label || '').replace(/ · 이미지에서 읽음, 확인 필요$/, ''); // 합친 코드는 이미지(OCR)에서 읽은 날짜 뒤에 이 안내를 붙인다. 상태와 맞는지는 안내를 뺀 부분으로 본다
   if (!STATES.has(s.state)) fail('알 수 없는 상태 값', String(s.state), repro);
   if (/NaN|undefined|null|D--|--|\[object/.test(L + (c.period ? c.period.text : ''))) fail('표기에 NaN·undefined 등이 섞임', L + ' | ' + (c.period && c.period.text), repro);
   if (typeof c.title !== 'string' || !c.title) fail('제목이 비었다', c.id, repro);
@@ -279,6 +279,6 @@ for (const c of codes) {
   console.log(`  FAIL  [불변식] ${c} (${f.n}건)\n      ` + f.samples.join('\n      '));
 }
 check('불변식 위반 0건 (질문 퍼즈 ' + qFails + '건, 전체 ' + failTotal + '건)', failTotal === 0, codes.join(', '));
-knownDefect('DEF-23', '말뭉치 n7117: 마감이 지난 뒤 "2024년 5월부터"(지원조건 줄)가 신청 예정으로 읽힘', !(KNOWN['DEF-23'] && KNOWN['DEF-23'].n), KNOWN['DEF-23'] && (KNOWN['DEF-23'].n + '건 ' + KNOWN['DEF-23'].samples[0]));
+check('말뭉치 n7117: 마감이 지난 뒤 "2024년 5월부터"(지원조건 줄)가 신청 예정으로 읽히지 않는다 (DEF-23 해소)', !(KNOWN['DEF-23'] && KNOWN['DEF-23'].n), KNOWN['DEF-23'] && (KNOWN['DEF-23'].n + '건 ' + KNOWN['DEF-23'].samples[0]));
 done('fuzz_test');
 })();

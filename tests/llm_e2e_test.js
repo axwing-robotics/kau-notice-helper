@@ -20,7 +20,7 @@ function mkCtrl(scenario, o, store) {
   const logs = []; store = store || new Map();
   const storage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)) };
   const client = L.makeClient(Object.assign({ endpoint: BASE + '?scenario=' + scenario, minGapMs: 0, timeoutMs: 2500 }, o || {}));
-  const c = UI.makeController({ adapter: L, storage, getClient: () => client, log: m => logs.push(m) });
+  const c = UI.makeController({ adapter: L, storage, getClient: () => client, log: m => logs.push(m), expand: () => !(o && o.noExpand) });
   return { c, logs, client, store };
 }
 
@@ -77,6 +77,11 @@ async function main() {
       rec('(iv) 꺼진 상태: 문장 다듬기 10번·검색어 바꾸기 1번 모두 건너뜀, 서버 호출 0', calls === 0 && ra.skipped === true && (await jget('stats')).calls === 0);
       c.setOn(true); const r2 = await c.enhance(answers[0].a); rec('(iv) 다시 켜면 호출한다', r2.used === true && (await jget('stats')).calls === 1);
       const fresh = mkCtrl('normal', null, new Map()); rec('(iv) 저장 값이 없으면 기본은 켜짐', fresh.c.isOn() === true); }
+    { // 실제 컨트롤러 기본값: 검색어 바꾸기는 꺼져 있어 서버를 부르지 않는다(실측에서 기존 목록보다 낮았음)
+      await fetch(BASE + 'reset', { method: 'POST' }); const client = L.makeClient({ endpoint: BASE + '?scenario=normal', minGapMs: 0, timeoutMs: 2500 });
+      const c = UI.makeController({ adapter: L, storage: { getItem: () => null, setItem() {} }, getClient: () => client, log: () => {} });
+      const nq = ag.ask(NONE_QS[0], OPT); const ra = await c.assist(nq, (x, o) => ag.ask(x, o), OPT);
+      rec('(iv) 기본 설정에서는 검색어 바꾸기를 하지 않고 서버 호출 0', ra.skipped === true && ra.used === false && (await jget('stats')).calls === 0); }
     { const logs = []; const c = UI.makeController({ adapter: L, storage: null, getClient: () => null, log: m => logs.push(m) });
       await fetch(BASE + 'reset', { method: 'POST' }); const r = await c.enhance(answers[0].a);
       rec('(iv) 프록시 주소가 없으면(미연결) 호출 없음·스위치 없음', r.skipped === true && c.available() === false && (await jget('stats')).calls === 0); }

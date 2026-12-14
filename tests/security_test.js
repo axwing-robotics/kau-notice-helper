@@ -5,6 +5,7 @@
 //   S4 운영자 화면(admin.html): 기록을 글자로만 그리는지, CSV 내려받기가 수식을 막는지
 //   S5 정적 검사: 위험 API, 외부로 나가는 요청, CSP, 새 창 링크의 rel
 // "알려진 결함"(knownDefect)은 지금 코드가 막지 못하는 것이다. 실패해도 통과로 세고, 고쳐지면 XPASS로 알린다. 재현·수정안은 REPORT_E.md.
+// 2026-12-15 REPORT_G: DEF-15, 16, 17(index.html), 18, 19, 20, 21, 22를 고쳐서 일반 시험(check)으로 바꿨다. 남은 알려진 결함은 admin.html CSP(DEF-17)뿐이다.
 // 실행: node tests/security_test.js   (VERBOSE=1이면 항목별 출력, SEC_LIMIT_MS로 제한 시간 조정, 기본 1000)
 const fs = require('fs'), path = require('path');
 const { Worker } = require('worker_threads');
@@ -72,12 +73,12 @@ const INPUTS = [
   ['undefined', undefined, 'val'],
   ['숫자', 12345, 'val'],
   ['배열', ['휴학', '신청'], 'val'],
-  // 입력창(maxlength=300)은 막지만 주소의 ?q= 값과 agent.ask 직접 호출은 길이 제한이 없다
-  ['10만 자 한글', '가'.repeat(100000), 'DEF-15'],
-  ['10만 자 영문', 'a'.repeat(100000), 'DEF-15'],
-  ['10만 자 "신청" 반복', '신청'.repeat(50000), 'DEF-15'],
-  ['10만 개 마침표', '.'.repeat(100000), 'DEF-15'],
-  ['"신청"+공백 3천 개 (연속 \\s* 역추적)', '신청' + ' '.repeat(3000) + 'x', 'DEF-15'],
+  // 입력창(maxlength=300)을 거치지 않는 경로(주소의 ?q= 값, agent.ask 직접 호출)도 ask() 안에서 300자로 잘린다
+  ['10만 자 한글', '가'.repeat(100000)],
+  ['10만 자 영문', 'a'.repeat(100000)],
+  ['10만 자 "신청" 반복', '신청'.repeat(50000)],
+  ['10만 개 마침표', '.'.repeat(100000)],
+  ['"신청"+공백 3천 개 (연속 \\s* 역추적)', '신청' + ' '.repeat(3000) + 'x'],
   ['10만 자 XSS 반복', '<script>alert(1)</script>'.repeat(4000)],
   ['10만 자 (a+)+$', '(a+)+$'.repeat(16000)],
 ];
@@ -111,11 +112,11 @@ async function s1() {
   await w.terminate();
   // 마스킹된 질문 문자열에는 널 문자가 남지 않는다(기록이 깨지지 않게)
   const nul = rows.find(x => x.name === '널 문자');
-  if (nul && nul.r.ok) knownDefect('DEF-19', 'S1 널 문자·제어 문자가 기록용 질문(q)에 그대로 남는다', !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(nul.r.qOut || ''), JSON.stringify(nul.r.qOut));
+  if (nul && nul.r.ok) check('S1 널 문자·제어 문자가 기록용 질문(q)에 남지 않는다 (DEF-19 해소)', !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(nul.r.qOut || ''), JSON.stringify(nul.r.qOut));
   // 한글 자모 분리형(NFD, 맥에서 붙여 넣은 글)도 같은 결과를 줘야 한다
   const nfd = rows.find(x => x.name === '한글 자모 분리(NFD)');
   const nfc = await (async () => { const w2 = await spawn(); const r = await ask(w2, { id: 1, q: '휴학 신청 언제까지 하면 돼?', kind: 'raw', today: TODAY, hm: '12:00' }); await w2.terminate(); return r; })();
-  if (nfd && nfd.r.ok && nfc.ok) knownDefect('DEF-16', 'S1 NFD(자모 분리) 질문이 NFC 질문과 같은 종류의 답을 준다', nfd.r.resKind === nfc.resKind, `NFC=${nfc.resKind} NFD=${nfd.r.resKind}`);
+  if (nfd && nfd.r.ok && nfc.ok) check('S1 NFD(자모 분리) 질문이 NFC 질문과 같은 종류의 답을 준다 (DEF-16 해소)', nfd.r.resKind === nfc.resKind, `NFC=${nfc.resKind} NFD=${nfd.r.resKind}`);
 }
 
 // ───────────────────────── S2 로그 마스킹 ─────────────────────────
@@ -131,7 +132,7 @@ const MASK_MUST = [
   ['메일', 'abc.def+x@kau.ac.kr', /abc\.def\+x@kau\.ac\.kr/],
   ['여러 개가 한 문장에', '이름 홍길동 학번 2020123456 전화 010-1234-5678 메일 a@b.com', /2020123456|010-1234-5678|a@b\.com/],
 ];
-const MASK_GAPS = [ // 지금 가려지지 않는 형태(알려진 결함 DEF-20)
+const MASK_GAPS = [ // 예전에는 가려지지 않던 형태(DEF-20, 해소). 이제 일반 시험으로 센다
   ['휴대전화 점 구분', '010.1234.5678', /010\.1234\.5678/],
   ['국가번호 +82', '+82 10-1234-5678', /10-1234-5678/],
   ['카드번호 16자리', '카드 1234-5678-9012-3456', /1234-5678-9012-3456/],
@@ -147,11 +148,11 @@ async function s2and3() {
     const clean = A.maskForLog(q);
     check('S2 maskForLog 멱등: ' + n, A.maskForLog(clean) === clean);
   }
-  for (const [n, q, re] of MASK_GAPS) knownDefect('DEF-20', 'S2 maskForLog: ' + n, !re.test(A.maskForLog(q)), A.maskForLog(q));
+  for (const [n, q, re] of MASK_GAPS) { check('S2 maskForLog: ' + n + ' (DEF-20 해소)', !re.test(A.maskForLog(q)), A.maskForLog(q)); const c = A.maskForLog(q); check('S2 maskForLog 멱등: ' + n, A.maskForLog(c) === c); }
   check('S2 maskForLog 전화 대표번호는 가리지 않는다(공개 번호)', A.maskForLog('02-300-0114') === '02-300-0114');
   // 길이 제한 없는 긴 입력(주소의 ?q=)에서 마스킹 함수 자체가 느린지: 메일 정규식 [\\w.+-]+@ 가 '@' 없는 긴 단어에서 제곱으로 느려진다
   { const w = await spawn(); const r = await ask(w, { id: 1, q: 'a'.repeat(100000), kind: 'mask' }); if (r.timeout) { await w.terminate(); } else await w.terminate();
-    knownDefect('DEF-15', 'S2 maskForLog 영문 10만 자 처리 시간', !r.timeout && r.ms <= LIMIT, r.timeout ? HARD + 'ms 안에 끝나지 않아 강제 종료' : r.ms.toFixed(0) + 'ms'); }
+    check('S2 maskForLog 영문 10만 자 처리 시간 (DEF-15 해소)', !r.timeout && r.ms <= LIMIT, r.timeout ? HARD + 'ms 안에 끝나지 않아 강제 종료' : r.ms.toFixed(0) + 'ms'); }
 
   // ── 화면 준비: 실제 데이터 + 악성 공지 6건을 말뭉치에 섞는다
   const corpus = rdj('corpus.json');
@@ -175,6 +176,7 @@ async function s2and3() {
   const env = FD.makeEnv({ search: '?asof=' + TODAY + '&hm=12:00', data });
   FD.runScript(rd('js/engine_v3.js'), env, 'engine_v3.js');
   env.ctx.KauAgent = A; // 브라우저에서는 agent.js가 window.KauAgent를 만든다
+  FD.runScript(rd('js/data_loader.js'), env, 'data_loader.js'); // 합친 구조: 자료 읽기는 data_loader.js(window.KauData)가 맡는다
   FD.runScript(rd('js/app.js'), env, 'app.js');
   const ready = await FD.until(() => env.byId.send.disabled === false, 15000);
   check('S3 화면 초기화(데이터 읽기 후 입력창이 켜진다)', ready);
@@ -241,7 +243,7 @@ async function s2and3() {
     const allowed = new Set(['BEGIN', 'VERSION', 'PRODID', 'UID', 'DTSTAMP', 'DTSTART', 'DTEND', 'SUMMARY', 'DESCRIPTION', 'URL', 'END']);
     const lines = ics.split(/\r\n|\r|\n/);
     const extra = names.filter(n => !allowed.has(n)).concat(lines.filter(l => /^(BEGIN|END):/.test(l) && !/^(BEGIN|END):(VCALENDAR|VEVENT)$/.test(l)));
-    knownDefect('DEF-18', 'S3 .ics: 공지 제목의 줄바꿈(\\r)으로 VALARM 같은 줄을 끼워 넣을 수 없다', extra.length === 0, '끼어든 줄: ' + extra.join(','));
+    check('S3 .ics: 공지 제목의 줄바꿈(\\r)으로 VALARM 같은 줄을 끼워 넣을 수 없다 (DEF-18 해소)', extra.length === 0, '끼어든 줄: ' + extra.join(','));
     check('S3 .ics: 쉼표·세미콜론·\\n은 지운다', !/SUMMARY:[^\r\n]*[,;]/.test(ics));
   }
 
@@ -273,7 +275,7 @@ async function s2and3() {
   const tr = A.makeAgent ? null : null; void tr;
 
   // 3-6 네트워크: 질문을 보내도 추가 요청이 없다
-  check('S3 질문을 여러 번 보내도 네트워크 요청이 늘지 않는다(데이터 파일 읽기뿐)', env.fetched.length === fetchedAtLoad && env.fetched.every(u => /^data\/[a-z]+\.json$/.test(u)), env.fetched.join(','));
+  check('S3 질문을 여러 번 보내도 네트워크 요청이 늘지 않는다(데이터 파일 읽기뿐)', env.fetched.length === fetchedAtLoad && env.fetched.every(u => /^data\/[a-z_]+\.json$/.test(u)), env.fetched.join(','));
 }
 
 // ───────────────────────── S4 운영자 화면 ─────────────────────────
@@ -308,7 +310,9 @@ async function s4() {
     const csv = blob ? await blob.text() : '';
     const cells = [...csv.matchAll(/"((?:[^"]|"")*)"/g)].map(x => x[1].replace(/""/g, '"'));
     const risky = cells.filter(c => /^[=+\-@\t\r]/.test(c));
-    knownDefect('DEF-21', 'S4 CSV 내려받기: =, +, -, @로 시작하는 질문이 수식으로 열리지 않게 막는다', risky.length === 0, '수식으로 열릴 수 있는 칸: ' + risky.map(c => c.slice(0, 20)).join(' | '));
+    check('S4 CSV 내려받기: =, +, -, @로 시작하는 질문이 수식으로 열리지 않게 막는다 (DEF-21 해소)', risky.length === 0, '수식으로 열릴 수 있는 칸: ' + risky.map(c => c.slice(0, 20)).join(' | '));
+    check('S4 CSV: 위험한 칸은 앞에 \' 를 붙여 글자로 남긴다(내용은 보존)', cells.some(c => c === "'=HYPERLINK(\"http://evil.example\",\"클릭\")") && cells.includes("'@SUM(1+1)") && cells.includes("'-2+3"), cells.slice(0, 12).join(' | '));
+    check('S4 CSV: 모든 칸(시각·결과 포함)이 따옴표로 감싸져 있다', csv.replace(/^\ufeff/, '').split(/\n(?=\")/).every(r => /^"/.test(r)), csv.slice(0, 120));
     check('S4 CSV: 큰따옴표는 두 번 겹쳐 쓴다', cells.some(c => c.includes('"따옴표"')) || /""따옴표""/.test(csv));
   }
 }
@@ -323,8 +327,12 @@ function s5() {
     check('S5 ' + f + ': 위험 API 없음', hit.length === 0, hit.join(' '));
   }
   const app = files['app.js'].replace(/(^|\s)\/\/[^\n]*/g, '$1');
-  const fetches = [...app.matchAll(/fetch\(([^)]*)\)/g)].map(m => m[1]);
-  check('S5 app.js: fetch는 data/ 폴더 파일 읽기뿐', fetches.length >= 1 && fetches.every(f => /'data\/'/.test(f)), fetches.join(' | '));
+  // 합친 구조에서는 자료 읽기(fetch)가 data_loader.js로 옮겨 갔다. app.js는 직접 fetch를 부르지 않고, data_loader.js는 base(data/) 아래 파일만 읽는다.
+  check('S5 app.js: 직접 fetch를 부르지 않는다(자료는 data_loader.js가 data/ 폴더에서만 읽는다)', !/fetch\(/.test(app) && /base:\s*'data\/'/.test(app), '');
+  const dl = rd('js/data_loader.js').replace(/(^|\s)\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '$1');
+  const dlCalls = [...dl.matchAll(/\bget\('([^']+)'/g)].map(m => m[1]).concat([...dl.matchAll(/\bget\('([a-z]+\/)'\s*\+/g)].map(m => m[1]));
+  check('S5 data_loader.js: 읽는 파일은 모두 .json 자료(고정 이름 또는 bodies/ 버킷)', dlCalls.length >= 5 && dlCalls.every(f => /^[a-z_]+\.json$|^bodies\/$/.test(f)), dlCalls.join(' | '));
+  check('S5 data_loader.js: 외부 주소(http) 문자열 없음', !/https?:\/\//.test(dl), '');
   const agentFetch = /fetch\(/.test(files['agent.js']) || /fetch\(/.test(files['engine_v3.js']);
   check('S5 agent.js·engine_v3.js: 네트워크 호출 없음(질문이 밖으로 나가지 않는다)', !agentFetch);
   // _blank 링크는 rel noopener
@@ -340,10 +348,20 @@ function s5() {
   const html = rd('index.html'), admin = rd('admin.html');
   check('S5 index.html: 외부 주소의 스크립트·스타일·이미지를 불러오지 않는다', !/(src|href)=["']?(https?:)?\/\//.test(html.replace(/<a [^>]*>/g, '')), '');
   check('S5 index.html: 인라인 스크립트·인라인 이벤트 속성 없음(CSP 적용 가능)', !/<script(?![^>]*\bsrc=)[^>]*>/.test(html) && !/\son[a-z]+=/.test(html));
-  knownDefect('DEF-17', 'S5 index.html: Content-Security-Policy 메타가 있다', /http-equiv=["']Content-Security-Policy["']/i.test(html), 'CSP 없음');
+  const cspM = html.match(/http-equiv=["']Content-Security-Policy["']\s+content="([^"]*)"/i), csp = cspM ? cspM[1] : '';
+  const dir = n => ((csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1));
+  check('S5 index.html: Content-Security-Policy 메타가 있다 (DEF-17 해소)', !!cspM, 'CSP 없음');
+  check('S5 CSP: script-src는 self뿐(unsafe-inline·unsafe-eval·외부 주소 없음)', dir('script-src').join(' ') === "'self'", dir('script-src').join(' '));
+  check('S5 CSP: connect-src에 self와 언어모델 프록시가 있고, 그 밖의 외부 주소는 loopback뿐', dir('connect-src').includes("'self'") && dir('connect-src').includes('https://kau.211-233-211-203.sslip.io') && dir('connect-src').every(v => v === "'self'" || v === 'https://kau.211-233-211-203.sslip.io' || /^http:\/\/(127\.0\.0\.1|localhost):\*$/.test(v)), dir('connect-src').join(' '));
+  check('S5 CSP: img-src는 self와 data:, style-src는 self(+inline), 기본값 self', dir('img-src').join(' ') === "'self' data:" && /^'self'( 'unsafe-inline')?$/.test(dir('style-src').join(' ')) && dir('default-src').join(' ') === "'self'", [dir('img-src'), dir('style-src'), dir('default-src')].join(' / '));
+  check('S5 CSP: object-src·base-uri·form-action을 막는다', ["object-src", "base-uri", "form-action"].every(n => dir(n).join(' ') === "'none'"), csp);
+  // CSP 메타는 첫 <script>보다 앞에 있어야 효력이 있다
+  check('S5 CSP 메타가 첫 <script>보다 앞에 있다', cspM && html.indexOf('Content-Security-Policy') < html.indexOf('<script'), '');
+  // 질문 처리·개인정보 가리기 스크립트가 CSP script-src 'self' 아래서 파일로 모두 있다
+  { const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]); check('S5 index.html: 불러오는 스크립트가 모두 이 폴더 안 파일이고 실제로 있다(pii_mask.js 포함)', srcs.includes('js/pii_mask.js') && srcs.every(f => !/^(https?:)?\/\//.test(f) && fs.existsSync(path.join(P, f))), srcs.join(',')); }
   knownDefect('DEF-17', 'S5 admin.html: Content-Security-Policy 메타가 있다(인라인 스크립트는 파일로 빼야 함)', /http-equiv=["']Content-Security-Policy["']/i.test(admin), 'CSP 없음, 인라인 <script>·<style> 사용');
   check('S5 admin.html: innerHTML 등 HTML 삽입 API 없음', !/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(admin));
-  knownDefect('DEF-22', 'S5 index.html: referrer 정책 메타(원문 링크로 나갈 때 주소 일부가 새지 않게)', /name=["']referrer["']/i.test(html), '없음(링크에 rel=noreferrer는 있음)');
+  check('S5 index.html: referrer 정책 메타(원문 링크로 나갈 때 주소 일부가 새지 않게) (DEF-22 해소)', /name=["']referrer["']\s+content=["'](no-referrer|strict-origin-when-cross-origin)["']/i.test(html), '없음');
 }
 
 (async () => {

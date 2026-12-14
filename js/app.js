@@ -6,6 +6,7 @@
   const qs = new URLSearchParams(location.search);
   const OVERRIDE = /^\d{4}-\d{2}-\d{2}$/.test(qs.get('asof') || '') ? qs.get('asof') : '';
   const OVERRIDE_HM = /^\d{2}:\d{2}$/.test(qs.get('hm') || '') ? qs.get('hm') : '12:00';
+  const MAX_Q = 300; // 질문 길이 상한. 입력창 maxlength, 예시 버튼, 주소의 ?q= 모두 같은 값으로 자른다
   let agent = null, DATA = null, busy = false;
 
   function h(tag, attrs, ...kids) {
@@ -55,11 +56,14 @@
   function icsFor(c) {
     const p = c.period; if (!p) return null;
     const dateStr = (s) => s.replace(/-/g, '');
+    // 달력 파일은 줄 단위 형식이라 제목·원문 주소에 줄바꿈(CR, LF)이나 제어 문자가 있으면 줄을 끼워 넣을 수 있다. 모두 공백으로 바꾼다
+    const icsText = (v) => String(v == null ? '' : v).replace(/[,;\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, ' ');
+    const icsRaw = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, '');
     const day = c._endIso || null; if (!day) return null;
     const next = A.fromNum(A.dnum(day) + 1);
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//KAU Notice Helper//KO', 'BEGIN:VEVENT', 'UID:' + c.id + '-' + dateStr(day) + '@kau-notice-helper',
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//KAU Notice Helper//KO', 'BEGIN:VEVENT', 'UID:' + icsRaw(c.id) + '-' + dateStr(day) + '@kau-notice-helper',
       'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', 'DTSTART;VALUE=DATE:' + dateStr(day), 'DTEND;VALUE=DATE:' + dateStr(next),
-      'SUMMARY:' + ('[신청 마감] ' + c.title).replace(/[,;\n]/g, ' ').slice(0, 120), 'DESCRIPTION:' + ('신청기간 ' + p.text + ' 원문 ' + c.url).replace(/[,;\n]/g, ' '), 'URL:' + c.url, 'END:VEVENT', 'END:VCALENDAR'];
+      'SUMMARY:' + icsText('[신청 마감] ' + c.title).slice(0, 120), 'DESCRIPTION:' + icsText('신청기간 ' + p.text + ' 원문 ' + c.url), 'URL:' + icsRaw(c.url), 'END:VEVENT', 'END:VCALENDAR'];
     return L.join('\r\n');
   }
   function downloadIcs(c) {
@@ -144,7 +148,8 @@
     return wrap;
   }
   function logEvent(o) {
-    try { const k = 'kau_log_v1', a = JSON.parse(localStorage.getItem(k) || '[]'); a.push(Object.assign({ t: new Date().toISOString() }, o)); localStorage.setItem(k, JSON.stringify(a.slice(-300))); } catch (e) { /* 저장소 사용 불가 */ }
+    try { const k = 'kau_log_v1', a = JSON.parse(localStorage.getItem(k) || '[]'); if (o && o.q != null) o = Object.assign({}, o, { q: A.maskForLog(o.q) }); // 저장 직전에 한 번 더 가린다(이미 가린 값이면 그대로, 멱등)
+    a.push(Object.assign({ t: new Date().toISOString() }, o)); localStorage.setItem(k, JSON.stringify(a.slice(-300))); } catch (e) { /* 저장소 사용 불가 */ }
   }
   function withEnd(c, r) {
     // 달력 파일용 마감일(ISO)을 카드에 붙인다. 카드 객체에는 표시용 글자만 있어서 원본 문서에서 읽는다.
@@ -231,7 +236,7 @@
 
   // ───────── 대화 ─────────
   function submit(q) {
-    q = String(q || '').trim(); if (!q || busy || !agent) return;
+    q = String(q || '').trim().slice(0, MAX_Q); if (!q || busy || !agent) return;
     busy = true; $('#intro').hidden = true;
     const li = h('li', { class: 'turn' }, h('div', { class: 'u', text: q }));
     const holder = h('div', { class: 'a' }, h('div', { class: 'sk' }, h('i'), h('i'), h('i'), '공지를 찾는 중'));
@@ -245,6 +250,9 @@
       if (r.kind === 'error') el = h('div', { class: 'a' }, h('p', { class: 'head', text: '답을 만드는 중에 문제가 생겼어요.' }), h('p', { class: 'lede', text: '잠시 뒤 다시 시도하거나 kau.ac.kr에서 직접 확인해 주세요.' }));
       else { el = answerEl(r); if (['list', 'list0', 'found', 'near', 'none', 'contact'].includes(r.kind)) el.append(feedbackEl(r)); }
       holder.replaceWith(el);
+      // 답이 붙은 뒤에 한 번 더 맞춘다. "찾는 중" 자리표시 때는 문서가 짧아 맨 위로 못 올라가서, 두 번째 질문부터 새 답이 입력창 아래로 밀렸다.
+      // 스크린리더 낭독은 #thread의 aria-live="polite"가 그대로 맡는다(포커스는 아래에서 입력창으로 돌려 준다).
+      li.scrollIntoView({ block: 'start', behavior: 'auto' });
       // 언어모델 연결(js/llm_ui.js). 프록시 주소가 없거나 스위치가 꺼져 있으면 아무 일도 하지 않는다.
       if (window.KauLLMUI) window.KauLLMUI.after({ r, el, ask: (q2, o2) => agent.ask(q2, o2), askOpt: OVERRIDE ? { today: nowInfo().date, hm: nowInfo().hm } : {}, render: x => { const e2 = answerEl(x); e2.append(feedbackEl(x)); return e2; } });
       logEvent({ q: r.q, kind: r.kind, n: (r.cards || []).length });
@@ -286,10 +294,24 @@
     $('#btnStatus').addEventListener('click', () => agent && statusDialog());
     let big = false;
     $('#btnSize').addEventListener('click', () => { big = !big; document.documentElement.style.setProperty('--fs', big ? '20px' : '17px'); $('#btnSize').setAttribute('aria-pressed', big); });
-    $('#send').disabled = true; ta.disabled = true;
-    try { await load(); renderFresh(); $('#send').disabled = false; ta.disabled = false; ta.focus(); }
-    catch (e) { $('#fresh').textContent = '데이터를 불러오지 못했어요. 새로고침해 주세요.'; console.error(e); }
-    const preset = qs.get('q'); if (preset) submit(preset);
+    let presetDone = false;
+    const setBusyUi = on => { $('#send').disabled = on; ta.disabled = on; $('#starters').querySelectorAll('button').forEach(b => { b.disabled = on; }); };
+    // 자료 불러오기. 실패하면 안내와 "다시 불러오기" 버튼을 보여 주고, 누르면 페이지를 새로 열지 않고 같은 과정을 다시 한다.
+    async function startLoad() {
+      setBusyUi(true);
+      const f = $('#fresh'); f.setAttribute('role', 'status'); f.textContent = '공지 자료를 불러오는 중이에요.';
+      try { await load(); renderFresh(); setBusyUi(false); ta.focus(); }
+      catch (e) {
+        console.error(e);
+        f.textContent = '';
+        f.setAttribute('role', 'alert');
+        f.append('공지 자료를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요. ',
+          h('button', { type: 'button', class: 'btn-quiet', id: 'btnRetry', text: '다시 불러오기', onclick: startLoad }));
+        return;
+      }
+      if (!presetDone) { presetDone = true; const preset = String(qs.get('q') || '').slice(0, MAX_Q); if (preset) submit(preset); }
+    }
+    await startLoad();
   }
   init();
 })();

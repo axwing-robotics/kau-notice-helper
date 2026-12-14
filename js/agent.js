@@ -13,6 +13,8 @@
 (function (root) {
   'use strict';
   const KS = (typeof require !== 'undefined' && typeof module !== 'undefined') ? require('./engine_v3.js') : root.KauSearch;
+  const KM = (typeof require !== 'undefined' && typeof module !== 'undefined') ? require('./pii_mask.js') : root.KauMask; // 로그 저장과 언어모델 전송이 함께 쓰는 개인정보 가리기
+  const MAX_Q = 300; // 질문 길이 상한(입력창 maxlength와 같다). 입력창을 거치지 않는 ?q= 주소·예시 버튼·시험 코드도 여기서 자른다
 
   const process_env = k => (typeof process !== 'undefined' && process.env) ? process.env[k] : undefined;
   const CV_OFF = process_env('KAU_CV_OFF') || ''; // [평가용] 3분할 교차검증에서 검증 세트 출처 규칙을 끄는 스위치(engine_v3.js와 같은 방식). 운영에서는 비어 있음
@@ -236,9 +238,7 @@
     if (R_MATH.test(raw)) return { kind: 'refuse', why: 'scope' };
     return null;
   }
-  function maskForLog(q) {
-    return String(q).replace(/\b\d{6}\s*-?\s*[1-4]\d{6}\b/g, '[주민번호]').replace(/(?<!\d)(19|20)\d{5,8}(?!\d)/g, '[학번]').replace(/01[016789][-\s]?\d{3,4}[-\s]?\d{4}/g, '[전화]').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[메일]');
-  }
+  function maskForLog(q) { return KM.maskPII(q, { keepPublic: true }); } // 학교 번호(02-300-xxxx)는 공개 번호라 남긴다
 
   // ───────── 주최 기관, 교내/교외 ─────────
   const R_INTERNAL = /(한국항공대|항공대|KAU|본교|학생지원팀|미래교육혁신원|교수학습센터|대학혁신|산학협력단|대학일자리|새내기성공센터|[가-힣]+(학과|학부|대학)\s*$)/i;
@@ -392,7 +392,11 @@
       opt = opt || {};
       const now = kstNow();
       const today = opt.today || now.date, hm = opt.today ? (opt.hm || '12:00') : now.hm;
-      const raw = String(question || '').trim();
+      const raw = String(question || '')
+        .normalize('NFC')                                                   // 자모 분리(NFD) 입력도 같은 글자로
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')   // 널 문자·제어 문자는 공백으로
+        .replace(/\s+/g, ' ').trim()
+        .slice(0, MAX_Q);                                                   // 길이 제한은 입력창뿐 아니라 여기서도 건다
       const trace = [];
       const base = { q: maskForLog(raw), asOf: today, asOfTime: hm, trace };
       if (!raw) return Object.assign(base, { kind: 'empty' });
