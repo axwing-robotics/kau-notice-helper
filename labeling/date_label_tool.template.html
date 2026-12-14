@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>날짜 정답표 라벨 도구</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --line:#d9d9d9; --bg:#fafafa; --ink:#1f1f1f; --mute:#6b6b6b; --acc:#1a56db; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color:var(--ink); background:var(--bg); word-break: keep-all; overflow-wrap: anywhere; }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:8px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header b { font-size:16px; }
+  header .sp { flex:1; }
+  button, select, input, textarea { font:inherit; }
+  button { border:1px solid var(--line); background:#fff; padding:5px 12px; border-radius:4px; cursor:pointer; }
+  button.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
+  main { display:grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap:16px; padding:16px; align-items:start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background:#fff; border:1px solid var(--line); border-radius:6px; padding:14px 16px; }
+  h2 { font-size:17px; margin:0 0 4px; }
+  .meta { color:var(--mute); font-size:13px; margin-bottom:8px; }
+  pre.body { white-space:pre-wrap; margin:8px 0; font:inherit; max-height:62vh; overflow:auto; border-top:1px solid var(--line); padding-top:8px; }
+  .imgs img { max-width:100%; border:1px solid var(--line); margin:6px 0; display:block; }
+  .field { margin:10px 0; }
+  .field label.t { display:block; font-weight:600; margin-bottom:3px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .types label { display:block; padding:4px 6px; border-radius:4px; cursor:pointer; }
+  .types label:hover { background:#f0f4ff; }
+  .types small { color:var(--mute); display:block; margin-left:22px; }
+  textarea { width:100%; min-height:56px; padding:6px; border:1px solid var(--line); border-radius:4px; }
+  input[type=date], input[type=time], input[type=text] { padding:4px 6px; border:1px solid var(--line); border-radius:4px; }
+  .done { color:#0a7a2f; font-weight:600; }
+  .help { font-size:13px; color:var(--mute); background:#fffbe6; border:1px solid #f0e3a0; padding:8px 10px; border-radius:4px; margin-bottom:10px; }
+  .att { font-size:13px; color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <b>날짜 정답표 라벨 도구</b>
+  <label>라벨러 <select id="who"><option value="A">A</option><option value="B">B</option></select></label>
+  <span id="prog"></span>
+  <span class="sp"></span>
+  <button id="prev">이전</button>
+  <button id="next">다음</button>
+  <button id="nextTodo">다음 미완료</button>
+  <button id="exp" class="pri">CSV 내보내기</button>
+  <button id="expj">JSON 저장</button>
+</header>
+<main>
+  <section id="left"></section>
+  <section id="right">
+    <div class="help">
+      규칙 프로그램이나 AI의 결과는 보지 않고, 이 글 하나만 보고 적는다. 날짜는 글에 있는 값만 적고, 없는 값은 비워 둔다(게시일로 메우지 않는다). 연도가 글에 없으면 게시일 기준으로 추정하고 "연도 추정"에 체크한다. 두 사람이 따로 적고 나중에 맞춰 본다.
+    </div>
+    <div class="field types"><label class="t" style="font-weight:600">글 유형 (하나만)</label>
+      <label><input type="radio" name="type" value="범위"> 신청 기간(시작~종료)이 있다<small>예: 12.1(월)~12.12(금) 접수</small></label>
+      <label><input type="radio" name="type" value="마감만"> 마감일만 있다<small>예: ~12.20.까지 제출</small></label>
+      <label><input type="radio" name="type" value="상시"> 상시, 수시(끝나는 날이 없다)</label>
+      <label><input type="radio" name="type" value="다회차"> 여러 회차가 있다<small>1차, 2차 등. 아래 회차 칸에 한 줄씩</small></label>
+      <label><input type="radio" name="type" value="연장정정"> 앞선 공지의 기간을 바꾸는 글(연장, 정정, 변경, 재공고)</label>
+      <label><input type="radio" name="type" value="이미지에만"> 날짜가 본문이 아니라 이미지(포스터)나 첨부에만 있다</label>
+      <label><input type="radio" name="type" value="행사일시"> 신청과 무관한 행사 일시만 있다</label>
+      <label><input type="radio" name="type" value="날짜없음"> 신청·접수·행사 날짜가 없다(안내, 결과 발표 등)</label>
+    </div>
+    <div class="field"><label class="t">신청(접수) 시작</label>
+      <div class="row"><input type="date" id="start"> <input type="time" id="start_t"> <span class="att">시각은 글에 있을 때만</span></div></div>
+    <div class="field"><label class="t">신청(접수) 종료 또는 마감</label>
+      <div class="row"><input type="date" id="end"> <input type="time" id="end_t"> <span class="att">"~12.12.(금) 18시"는 12-12, 18:00</span></div></div>
+    <div class="field"><label class="t">회차 또는 여러 날짜 (한 줄에 하나, 예: 1차 2026-12-01~2026-12-05)</label><textarea id="rounds"></textarea></div>
+    <div class="field"><label class="t">근거가 된 원문 문장 (복사해서 붙여넣기)</label><textarea id="evidence"></textarea></div>
+    <div class="field row">
+      <label><input type="checkbox" id="year_guess"> 연도 추정</label>
+      <label><input type="checkbox" id="from_image"> 이미지를 보고 판단</label>
+      <label><input type="checkbox" id="from_attach"> 첨부 내용이 필요(첨부는 못 읽음)</label>
+      <label><input type="checkbox" id="unsure"> 판단이 어렵다</label>
+    </div>
+    <div class="field"><label class="t">메모</label><textarea id="note"></textarea></div>
+    <div class="row"><button class="pri" id="save">저장하고 다음 (Ctrl+Enter)</button><span id="status"></span></div>
+  </section>
+</main>
+<script>
+const ITEMS = /*__ITEMS__*/[];
+const $ = (id) => document.getElementById(id);
+let who = localStorage.getItem("dl_who") || "A";
+$("who").value = who;
+let list = [], idx = 0, store = {};
+const FIELDS = ["start","start_t","end","end_t","rounds","evidence","note"];
+const CHECKS = ["year_guess","from_image","from_attach","unsure"];
+
+function load() {
+  who = $("who").value; localStorage.setItem("dl_who", who);
+  store = JSON.parse(localStorage.getItem("dl_store_" + who) || "{}");
+  list = ITEMS.filter(x => x.assign.includes(who));
+  idx = Math.min(parseInt(localStorage.getItem("dl_idx_" + who) || "0", 10), Math.max(list.length - 1, 0));
+  render();
+}
+function persist() { localStorage.setItem("dl_store_" + who, JSON.stringify(store)); localStorage.setItem("dl_idx_" + who, idx); }
+function esc(s) { return String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function render() {
+  if (!list.length) { $("left").textContent = "배정된 글이 없습니다."; return; }
+  const it = list[idx], v = store[it.id] || {};
+  const doneN = list.filter(x => store[x.id] && store[x.id].type).length;
+  $("prog").innerHTML = `${idx + 1} / ${list.length} · 완료 ${doneN}`;
+  $("left").innerHTML = `
+    <h2>${esc(it.title)} ${v.type ? '<span class="done">(저장됨)</span>' : ''}</h2>
+    <div class="meta">게시일 ${esc(it.posted_at)} · ${esc(it.dept)} · <a href="${esc(it.url)}" target="_blank" rel="noopener">원문 열기</a> · 번호 ${it.no}</div>
+    ${it.attachments.length ? `<div class="att">첨부 ${it.attachments.length}건: ${it.attachments.map(esc).join(" / ")}</div>` : ""}
+    <pre class="body">${esc(it.body) || "(본문 텍스트 없음. 이미지나 첨부만 있는 글)"}</pre>
+    <div class="imgs">${it.images.slice(0, 6).map(u => `<img loading="lazy" src="${esc(u)}" alt="본문 이미지">`).join("")}</div>`;
+  document.querySelectorAll('input[name=type]').forEach(r => r.checked = (v.type === r.value));
+  FIELDS.forEach(f => $(f).value = v[f] || "");
+  CHECKS.forEach(f => $(f).checked = !!v[f]);
+  $("status").textContent = "";
+  window.scrollTo(0, 0);
+}
+function collect() {
+  const it = list[idx]; const t = document.querySelector('input[name=type]:checked');
+  const v = { type: t ? t.value : "", saved_at: new Date().toISOString() };
+  FIELDS.forEach(f => v[f] = $(f).value.trim()); CHECKS.forEach(f => v[f] = $(f).checked);
+  store[it.id] = v; persist(); return v;
+}
+function go(d) { idx = Math.max(0, Math.min(list.length - 1, idx + d)); persist(); render(); }
+function save(next) {
+  const v = collect();
+  if (!v.type) { $("status").textContent = "글 유형을 먼저 고르세요."; return; }
+  if (v.type === "범위" && (!v.start || !v.end)) { $("status").textContent = "범위인데 시작 또는 종료가 비어 있습니다. 확인 후 다시 저장."; if (!confirm("그대로 저장할까요?")) return; }
+  $("status").textContent = "저장됨"; if (next) go(1); else render();
+}
+$("save").onclick = () => save(true);
+$("prev").onclick = () => { collect(); go(-1); };
+$("next").onclick = () => { collect(); go(1); };
+$("nextTodo").onclick = () => { collect(); for (let k = 1; k <= list.length; k++) { const j = (idx + k) % list.length; if (!(store[list[j].id] && store[list[j].id].type)) { idx = j; persist(); render(); return; } } alert("모두 완료"); };
+$("who").onchange = load;
+document.addEventListener("keydown", e => { if (e.ctrlKey && e.key === "Enter") save(true); });
+function csvCell(s) { s = String(s ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+$("exp").onclick = () => {
+  const cols = ["id","title","posted_at","labeler","type","start","start_t","end","end_t","rounds","evidence","year_guess","from_image","from_attach","unsure","note","saved_at"];
+  const rows = [cols.join(",")];
+  list.forEach(it => { const v = store[it.id]; if (!v || !v.type) return; rows.push(cols.map(c => csvCell(c === "labeler" ? who : c in v ? v[c] : it[c])).join(",")); });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.join("\n")], {type:"text/csv"}));
+  a.download = `date_labels_${who}.csv`; a.click();
+};
+$("expj").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(store, null, 1)], {type:"application/json"})); a.download = `date_labels_${who}.json`; a.click(); };
+load();
+</script>
+</body>
+</html>

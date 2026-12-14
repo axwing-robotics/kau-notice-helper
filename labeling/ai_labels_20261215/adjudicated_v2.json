@@ -1,0 +1,129 @@
+{
+ "kau_acdnoti:8631": {
+  "category": "either",
+  "apply_periods": [],
+  "note": "강의평가 응답 기간: 설문 성격이라 신청 여부 애매"
+ },
+ "kau_acdnoti:9736": {
+  "category": "either",
+  "apply_periods": [],
+  "note": "강의평가 응답 기간: 설문 성격이라 신청 여부 애매"
+ },
+ "kau_acdnoti:6497": {
+  "category": "either",
+  "apply_periods": [],
+  "note": "설문 참여 기간: 신청 여부 애매"
+ },
+ "kau_notice:9558": {
+  "category": "either",
+  "apply_periods": [],
+  "note": "온라인 교육기간: 별도 신청기간 없음, 애매"
+ },
+ "kau_notice:11121": {
+  "category": "none",
+  "apply_periods": [],
+  "note": "특강 일시만 있고 신청 기간 없음"
+ },
+ "kau_notice:10366": {
+  "category": "none",
+  "apply_periods": [],
+  "note": "신청하기 링크만 있고 기간 없음"
+ },
+ "kau_notice:11131": {
+  "category": "none",
+  "apply_periods": [],
+  "note": "헌혈증 합산 기간은 신청이 아님"
+ },
+ "kau_acdnoti:7114": {
+  "category": "none",
+  "apply_periods": [],
+  "note": "명시된 날짜 없음(학기 내라는 표현뿐)"
+ },
+ "kau_acdnoti:7382": {
+  "category": "either",
+  "apply_periods": [],
+  "note": "마감이 각 대학 추천 마감일 3일 전이라는 규칙뿐, 계산값은 본문에 없음"
+ },
+ "kau_acdnoti:9379": {
+  "category": "either",
+  "apply_periods": [],
+  "note": "마감이 각 대학 추천 마감일 3일 전이라는 규칙뿐, 계산값은 본문에 없음"
+ },
+ "kau_acdnoti:7879": {
+  "id": "kau_acdnoti:7879",
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": null,
+    "end": "2024-04-29",
+    "start_time": null,
+    "end_time": "14:00",
+    "label": "학점교류 신청 기한"
+   },
+   {
+    "start": "2024-05-10",
+    "end": "2024-05-14",
+    "start_time": "08:30",
+    "end_time": "16:00",
+    "label": "수강신청"
+   },
+   {
+    "start": "2024-05-20",
+    "end": "2024-05-23",
+    "start_time": "09:00",
+    "end_time": "18:00",
+    "label": "수강변경"
+   }
+  ],
+  "note": "학점교류 신청은 마감일만 명시, 수강신청(주말 5/11~5/12 제외)·수강변경은 시작·종료 구간 명시"
+ },
+ "kau_acdnoti:9476": {
+  "id": "kau_acdnoti:9476",
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": null,
+    "end": "2025-08-18",
+    "start_time": null,
+    "end_time": "09:00",
+    "label": "신청 기한"
+   },
+   {
+    "start": "2025-08-20",
+    "end": "2025-08-20",
+    "start_time": null,
+    "end_time": null,
+    "label": "인하대학교 수강신청기간"
+   }
+  ],
+  "note": "학점교류 신청 기한(마감만 명시)과 별도 직접 수강신청일(단일일)을 함께 기재"
+ },
+ "kau_notice:10465": {
+  "id": "kau_notice:10465",
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-04-06",
+    "end": "2026-05-07",
+    "start_time": null,
+    "end_time": null,
+    "label": "참가 신청"
+   }
+  ],
+  "note": ""
+ },
+ "kau_notice:10599": {
+  "id": "kau_notice:10599",
+  "category": "start_only",
+  "apply_periods": [
+   {
+    "start": "2026-05-11",
+    "end": null,
+    "start_time": null,
+    "end_time": null,
+    "label": "공모 기간"
+   }
+  ],
+  "note": "종료 시점이 '2026. 10.(6개월간)'으로 월까지만 표기되어 있고 매월 3주간 접수·1주간 심사로 정확한 마감 일자가 본문에 없음"
+ }
+}

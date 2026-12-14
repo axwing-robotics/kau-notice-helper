@@ -1,0 +1,7 @@
+{
+  "name": "kau-llm-proxy",
+  "private": true,
+  "type": "module",
+  "description": "KAU 공지 도우미 언어모델 프록시(Cloudflare Worker)와 로컬 모의 서버. 외부 패키지 없음.",
+  "scripts": { "test": "node proxy_test.js", "mock": "node mock_server.js" }
+}

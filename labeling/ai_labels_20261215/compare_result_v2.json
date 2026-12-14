@@ -1,0 +1,33 @@
+{
+ "labeled": 100,
+ "agree": 86,
+ "agreeStrict": 85,
+ "disagree": 0,
+ "adjudicated": 14,
+ "nGold": 68,
+ "res": {
+  "correct": 64,
+  "partial": 1,
+  "wrong": 0,
+  "miss": 4,
+  "fp": 0,
+  "none_ok": 21,
+  "unread_ok": 4,
+  "unread_shown": 0,
+  "rolling_ok": 0,
+  "rolling_bad": 0,
+  "excluded_ambiguous": 6
+ },
+ "bad": [
+  {
+   "id": "kau_acdnoti:7383",
+   "title": "2023학년도 동계 계절학기 학점교류 수강안내(한성대)",
+   "r": "partial",
+   "gold": "2023-11-06~2023-11-08 17:00",
+   "sys": "~2023-11-08 17:00",
+   "state": "closed",
+   "src": "agree"
+  }
+ ],
+ "dis": []
+}

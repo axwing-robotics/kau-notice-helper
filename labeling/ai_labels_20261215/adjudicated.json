@@ -1,0 +1,498 @@
+{
+ "kau_acdnoti:10917": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-07-13",
+    "end": "2026-08-02",
+    "end_time": null
+   },
+   {
+    "start": "2026-07-08",
+    "end": "2026-07-28",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_notice:9937": {
+  "category": "unreadable",
+  "apply_periods": []
+ },
+ "kau_acdnoti:7797": {
+  "category": "none",
+  "apply_periods": []
+ },
+ "kau_notice:11327": {
+  "category": "deadline_only",
+  "apply_periods": [
+   {
+    "start": null,
+    "end": "2026-10-30",
+    "end_time": null
+   },
+   {
+    "start": null,
+    "end": "2026-11-02",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_notice:9649": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2025-09-16",
+    "end": "2025-09-25",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_acdnoti:6432": {
+  "category": "either",
+  "apply_periods": [
+   {
+    "start": "2022-12-26",
+    "end": "2022-12-27",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_notice:11108": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-09-01",
+    "end": "2026-09-22",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_acdnoti:6597": {
+  "category": "either",
+  "apply_periods": []
+ },
+ "kau_acdnoti:8270": {
+  "category": "none",
+  "apply_periods": []
+ },
+ "kau_acdnoti:9419": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2025-07-30",
+    "end": "2025-08-04",
+    "end_time": "23:59"
+   },
+   {
+    "start": "2025-08-08",
+    "end": "2025-08-11",
+    "end_time": "23:59"
+   },
+   {
+    "start": "2025-08-15",
+    "end": "2025-09-05",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2025-08-06",
+    "end": "2025-08-07",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2025-08-13",
+    "end": "2025-08-14",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_acdnoti:7213": {
+  "category": "none",
+  "apply_periods": []
+ },
+ "kau_acdnoti:6639": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2023-01-26",
+    "end": "2023-01-27",
+    "end_time": null
+   },
+   {
+    "start": "2023-01-20",
+    "end": "2023-01-25",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_notice:9830": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2025-11-10",
+    "end": "2025-11-14",
+    "end_time": null
+   },
+   {
+    "start": "2025-12-22",
+    "end": "2025-12-26",
+    "end_time": null
+   },
+   {
+    "start": null,
+    "end": "2025-11-14",
+    "end_time": "17:00"
+   },
+   {
+    "start": null,
+    "end": "2025-12-26",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_acdnoti:11091": {
+  "category": "none",
+  "apply_periods": []
+ },
+ "kau_notice:11364": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-10-20",
+    "end": "2026-11-20",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-11-02",
+    "end": "2026-11-20",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-10-20",
+    "end": "2026-10-23",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_acdnoti:6421": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": null,
+    "end": "2022-11-07",
+    "end_time": "15:00"
+   },
+   {
+    "start": "2022-11-15",
+    "end": "2022-11-17",
+    "end_time": "23:59"
+   },
+   {
+    "start": "2022-11-28",
+    "end": "2022-11-30",
+    "end_time": "23:59"
+   }
+  ]
+ },
+ "kau_acdnoti:8148": {
+  "category": "either",
+  "apply_periods": []
+ },
+ "kau_acdnoti:10608": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-05-11",
+    "end": "2026-05-15",
+    "end_time": null
+   },
+   {
+    "start": "2026-06-24",
+    "end": "2026-06-26",
+    "end_time": null
+   },
+   {
+    "start": "2026-07-29",
+    "end": "2026-07-31",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_acdnoti:10560": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": null,
+    "end": "2026-05-04",
+    "end_time": "14:00"
+   },
+   {
+    "start": "2026-05-11",
+    "end": "2026-05-13",
+    "end_time": "23:59"
+   },
+   {
+    "start": "2026-05-20",
+    "end": "2026-05-22",
+    "end_time": "23:59"
+   }
+  ]
+ },
+ "kau_notice:10238": {
+  "category": "unreadable",
+  "apply_periods": []
+ },
+ "kau_notice:11302": {
+  "category": "either",
+  "apply_periods": [
+   {
+    "start": "2026-08-01",
+    "end": null,
+    "end_time": null
+   }
+  ]
+ },
+ "kau_notice:9772": {
+  "category": "none",
+  "apply_periods": []
+ },
+ "kau_acdnoti:9596": {
+  "category": "either",
+  "apply_periods": [
+   {
+    "start": null,
+    "end": "2025-09-05",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_notice:11482": {
+  "category": "unreadable",
+  "apply_periods": []
+ },
+ "kau_acdnoti:10278": {
+  "category": "none",
+  "apply_periods": []
+ },
+ "kau_acdnoti:11403": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-11-10",
+    "end": "2026-11-11",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-11-17",
+    "end": "2026-11-18",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-12-01",
+    "end": "2026-12-02",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-12-21",
+    "end": "2026-12-22",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-12-28",
+    "end": "2026-12-31",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2027-01-21",
+    "end": "2027-01-22",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_acdnoti:6928": {
+  "category": "either",
+  "apply_periods": [
+   {
+    "start": "2023-06-26",
+    "end": "2023-06-27",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2023-07-03",
+    "end": "2023-07-06",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_notice:11170": {
+  "category": "either",
+  "apply_periods": []
+ },
+ "kau_notice:10058": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-01-16",
+    "end": "2026-01-22",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_acdnoti:10563": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": null,
+    "end": "2026-05-19",
+    "end_time": "15:00"
+   },
+   {
+    "start": "2026-05-26",
+    "end": "2026-05-29",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-06-02",
+    "end": "2026-06-05",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_acdnoti:10959": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-08-06",
+    "end": "2026-08-07",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-08-13",
+    "end": "2026-08-14",
+    "end_time": "10:00"
+   },
+   {
+    "start": "2026-08-14",
+    "end": "2026-08-14",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-09-01",
+    "end": "2026-09-07",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-09-01",
+    "end": "2026-09-04",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-09-07",
+    "end": "2026-09-07",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_notice:10520": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-04-23",
+    "end": "2026-05-29",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_acdnoti:10137": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-02-03",
+    "end": "2026-02-04",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-02-10",
+    "end": "2026-02-11",
+    "end_time": "10:00"
+   },
+   {
+    "start": "2026-02-11",
+    "end": "2026-02-11",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-03-03",
+    "end": "2026-03-09",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-03-03",
+    "end": "2026-03-06",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2026-03-09",
+    "end": "2026-03-09",
+    "end_time": "17:00"
+   }
+  ]
+ },
+ "kau_acdnoti:10561": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2026-04-27",
+    "end": "2026-05-31",
+    "end_time": null
+   },
+   {
+    "start": "2026-04-20",
+    "end": "2026-05-26",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_notice:11054": {
+  "category": "either",
+  "apply_periods": []
+ },
+ "kau_acdnoti:7644": {
+  "category": "either",
+  "apply_periods": [
+   {
+    "start": "2024-02-27",
+    "end": "2024-02-28",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_acdnoti:9140": {
+  "category": "range",
+  "apply_periods": [
+   {
+    "start": "2025-05-13",
+    "end": "2025-05-14",
+    "end_time": "17:00"
+   },
+   {
+    "start": "2025-05-20",
+    "end": "2025-05-21",
+    "end_time": null
+   },
+   {
+    "start": "2025-06-04",
+    "end": "2025-06-05",
+    "end_time": null
+   },
+   {
+    "start": "2025-07-23",
+    "end": "2025-07-24",
+    "end_time": null
+   }
+  ]
+ },
+ "kau_acdnoti:9506": {
+  "category": "either",
+  "apply_periods": []
+ }
+}

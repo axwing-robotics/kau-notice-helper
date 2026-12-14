@@ -1,0 +1,33 @@
+{
+ "labeled": 80,
+ "agree": 64,
+ "agreeStrict": 64,
+ "disagree": 0,
+ "adjudicated": 16,
+ "nGold": 49,
+ "res": {
+  "correct": 43,
+  "partial": 1,
+  "wrong": 0,
+  "miss": 5,
+  "fp": 0,
+  "none_ok": 24,
+  "unread_ok": 4,
+  "unread_shown": 0,
+  "rolling_ok": 0,
+  "rolling_bad": 0,
+  "excluded_ambiguous": 3
+ },
+ "bad": [
+  {
+   "id": "kau_notice:10829",
+   "title": "[미래교육혁신원 교수학습센터] 2026-2학기 KAU 러닝 크루(Learning Crew)",
+   "r": "partial",
+   "gold": "2026-06-22~2026-07-19  | 2026-09-01~2026-09-13 ",
+   "sys": "~2026-07-19 ",
+   "state": "closed",
+   "src": "adjudicated"
+  }
+ ],
+ "dis": []
+}

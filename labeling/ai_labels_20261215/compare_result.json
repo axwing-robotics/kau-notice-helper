@@ -1,0 +1,34 @@
+{
+ "labeled": 239,
+ "agree": 201,
+ "agreeStrict": 201,
+ "disagree": 0,
+ "adjudicated": 38,
+ "nGold": 129,
+ "res": {
+  "correct": 119,
+  "partial": 1,
+  "wrong": 0,
+  "miss": 10,
+  "fp": 0,
+  "none_ok": 81,
+  "unread_ok": 69,
+  "unread_shown": 0,
+  "rolling_ok": 3,
+  "rolling_bad": 0,
+  "excluded_ambiguous": 10,
+  "excluded_image": 7
+ },
+ "bad": [
+  {
+   "id": "kau_acdnoti:10917",
+   "title": "2026학년도 2학기 현장실습학기제 시행 안내",
+   "r": "partial",
+   "gold": "2026-07-13~2026-08-02  | 2026-07-08~2026-07-28 ",
+   "sys": "~2026-08-02 ",
+   "state": "closed",
+   "src": "adjudicated"
+  }
+ ],
+ "dis": []
+}

@@ -1,0 +1,705 @@
+[
+  {
+    "id": "kau_notice:11172",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2026-09-29",
+        "start_time": null,
+        "end_time": null,
+        "label": "신청 기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:9127",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2025-05-07",
+        "start_time": null,
+        "end_time": "16:00",
+        "label": "학점교류생 신청기한"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:11439",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10495",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-04-13",
+        "end": "2026-04-26",
+        "start_time": null,
+        "end_time": null,
+        "label": "모집기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:9791",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:11081",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-08-31",
+        "end": "2026-09-14",
+        "start_time": null,
+        "end_time": "23:59",
+        "label": "1차 서류 전형 접수기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:9739",
+    "category": "unreadable",
+    "apply_periods": [],
+    "note": "훈련 안내 내용은 이미지에 있어 본문 글자만으로 신청 정보 판단 불가."
+  },
+  {
+    "id": "kau_notice:10192",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-02-22",
+        "end": "2026-03-04",
+        "start_time": null,
+        "end_time": "23:59",
+        "label": "1차 서류 전형 접수기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:10917",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-07-08",
+        "end": "2026-07-28",
+        "start_time": null,
+        "end_time": null,
+        "label": "참여기업 모집"
+      },
+      {
+        "start": "2026-07-13",
+        "end": "2026-08-02",
+        "start_time": null,
+        "end_time": null,
+        "label": "지원서 접수"
+      }
+    ],
+    "note": "실습종료 서류제출은 실습종료 후 3일 이내라는 상대 기한만 있어 날짜로 환산하지 않음."
+  },
+  {
+    "id": "kau_notice:10370",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-03-25",
+        "end": "2026-04-15",
+        "start_time": null,
+        "end_time": "18:00",
+        "label": "공모 기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10499",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-04-16",
+        "end": "2026-04-26",
+        "start_time": null,
+        "end_time": null,
+        "label": "모집기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10180",
+    "category": "start_only",
+    "apply_periods": [
+      {
+        "start": "2026-02-13",
+        "end": null,
+        "start_time": "10:00",
+        "end_time": null,
+        "label": "정기주차권 선착순 신청일시"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:7658",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2024-02-08",
+        "start_time": null,
+        "end_time": "15:00",
+        "label": "학점교류생 신청기한"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10768",
+    "category": "rolling",
+    "apply_periods": [
+      {
+        "start": "2026-02-25",
+        "end": null,
+        "start_time": null,
+        "end_time": null,
+        "label": "추진 및 신청기간"
+      }
+    ],
+    "note": "당해연도 예산 소진시까지 접수하며 사전계획서는 여행 5일전까지 제출."
+  },
+  {
+    "id": "kau_acdnoti:11410",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2026-11-02",
+        "start_time": null,
+        "end_time": "14:00",
+        "label": "학점교류 신청 대상 및 기한"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:9937",
+    "category": "none",
+    "apply_periods": [],
+    "note": "신청방법과 선착순 마감 안내는 있으나 신청 날짜나 상시 접수 명시는 없음."
+  },
+  {
+    "id": "kau_acdnoti:7797",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2024-06-30",
+        "start_time": null,
+        "end_time": null,
+        "label": "졸업예정자 학점인정 이수증 제출(6월 말)"
+      },
+      {
+        "start": null,
+        "end": "2024-12-31",
+        "start_time": null,
+        "end_time": null,
+        "label": "졸업예정자 학점인정 이수증 제출(12월 말)"
+      }
+    ],
+    "note": "매 학기 종료 월말 기한으로 연도는 게시일 기준 적용; 본문 말미 작성연도 2026과 게시일이 상충함."
+  },
+  {
+    "id": "kau_acdnoti:9776",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2025-11-04",
+        "start_time": null,
+        "end_time": "15:00",
+        "label": "신청 기한"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:11179",
+    "category": "unreadable",
+    "apply_periods": [],
+    "note": "본문은 설문 URL뿐이며 박람회 신청 정보는 이미지 참조가 필요함."
+  },
+  {
+    "id": "kau_acdnoti:7653",
+    "category": "none",
+    "apply_periods": [],
+    "note": "신청기간이 본수강신청 둘째날 등 상대적 학사일정으로만 기재되어 날짜 특정 불가."
+  },
+  {
+    "id": "kau_notice:11308",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:9100",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2025-05-08",
+        "start_time": null,
+        "end_time": "15:00",
+        "label": "신청 기한"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:9962",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2025-12-14",
+        "start_time": null,
+        "end_time": null,
+        "label": "신청 기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:10388",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10255",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:11387",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10954",
+    "category": "unreadable",
+    "apply_periods": [],
+    "note": "모집 제목 외 신청 정보가 본문 글자에 없고 이미지로만 제공됨."
+  },
+  {
+    "id": "kau_acdnoti:6702",
+    "category": "unreadable",
+    "apply_periods": [],
+    "note": "편성신고 기간 등 안내를 첨부문서로만 제공함."
+  },
+  {
+    "id": "kau_notice:11327",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2026-10-30",
+        "start_time": null,
+        "end_time": null,
+        "label": "신청서 접수"
+      },
+      {
+        "start": null,
+        "end": "2026-11-02",
+        "start_time": null,
+        "end_time": null,
+        "label": "평가제안서 접수"
+      },
+      {
+        "start": null,
+        "end": "2026-11-16",
+        "start_time": null,
+        "end_time": null,
+        "label": "발표자료 제출"
+      }
+    ],
+    "note": "발표자료 제출일은 운영일정에 기재된 제출 기한으로 해석함."
+  },
+  {
+    "id": "kau_acdnoti:8893",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2025-03-07",
+        "start_time": null,
+        "end_time": "17:00",
+        "label": "변경 가능 기간"
+      },
+      {
+        "start": "2025-03-10",
+        "end": "2025-03-10",
+        "start_time": "10:00",
+        "end_time": "17:00",
+        "label": "변경 가능 기간"
+      }
+    ],
+    "note": "첫 구간은 마감만, 두 번째 구간은 하루짜리 수강신청 변경 구간임."
+  },
+  {
+    "id": "kau_notice:10318",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-03-07",
+        "end": "2026-03-30",
+        "start_time": null,
+        "end_time": null,
+        "label": "신청 및 접수"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:9649",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2025-09-16",
+        "end": "2025-09-25",
+        "start_time": null,
+        "end_time": "17:00",
+        "label": "접수기간"
+      },
+      {
+        "start": null,
+        "end": "2026-01-16",
+        "start_time": null,
+        "end_time": null,
+        "label": "결과 보고서 제출일"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:6432",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2022-12-26",
+        "end": "2022-12-27",
+        "start_time": "10:00",
+        "end_time": "17:00",
+        "label": "개강 전 수강취소기간"
+      }
+    ],
+    "note": "본문에서 확인 가능한 것은 수강취소 신청 기간뿐임."
+  },
+  {
+    "id": "kau_notice:11108",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-09-01",
+        "end": "2026-09-22",
+        "start_time": null,
+        "end_time": null,
+        "label": "조사 기간"
+      }
+    ],
+    "note": "공지 자체가 설문 참여 모집이므로 조사 참여 기간을 포함함."
+  },
+  {
+    "id": "kau_notice:9553",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2025-12-18",
+        "start_time": null,
+        "end_time": "23:45",
+        "label": "역량관리시스템에서 신청"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:11580",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:6597",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2023-01-14",
+        "start_time": null,
+        "end_time": null,
+        "label": "가톨릭대학교(성심교정)"
+      },
+      {
+        "start": null,
+        "end": "2023-01-16",
+        "start_time": null,
+        "end_time": null,
+        "label": "중앙대학교(안성캠퍼스)"
+      },
+      {
+        "start": null,
+        "end": "2023-01-28",
+        "start_time": null,
+        "end_time": null,
+        "label": "경희대학교(용인캠퍼스)"
+      },
+      {
+        "start": null,
+        "end": "2023-01-16",
+        "start_time": null,
+        "end_time": null,
+        "label": "한경대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-01-17",
+        "start_time": null,
+        "end_time": null,
+        "label": "한양대학교(ERICA)"
+      },
+      {
+        "start": null,
+        "end": "2023-01-27",
+        "start_time": null,
+        "end_time": null,
+        "label": "한신대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-01-23",
+        "start_time": null,
+        "end_time": null,
+        "label": "경기대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-01-29",
+        "start_time": null,
+        "end_time": null,
+        "label": "한세대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-01-31",
+        "start_time": null,
+        "end_time": null,
+        "label": "가천대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-02-04",
+        "start_time": null,
+        "end_time": null,
+        "label": "서울신학대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-01-22",
+        "start_time": null,
+        "end_time": null,
+        "label": "강남대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-01-23",
+        "start_time": null,
+        "end_time": null,
+        "label": "한국공학대"
+      },
+      {
+        "start": null,
+        "end": "2023-02-04",
+        "start_time": null,
+        "end_time": null,
+        "label": "협성대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-02-03",
+        "start_time": null,
+        "end_time": null,
+        "label": "인천대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-01-28",
+        "start_time": null,
+        "end_time": null,
+        "label": "아주대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-02-11",
+        "start_time": null,
+        "end_time": null,
+        "label": "수원대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-01-29",
+        "start_time": null,
+        "end_time": null,
+        "label": "명지대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-02-11",
+        "start_time": null,
+        "end_time": null,
+        "label": "단국대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-02-11",
+        "start_time": null,
+        "end_time": null,
+        "label": "대진대학교"
+      },
+      {
+        "start": null,
+        "end": "2023-02-14",
+        "start_time": null,
+        "end_time": null,
+        "label": "안양대학교"
+      }
+    ],
+    "note": "본문 각 대학 날짜를 추천 마감일로 보고 명시된 신청 기한(추천 마감일 3일 전)을 계산함."
+  },
+  {
+    "id": "kau_acdnoti:7982",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2024-05-29",
+        "start_time": null,
+        "end_time": "17:00",
+        "label": "학점교류생 신청기한"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:7724",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2024-03-06",
+        "start_time": null,
+        "end_time": "12:00",
+        "label": "신청방법 - 기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10390",
+    "category": "deadline_only",
+    "apply_periods": [
+      {
+        "start": null,
+        "end": "2026-03-31",
+        "start_time": null,
+        "end_time": null,
+        "label": "신청 기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10838",
+    "category": "none",
+    "apply_periods": [],
+    "note": "전도민 자동가입 안내이며 청구기간은 사고일로부터 3년으로만 기재되어 고정된 신청 날짜 없음."
+  },
+  {
+    "id": "kau_acdnoti:8792",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10895",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:10697",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-06-30",
+        "end": "2026-07-06",
+        "start_time": null,
+        "end_time": null,
+        "label": "제출 기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:10231",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-02-12",
+        "end": "2026-02-26",
+        "start_time": null,
+        "end_time": null,
+        "label": "모집 기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_acdnoti:6841",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:11241",
+    "category": "range",
+    "apply_periods": [
+      {
+        "start": "2026-09-10",
+        "end": "2026-11-30",
+        "start_time": null,
+        "end_time": null,
+        "label": "교육 신청 및 수강 기간"
+      }
+    ],
+    "note": ""
+  },
+  {
+    "id": "kau_notice:11040",
+    "category": "none",
+    "apply_periods": [],
+    "note": ""
+  }
+]

@@ -1,0 +1,19 @@
+# 수집 원본과 본문 전체는 저장소에 올리지 않는다
+data_v2/
+raw_html/
+*.sqlite
+*.sqlite3
+*.db
+events.jsonl
+*.jsonl
+eval_data/
+# 빌드 산출물과 임시 파일
+dist_full/
+dist_slim/
+repo_out/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+*.bak
+*.log
