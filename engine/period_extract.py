@@ -386,6 +386,27 @@ NEW_RE = re.compile(r"(변경\s*후|변경\s*일정|변경|연장|정정|조정|
 TITLE_APPLY_RE = re.compile(r"(신청|접수|모집|지원|제출|등록|응모|공모|참가|선발|예약)")
 
 
+# ---- 공지 문서 구조 규칙(변경 전·후 표, '~까지 … 신청', 날짜 뒤 '접수 마감' 설명) ----
+COL_OLD_RE = re.compile(r"^(?:변경\s*전|기존|종전|당초)(?:\s*(?:일정|기간|내용))?$")
+COL_NEW_RE = re.compile(r"^(?:변경\s*후|변경|연장|정정|수정|조정)(?:\s*(?:일정|기간|내용))?$")
+# '11.30(월) 까지 연구실 사전예약 후 방문', '12월 17일 23:45분까지 신청', '~까지 접수'처럼 '까지' 바로 뒤에 짧은 말을 건너 신청 행위가 오는 글(마감 날짜 뒤의 행위 말)
+UNTIL_ACT_RE = re.compile(r"^\s*(?:[,)\]]\s*)?(?P<gap>[가-힣A-Za-z\[\]·\s]{0,14}?)(?P<pre>사전\s*)?(?P<act>신청|접수|예약|제출)(?!\s*(?:취소|변경|철회|포기|불가|마감\s*후|결과|내역|받았|받은|받아\s*왔|했|하였|하신|하셨|완료|마친))")
+UNTIL_GAP_BAD = re.compile(r"(수강|납부|취소|환불|변경|정정|발표|결과|심사|불가|이의|등록)")
+STRONG_APPLY_LABEL = re.compile(r"(신청|접수|모집|공모|지원|응모|제출)\s*(대상\s*및\s*)?(기간|기한|일정|마감)|(에서|으로|로)\s*(신청|접수|제출)\s*$")
+STRONG_EXTRA_LABEL = re.compile(r"(조사|설문|응답|실시)\s*(기간|기한|일정)")
+WEAK_APPLY_LABEL = re.compile(r"(수강|납부|변경|취소|결과|발표|심사|면접|최종|연구계획서|보고서|활동|운영|교육|실습|연수|합격|등록금|환불)")
+# 날짜 칸 다음 줄(설명 칸)이 '경진대회 신청서 접수 마감'처럼 그 날짜가 마감임을 말하는 경우
+NEXT_DEADLINE_RE = re.compile(r"^[^\d\n]{0,24}?(?:신청서?|접수|제출|모집|응모|지원서?)\s*(?:서류\s*)?(?:접수\s*)?마감\s*[.)]?$")
+SAME_DEADLINE_RE = re.compile(r"^\s*[)\]]?\s*[-:·,]?\s*[^\d\n]{0,16}?(?:신청서?|접수|제출|모집|응모|지원서?)\s*(?:서류\s*)?(?:접수\s*)?마감(?!\s*(?:후|이후|된|되))")
+
+
+def _norm_apply_label(pre, act, form):
+    """'~까지 신청' 유형에서 줄 앞 이름표가 신청 이름표가 아닐 때 쓰는 이름표(예: '신청 마감', '사전 예약 신청 기간')."""
+    a = "예약 신청" if act == "예약" else act
+    p = "사전 " if pre else ""
+    return "%s%s %s" % (p, a, "기간" if form == "range" else "마감")
+
+
 ARROW_ONLY = re.compile(r"^[\s→←↔↓↑⇒⇨➜➔➡⬇▶▷▼▽>]+$")
 
 
@@ -521,14 +542,22 @@ def extract(body, base_date, title=""):
     ctx = []  # 최근 이름표 후보 줄(날짜 없는 줄)
     prev_pc, prev_dated = None, False  # 바로 앞 줄과 그 줄에 날짜가 있었는지(날짜 없는 짧은 줄이 '소제목'이 될 수 있다)
     title_survey = bool(re.search(r"(설문|조사|수요|만족도|응답)", title_n))
-    for ln in lines:
+    colhdr = None  # '구분 | 변경 전 | 변경 후' 같은 표 머리글의 칸 번호 -> 'old'|'new'
+    for li, ln in enumerate(lines):
         line = ln
+        next_ln = lines[li + 1].strip() if li + 1 < len(lines) else ""
         if len(line) > 400:
             pieces = re.split(r"(?<=[.다요음함])\s+(?=[가-힣A-Z0-9○●■□▶※])", line)
         else:
             pieces = [line]
         for pc in pieces:
             head_line = prev_pc if (prev_pc is not None and not prev_dated) else None
+            if " | " in pc:
+                _cells = [c.strip() for c in pc.split(" | ")]
+                if not re.search(r"\d", pc) and any(COL_OLD_RE.match(c) for c in _cells[1:]) and any(COL_NEW_RE.match(c) for c in _cells[1:]):
+                    colhdr = {i: ("old" if COL_OLD_RE.match(c) else "new") for i, c in enumerate(_cells) if i > 0 and (COL_OLD_RE.match(c) or COL_NEW_RE.match(c))}
+            elif pc.strip():
+                colhdr = None  # 표가 끝났다
             if not re.search(r"\d", pc):
                 ctx.append(pc[:40]); ctx = ctx[-6:]
                 prev_pc, prev_dated = pc, False
@@ -564,6 +593,12 @@ def extract(body, base_date, title=""):
                 conf = "high"
                 rel = None
                 via = None
+                if colhdr and " | " in pc:
+                    # 변경 전·후 표: '접수기간 | 2026.08.10.(월) ~ 2026.08.31.(월) | ~ 2026.09.09.(수)'처럼 칸마다 이름표는 첫 칸이고, 칸 번호가 머리글의 '변경 전/변경 후'를 정한다
+                    _ci = pc[:it["pos"]].count(" | ")
+                    _c0 = pc.split(" | ")[0].strip()
+                    if _ci in colhdr and 2 <= len(_c0) <= 24 and _role(re.sub(r"\s+", "", _c0), _c0) == "apply":
+                        label, lab_ns, role, rel, via = _c0, re.sub(r"\s+", "", _c0), "apply", colhdr[_ci], "cols"
                 if role in ("other", "event") and head_line and GENERIC_LABEL.match(lab_ns) and it["form"] in ("range", "deadline"):
                     # '□ 2026 비전캐프 참여자 수요조사' 다음 줄의 '▫ 기 간 : ...', '8. 서류제출 마감' 다음 줄의 '□ 2025.09.07(일) 자정까지'처럼
                     # 이름표가 없거나 '기간'만 있는 날짜 줄은 바로 위의 짧은 소제목이 신청·접수·제출 계열이면 그 소제목을 이름표로 물려받는다
@@ -625,6 +660,30 @@ def extract(body, base_date, title=""):
                     role, rel = "apply", "new"                    # 같은 줄 뒤쪽이 변경 후 일정
                 if it["form"] in ("from", "single") and re.search(r"(활성화|오픈|배너|페이지는)", pc):
                     role = "other"  # '수강신청 페이지는 2.2. 이후 활성화' 같은 시스템 열림 안내는 신청 시작이 아니다
+                _stop = it["stop"] if isinstance(it.get("stop"), int) else None
+                _lab0, _role0 = label, role
+                if via is None and _stop is not None and it["end"] and it["form"] in ("deadline", "range") and (role in ("apply", "other") or (role == "event" and not EVENT_RE.search(lab_ns))) \
+                        and pc[:_stop].rstrip().endswith("까지"):
+                    # '~까지 신청/예약/접수': 마감 날짜 바로 뒤 '까지' 다음에 신청 행위가 오면 그 날짜는 신청 마감이다
+                    _m = UNTIL_ACT_RE.match(pc[_stop:])
+                    if _m and not UNTIL_GAP_BAD.search(_m.group("gap")) and not WEAK_APPLY_LABEL.search(lab_ns) and not STRONG_APPLY_LABEL.search(lab_ns) \
+                            and not (role == "other" and re.search(r"(취소|불가)", pc)) and not RESULT_RE.search(lab_ns) \
+                            and not re.search(r"(결과\s*보고서|활동\s*보고서|최종\s*보고서|보고서|정산|증빙)", pc + " ".join(ctx[-2:])):
+                        role, via = "apply", "until_act"
+                        label = _norm_apply_label(_m.group("pre"), _m.group("act"), it["form"])
+                        lab_ns = re.sub(r"\s+", "", label)
+                if via is None and role == "apply" and it["form"] == "single" and s and prec != "month" and not (it["st"] and it["et"]) and _stop is not None \
+                        and not WEAK_APPLY_LABEL.search(lab_ns):
+                    # '참가 신청 | 26. 09. 15 (화) | 경진대회 신청서 접수 마감': 같은 줄 뒤쪽이나 바로 다음 줄이 '신청서 접수 마감'이라고 설명하는 단일 날짜는 마감일이다
+                    _tail = pc[_stop:]
+                    _tail_rest = re.sub(r"\(\s*[월화수목금토일]\s*\)|\d{1,2}\s*:\s*\d{2}|오전|오후|[\s|:)\]]", "", _tail)  # 요일·시각만 남은 꼬리는 '줄 끝'으로 본다
+                    if SAME_DEADLINE_RE.match(re.sub(r"^\s*(?:\(\s*[월화수목금토일]\s*\))?\s*(?:\d{1,2}\s*:\s*\d{2})?", "", _tail)) or (not _tail_rest and NEXT_DEADLINE_RE.match(next_ln) and not re.search(r"\d", next_ln)):
+                        via = "desc_deadline"
+                        et_out0 = it["st"]; it = dict(it); it["st"] = None; it["et"] = et_out0; it["form"] = "deadline"; it["end"] = it["start"]; it["start"] = None; s = None
+                        if not STRONG_APPLY_LABEL.search(lab_ns):
+                            _cand = label.strip(" :") + " 마감"
+                            label = _cand if STRONG_APPLY_LABEL.search(_cand) else "신청 마감"
+                            lab_ns = re.sub(r"\s+", "", label)
                 form_out = ("month" if prec == "month" else it["form"])
                 et_out = it["et"]
                 if role == "apply" and it["form"] == "single" and s and prec != "month" and re.search(r"(마감|기한)", lab_ns) and not re.search(r"(기간|일정)", lab_ns) and not (it["st"] and it["et"]):
@@ -641,8 +700,22 @@ def extract(body, base_date, title=""):
                     "role": role, "start": s.isoformat() if s else None, "end": e.isoformat() if e else None,
                     "start_time": it["st"], "end_time": et_out, "form": form_out,
                     "text": pc[:200], "label": label[:30], "year_inferred": inf, "src": "body", "conf": conf, "rel": rel, "open_end": open_end,
-                    "lc": bool(re.search(r"[:：]\s*[~(\[]?\s*$", pc[:it["pos"]])), "via": via})
+                    "lc": bool(re.search(r"[:：]\s*[~(\[]?\s*$", pc[:it["pos"]])), "via": via,
+                    "_l0": _lab0[:30], "_r0": _role0})
             ctx.append(pc[:40]); ctx = ctx[-6:]
+    # '~까지 신청'·'접수 마감' 설명으로 이름표를 새로 붙인 구간(via=until_act|desc_deadline)은, 같은 글에 이미 신청 이름표가 붙은 다른 구간이 있으면
+    # 그 구간을 가리지 않도록 원래 이름표·역할로 되돌린다('수업일수 4주선(3월29일)까지 인터넷신청'이 '휴학 신청기간' 구간을 밀어내는 일을 막는다)
+    def _strong(l):
+        l = re.sub(r"\s+", "", l or "")
+        return bool((STRONG_APPLY_LABEL.search(l) or STRONG_EXTRA_LABEL.search(l)) and not WEAK_APPLY_LABEL.search(l))
+    _has_other_strong = any(p["role"] == "apply" and p.get("via") not in ("until_act", "desc_deadline") and _strong(p["label"]) for p in periods)
+    for p in periods:
+        if p.get("via") in ("until_act", "desc_deadline") and _has_other_strong:
+            p["label"] = p["_l0"]
+            if p["via"] == "until_act":
+                p["role"] = p["_r0"]
+    for p in periods:
+        p.pop("_l0", None); p.pop("_r0", None)
     # 제목에 "(~12.20)" 같은 마감 표기
     if title_n:
         for it in _group(scan_line(title_n, base_date), title_n):

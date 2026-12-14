@@ -34,7 +34,7 @@
   function applyPeriods(doc, pool) {
     let ap = pool || (doc.per || []).filter(p => p.role === 'apply' && (p.end || p.start));
     // 제목이 신청·모집 공지처럼 보이지 않는데 낮은 확신(표 구조 추측)으로만 뽑힌 날짜는 신청기간으로 쓰지 않는다(예: '비타민 데이 안내'의 운영 기간)
-    if (!pool && !R_APPLY_T.test(applyTitle(doc)) && !R_ACAD_T.test(doc.title || '')) ap = ap.filter(p => p.src === 'title' || (p.conf === 'high' && isStrongPeriod(p))); // 제목이 신청형이 아니면 '신청기간·접수기간' 같은 이름표가 붙은 구간만 신청으로 본다(성적 확인 안내 속 '이의신청' 일정 같은 것을 제외)
+    if (!pool && !R_APPLY_T.test(applyTitle(doc)) && !R_ACAD_T.test(doc.title || '')) { const sp = ap.filter(p => p.src === 'title' || (p.conf === 'high' && isStrongPeriod(p))); ap = sp.length ? sp : ap.filter(isEnrollPeriod); } // 제목이 신청형이 아니면 '신청기간·접수기간' 같은 이름표가 붙은 구간만 신청으로 본다(성적 확인 안내 속 '이의신청' 일정 같은 것을 제외)
     if (ap.some(p => p.rel === 'new')) ap = ap.filter(p => p.rel !== 'old'); // '기존 일정/변경 일정'이 함께 있으면 변경 후만
     ap = narrowApply(doc, ap);
     // 같은 마감일인데 하나는 '~12/16까지'(시작 없음)이고 다른 하나는 시작일까지 있으면 시작일이 있는 쪽만 둔다
@@ -54,6 +54,9 @@
   const VERB_LABEL = /(신청|접수|예약)\s*$|(지원|신청|참가|응모|원서)서?\s*(접수|제출)\s*$/;
   const NOT_VERB_LABEL = /(이의|수강|취소)\s*(신청|접수|예약)\s*$/; // 이의신청·수강신청·취소신청은 본 신청이 아니다(룩비하인드를 쓰지 않는 것은 오래된 브라우저에서도 스크립트가 깨지지 않게 하기 위함)
   const isVerbPeriod = p => !!p.lc && !!p.end && (p.form === 'range' || p.form === 'deadline') && VERB_LABEL.test(p.label || '') && !NOT_VERB_LABEL.test(p.label || '') && (!WEAK_LABEL.test(p.label || '') || /(참가|지원|응모|입학)\s*(신청|원서)/.test(p.label || ''));
+  // 제목이 신청형이 아닌 안내(예: '편입생 오리엔테이션 실시 안내')의 '나. 수강 신청 : 2026. 2. 24.(화) 14:00 ~ 25.(수) 16:00'처럼 '수강 신청 :' 이름표 뒤에 신청 구간이 바로 오는 줄:
+  // 다른 신청 이름표가 하나도 없을 때만 그 구간을 신청기간으로 쓴다(변경·추가·취소·이의 수강신청은 제외)
+  const isEnrollPeriod = p => p.conf === 'high' && !!p.lc && !!p.end && (p.form === 'range' || p.form === 'deadline') && /수강\s*신청\s*$/.test(p.label || '') && !/(변경|추가|취소|정정|이의|철회|장바구니)/.test(p.label || '');
   const isStrongPeriod = p => p.form !== 'month' && (isStrongLabel(p.label) || isVerbPeriod(p));
   // 결과·폐강·명단 공고 안에서도 '수강신청 변경(추가신청) 기간 :', '1차 접수기간 :'처럼 이름표 뒤에 날짜가 바로 오는 줄은 후속 신청 기간이다. 참고용 날짜(문장 속 날짜, 발표일, 납부기간)는 제외한다
   const FOLLOW_STRIP = /\([^)]*\)|[*\s]|수강|변경|추가|재(?=신청)|\d+\s*차/g;
