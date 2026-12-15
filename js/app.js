@@ -43,6 +43,7 @@
       const hrs = (Date.now() - lc.getTime()) / 3.6e6;
       if (hrs > 36) el.append(h('span', { class: 'stale', text: '마지막 수집이 ' + (hrs >= 48 ? Math.floor(hrs / 24) + '일' : Math.floor(hrs) + '시간') + ' 전이에요. 그 뒤에 올라온 공지는 빠졌을 수 있고, 신청 상태는 오늘 날짜로 다시 계산했어요.' }));
     }
+    if (window.KauRefresh) window.KauRefresh.decorate(el);   // 자동 갱신의 '마지막 확인' 시각(서버가 되면)
   }
 
   // ───────── 시작 질문 ─────────
@@ -266,7 +267,7 @@
     const m = DATA.corpus.meta, body = $('#dlgBody'); body.textContent = '';
     body.append(h('h2', { id: 'dlgT', text: '수집 현황과 한계' }));
     const lc = m.last_crawl ? new Date(m.last_crawl).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기록 없음';
-    body.append(h('p', { text: '마지막 수집: ' + lc + ' · 갱신 방식: ' + (m.refresh_mode || '수집기를 실행할 때마다 갱신(자동 주기 실행은 서버에 올린 뒤 켬)') }));
+    body.append(h('p', { text: '마지막 수집: ' + lc + ' · 갱신 방식: ' + (m.refresh_mode || (window.KauRefresh && window.KauRefresh.modeText()) || '자동 갱신 상태를 불러오지 못했어요(수집기를 실행할 때마다 갱신)') }));
     const tb = h('table', null, h('tr', null, h('th', { text: '게시판' }), h('th', { text: '본문까지 읽은 글' }), h('th', { text: '게시 범위' })));
     for (const c of agent.cover ? Object.entries(agent.cover) : []) tb.append(h('tr', null, h('td', { text: c[0] }), h('td', { text: c[1].n.toLocaleString('ko-KR') + '건' }), h('td', { text: c[1].min + ' ~ ' + c[1].max })));
     const read = agent.docs.filter(d => d.hb).length, pins = agent.docs.filter(d => d.hb && d.pin).length, titleOnly = agent.docs.length - read;

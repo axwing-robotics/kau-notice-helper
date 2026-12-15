@@ -5,6 +5,8 @@ if (typeof window.KAU_LLM_ENDPOINT === 'undefined') window.KAU_LLM_ENDPOINT = 'h
 // KAU_LLM_EXPAND: 못 찾은 질문의 검색어를 언어모델로 바꾸는 기능. 기본 꺼짐. 실제 Kimi로 블라인드 못 찾음 20건에서 재 보니 바꾼 뒤 1위 정답이 11/19로 기존 '제목이 비슷한 공지' 목록(15/20)보다 낮았다.
 //   켜려면 이 파일에서 window.KAU_LLM_EXPAND = true 로 둔다.
 if (typeof window.KAU_LLM_EXPAND === 'undefined') window.KAU_LLM_EXPAND = false;
+// KAU_REFRESH_STATUS_URL: 자동 갱신 서버가 알려 주는 '마지막 확인' 시각 주소(없으면 표시만 생략). 로컬 주소에서는 부르지 않는다.
+if (typeof window.KAU_REFRESH_STATUS_URL === 'undefined') window.KAU_REFRESH_STATUS_URL = 'https://kau.211-233-211-203.sslip.io/refresh-status';
 window.KAU_LLM = null;   // 자동 연결이 채운다: async (prompt) => string
 (function () {
   // 로컬 시험용: 주소 끝에 ?llm=http://127.0.0.1:8787/ 를 붙이면 그 주소를 쓴다. 내 컴퓨터(loopback) 주소만 받는다.
