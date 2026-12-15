@@ -14,6 +14,8 @@
   'use strict';
   const KS = (typeof require !== 'undefined' && typeof module !== 'undefined') ? require('./engine_v3.js') : root.KauSearch;
   const KM = (typeof require !== 'undefined' && typeof module !== 'undefined') ? require('./pii_mask.js') : root.KauMask; // 로그 저장과 언어모델 전송이 함께 쓰는 개인정보 가리기
+  const QT = typeof module !== 'undefined' && module.exports ? require('./query_tools.js') : root.KauQuery;
+  const EN = typeof module !== 'undefined' && module.exports ? require('./english.js') : root.KauEnglish;
   const MAX_Q = 300; // 질문 길이 상한(입력창 maxlength와 같다). 입력창을 거치지 않는 ?q= 주소·예시 버튼·시험 코드도 여기서 자른다
 
   const process_env = k => (typeof process !== 'undefined' && process.env) ? process.env[k] : undefined;
@@ -39,7 +41,7 @@
     const sB = (B0.y === A0.y && B0.y === refY ? `${B0.m}/${B0.d}` : `${B0.y}.${B0.m}.${B0.d}`) + `(${B0.w})`;
     return `${sA}~${sB} 기준`;
   };
-  const tm = t => t ? (t === '23:59' ? '24:00' : t) : '';
+  const tm = t => t || '';
 
   // ───────── 신청기간 → 상태 ─────────
   function applyPeriods(doc, pool) {
@@ -116,7 +118,57 @@
   // 제목 끝의 '(2026.11.09. Updated: 폐강과목 추가 안내)' 같은 갱신 메모는 글의 성격을 정하지 않는다
   const coreTitle = t => String(t || '').replace(/\([^()]*updated?[^()]*\)/ig, '');
   const isResultNotice = d => R_RESULT_T.test(coreTitle(d.title)) && !R_REAPPLY_T.test(d.title);
-  function statusAt(doc, today, hm) {
+  // 질문이 가리키는 구간 이름표 고르기: "예선 제출 마감 언제야"처럼 질문에 이 글의 구간 이름표('예선 제출', '발표평가')가 들어 있고
+  // 날짜를 묻는 말투이면, 기본으로 고른 신청 구간 대신 그 이름표의 구간을 보여 준다(여러 일정이 적힌 글에서 묻는 일정이 아닌 구간의 상태가 나오는 것을 막는다).
+  const LBL_GENERIC = new Set(['신청', '접수', '모집', '지원', '응모', '참가', '기간', '기한', '일정', '마감', '마감일', '시작', '종료', '안내', '일시', '날짜', '공지', '공고', '알려줘', '알려', '언제', '언제야', '언제까지', '뭐야', '어떻게', '방법', '현재', '지금', '오늘', '내일', '가능', '가능한', '까지', '부터', '이내', '이후', '이전', '관련', '대한', '대해', '위한', '있는', '없는', '하는', '되는']);
+  const Q_PARTICLE = /(?:은|는|이|가|을|를|의|에서|에|도|만|으로|로|까지|부터|야|이야|인가요|인지|요)$/;
+  const R_ASK_WHEN = /(언제|마감|기한|기간|일정|날짜|며칠|몇\s*일|까지|부터|시작|종료|발표)/;
+  const qWordsOf = q => { const out = new Set(); for (const w0 of String(q || '').replace(/[^가-힣a-zA-Z0-9\s]/g, ' ').split(/\s+/)) for (const w of [w0, w0.replace(Q_PARTICLE, '')]) if (w.length >= 2 && !LBL_GENERIC.has(w)) out.add(w); return [...out]; };   // 조사를 뗀 꼴과 뗀 적 없는 꼴을 모두 쓴다
+  const labelTokens = l => String(l || '').replace(/[^가-힣a-zA-Z0-9\s]/g, ' ').split(/\s+/).map(w => w.replace(/(기간|기한|일정|마감일?|일시)$/, '')).filter(w => w.length >= 2 && !LBL_GENERIC.has(w));
+  function prefStatus(doc, today, hm, q) {
+    if (!q || !R_ASK_WHEN.test(q) || !doc.per || doc.per.length < 2 || isResultNotice(doc) || R_CLOSED_T.test(doc.title || '')) return null;
+    const qw = qWordsOf(q);
+    if (!qw.length) return null;
+    const pool = doc.per.filter(p => (p.role === 'apply' || p.role === 'event') && p.lc && p.label && p.conf === 'high' && p.form !== 'month' && (p.start || p.end) && p.rel !== 'old'); // 결과 발표·납부·지급일 같은 다른 종류의 구간은 상태 이름표(신청 중·행사 안내)로 표현할 수 없어 기본 흐름에 맡긴다
+    const tokHit = (t, w) => t === w || (t.startsWith(w) && t.length - w.length <= 2) || (w.startsWith(t) && w.length - t.length <= 3); // 조사·어미 정도의 길이 차이만 같은 낱말로 본다('언제까지야'가 이름표의 '까지'와 같다고 읽지 않게)
+    const ttl = String(doc.title || '').replace(/[^가-힣a-zA-Z0-9]/g, '');
+    const hits = pool.map(p => ({ p, h: labelTokens(p.label).filter(t => !ttl.includes(t) && qw.some(w => tokHit(t, w))).length })).filter(x => x.h > 0);   // 제목에도 있는 낱말('장학금 지원 신청'의 '장학금')은 구간을 가르는 이름표가 아니라 글의 주제어라 뺀다
+    if (!hits.length) return null;
+    const best = Math.max(...hits.map(x => x.h));
+    // 질문 낱말이 신청·행사가 아닌 구간(결과 발표·납부·지급일)의 이름표와 더 잘 맞으면 그 질문은 그 구간을 묻는 것이다. 덜 맞는 신청 구간으로 상태를 바꾸지 않고 기본 흐름에 맡긴다
+    const bestOther = Math.max(0, ...doc.per.filter(p => p.role !== 'apply' && p.role !== 'event' && p.lc && p.label && p.conf === 'high' && p.form !== 'month' && (p.start || p.end) && p.rel !== 'old').map(p => labelTokens(p.label).filter(t => !ttl.includes(t) && qw.some(w => tokHit(t, w))).length));
+    if (bestOther > best) return null;
+    let top = hits.filter(x => x.h === best).map(x => x.p);
+    const T = dnum(today);
+    const stOf = p => {
+      const s0 = p.start ? dnum(p.start) : null, e0 = p.end ? dnum(p.end) : null;
+      if (e0 == null) return T >= s0 ? { st: 'noend', days: T - s0 } : { st: 'upcoming', days: s0 - T };
+      let closed = T > e0;
+      if (!closed && T === e0 && p.end_time && hm && hm > p.end_time) closed = true;
+      if (s0 != null && T < s0) return { st: 'upcoming', days: s0 - T };
+      return closed ? { st: 'closed', days: T - e0 } : { st: 'open', days: e0 - T };
+    };
+    if (top.length > 1) { // 같은 점수의 구간이 여럿이면 모두 신청형일 때만 지금 가장 가까운 구간을 고른다(예: 예선 제출과 본선 제출). 아니면 모호하므로 기본 구간을 쓴다
+      if (!top.every(p => p.role === 'apply')) return null;
+      const R = { open: 0, upcoming: 1, noend: 2, closed: 3 };
+      top = top.map(p => ({ p, v: stOf(p) })).sort((a, b) => (R[a.v.st] - R[b.v.st]) || ((a.v.days == null ? 1e9 : a.v.days) - (b.v.days == null ? 1e9 : b.v.days))).map(x => x.p);
+    }
+    const p = top[0], v = stOf(p);
+    const uncertain = !!p.year_inferred || p.src === 'title';
+    if (p.role === 'apply') return { state: v.st, days: v.days, period: p, others: [], uncertain, multi: false, followUp: false, pref: true };
+    const s1 = p.start ? dnum(p.start) : dnum(p.end), e1 = p.end ? dnum(p.end) : s1;
+    const days = s1 > T ? s1 - T : (e1 >= T ? 0 : T - e1);
+    return { state: 'event', rel: s1 > T ? 'future' : (e1 >= T ? 'today' : 'past'), days, period: p, pref: true };
+  }
+  function statusAt(doc, today, hm, pref) {
+    if (pref && pref.q) {
+      const ps = prefStatus(doc, today, hm, pref.q);
+      if (ps) { // 기본으로 고르는 구간과 마감일(·마감 시각)이 같으면 같은 일정이다. 시작일까지 적힌 기본 결과를 그대로 쓴다
+        const base = statusAt(doc, today, hm), bp = base.period, pp = ps.period;
+        if (!(bp && pp && base.state === ps.state && bp.end === pp.end && (bp.end_time || '') === (pp.end_time || ''))) return ps;
+        return base;
+      }
+    }
     let fu = false, ap;
     if (isResultNotice(doc)) { // 결과·폐강·명단 공고는 신청 공지가 아니지만, 후속 신청 기간이 '이름표 : 날짜'로 또렷이 적혀 있으면 그것을 보여 준다
       const pool = resultFollowUps(doc);
@@ -193,6 +245,61 @@
   const R_DN = /(?:d\s*-\s*(\d{1,2})\s*(?:이\s*내|안|내|이\s*하)?|(\d{1,2})\s*일\s*(?:이\s*내|안\s*에?|내\s*에?|남\s*은)|(?:(일|1)\s*주\s*일)\s*(?:이\s*내|안\s*에?|내\s*에?))/i;
   const R_NEXT_WK_START = /(?:다음\s*주|차주)(?:에|\s*중|\s*안\s*에?)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈|예정)/;
   const R_NEXT_WK_DUE = /(?:다음\s*주|차주)(?:에|\s*중|\s*안\s*에?)?.{0,8}(?:마감|끝|종료)|(?:마감|끝|종료).{0,6}(?:다음\s*주|차주)/;
+  const R_NEXT_MO_START = /(?:다음\s*달|내달|익월)(?:에|\s*중|\s*안\s*에?)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈|예정)/;
+  const R_NEXT_MO_DUE = /(?:다음\s*달|내달|익월)(?:에|\s*중|\s*안\s*에?)?.{0,8}(?:마감|끝|종료)|(?:마감|끝|종료).{0,6}(?:다음\s*달|내달|익월)/;
+  // 게시일 기준 질문: "이번 주에 올라온 학사공지", "최근에 올라온 일반공지 3개", "어제 올라온 공지", "가장 최신 장학공지"
+  const R_POST_VERB = /올라온|올라왔|올라와|올린|올렸|게시된|게시한|게시됐|등록된|등록한|공지된|나온|뜬|새로\s*(?:생긴|올라|나온)/;
+  const R_POST_RECENT = /최근|최신|신규|새\s*(?:공지|글|소식)|새로운\s*(?:공지|글|소식)|방금|막\s*올라|갓\s*올라/;
+  const R_POST_NOUN = /공지|게시물|게시글|소식|(?<![가-힣])글(?![가-힣])/;
+  function parsePostWin(raw, time) {
+    const verb = R_POST_VERB.test(raw), rec = R_POST_RECENT.test(raw), noun = R_POST_NOUN.test(raw);
+    const okWin = verb || (noun && !time);          // 날짜 말 + '올라온' 또는 (시간 조건이 없을 때) '공지'
+    let m;
+    if ((m = raw.match(/(\d{1,2})\s*일\s*전(?:에)?\s*(?:올라온|올린|게시된|등록된|나온|공지)/))) return 'ago:' + Math.min(60, +m[1]);
+    if ((m = raw.match(/최근\s*(\d{1,3})\s*(일|주|개월|달)/))) { const n = +m[1] * (m[2] === '일' ? 1 : m[2] === '주' ? 7 : 30); return 'd:' + Math.min(366, Math.max(1, n)); }
+    if (/최근\s*(?:일주일|1\s*주일|한\s*주)|일주일\s*(?:이내|동안|간)?\s*(?:에)?\s*(?:올라온|올린|게시된|나온)/.test(raw)) return 'd:7';
+    if (/최근\s*(?:한\s*달|한달|1\s*개월)/.test(raw)) return 'd:30';
+    if (okWin) {
+      if (/그저께|엊그제|그제/.test(raw)) return 'ago:2';
+      if (/어제|전일/.test(raw)) return 'yesterday';
+      if (/오늘|금일/.test(raw)) return 'today';
+      if (/지난\s*주|지난주|저번\s*주|전주(?![가-힣])/.test(raw)) return 'last_week';
+      if (/이번\s*주|이번주|금주/.test(raw)) return 'week';
+      if (/지난\s*달|저번\s*달|전월/.test(raw)) return 'last_month';
+      if (/이번\s*달|이달|금월/.test(raw)) return 'month';
+    }
+    if (rec && (verb || noun) && !time) return 'latest';
+    return '';
+  }
+  const STRIP_POST = [
+    /(?:최근|최신)\s*(?:\d{1,3}\s*(?:일|주|개월|달)|일주일|1\s*주일|한\s*주|한\s*달|한달|1\s*개월)?\s*(?:동안|간|이내|내)?\s*(?:에는|에|은|는)?/g,
+    /(?:\d{1,2}\s*일\s*전|그저께|엊그제|그제|어제|전일|오늘|금일|이번\s*주|이번주|금주|지난\s*주|지난주|저번\s*주|전주(?![가-힣])|이번\s*달|이달|금월|지난\s*달|저번\s*달|전월)\s*(?:에는|에|은|는|중에|중)?/g,
+    /(?:새로\s*)?(?:올라온|올라왔[어나]?요?|올라와|올린|올렸[어나]?요?|게시된|게시한|게시됐[어나]?요?|등록된|등록한|공지된|나온|뜬)/g,
+    /(?:가장|제일|젤|새로운|방금|막|갓|신규|새)(?=\s|$)/g,
+    /(?:\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:개|건)(?:만|씩)?/g,
+    /(?:공지사항|공지|소식|게시물|게시글|새\s*글|글)(?=\s|$)/g,
+    /^(?:에는|에|중에|중|은|는)\s+/,
+  ];
+  const R_DAY_DUE = /(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*에|\s*까지)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/;
+  const R_DAY_START = /(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*에|\s*부터)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈)/;
+  const R_MONTH_START = /(?<!\d)(\d{1,2})\s*월(?:\s*중|\s*달|\s*에|\s*안\s*에?)?(?:에|\s*부터)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈)/;
+  // 행사 일정 질문: "이번 주 행사", "다음 주에 열리는 세미나", "오늘 열리는 행사", "지금 진행 중인 행사", "다가오는 행사"
+  const R_EVT = /(행사|세미나|특강|설명회|포럼|박람회|워크숍|워크샵|콘서트|축제|시상식|개최|열리는|열려요|열려|진행\s*중인|진행되는)/;
+  const R_APPLY_CUE = /(신청|접수|모집|응모|지원|참가|등록|제출|투표|마감)/;
+  function eventWin(raw) {
+    let m;
+    if (/다음\s*주|차주/.test(raw)) return 'next_week';
+    if (/이번\s*주|금주|이번주/.test(raw)) return 'week';
+    if (/다음\s*달|내달|익월/.test(raw)) return 'next_month';
+    if (/이번\s*달|이달|금월/.test(raw)) return 'month';
+    if (/모레/.test(raw)) return 'day2';
+    if (/내일/.test(raw)) return 'tomorrow';
+    if (/오늘|금일|지금|현재|진행\s*중/.test(raw)) return 'today';
+    if ((m = raw.match(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일/)) && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) return 'day:' + String(+m[1]).padStart(2, '0') + '-' + String(+m[2]).padStart(2, '0');
+    if ((m = raw.match(/(?<!\d)(\d{1,2})\s*월(?!\s*\d)/)) && +m[1] >= 1 && +m[1] <= 12) return 'month:' + (+m[1]);
+    if (/다가오는|앞으로|곧\s*열리는|열릴|예정된/.test(raw)) return 'ahead';
+    return '';
+  }
   const R_MONTH_DUE = /(?<!\d)(\d{1,2})\s*월(?:\s*중|\s*달|\s*에|\s*안\s*에?)?(?:에|\s*까지)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/;
   const R_VAC_WIN = /(겨울\s*방학|동계\s*방학|여름\s*방학|하계\s*방학|방학)\s*(?:중|기간|동안|때)(?:에)?\s*(?:(마감|종료|끝)|(신청\s*(?:가능|할\s*수\s*있|받는)|모집|접수))/;
   const R_OPEN_OLD = /(신청|접수|지원|참가|참여|응모|제출|등록|투표|모집)\s*(이|도|은|는)?\s*(지금|현재)?\s*받는/; // (origin A) 지원받는 거 → 신청 가능 여부 질문으로 읽던 옛 규칙. 평가용 스위치에서만 되살림
@@ -228,12 +335,15 @@
     /(?:최신|최근\s*등록|최근에?\s*올라온)\s*(?:순\s*서|순)\s*(?:으\s*로|대\s*로)?/g,
     /(?:d\s*-\s*\d{1,2}\s*(?:이\s*내|안|내|이\s*하)?|\d{1,2}\s*일\s*(?:이\s*내|안\s*에?|내\s*에?|남\s*은)|(?:일|1)\s*주\s*일\s*(?:이\s*내|안\s*에?|내\s*에?))\s*(?:에\s*)?(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))?/gi,
     /(?:다음\s*주|차주)(?:에|\s*중|\s*안\s*에?)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:(?:시작|열리|열릴|오픈|예정|마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
+    /(?:다음\s*달|내달|익월)(?:에|\s*중|\s*안\s*에?)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:(?:시작|열리|열릴|오픈|예정|마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
+    /(?<!\d)\d{1,2}\s*월\s*\d{1,2}\s*일(?:\s*에|\s*까지|\s*부터)?\s*(?:(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈|마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
+    /(?<!\d)\d{1,2}\s*월(?:\s*중|\s*달|\s*에|\s*안\s*에?)?(?:에|\s*부터)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈)\s*(?:인|되는|하는|된|한)?/g,
     /(?<!\d)\d{1,2}\s*월(?:\s*중|\s*달|\s*에|\s*안\s*에?)?(?:에|\s*까지)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
     /(?:겨울\s*방학|동계\s*방학|여름\s*방학|하계\s*방학|방학)\s*(?:중|기간|동안|때)(?:에)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난])|신청\s*(?:가능\s*한?|할\s*수\s*있\s*는?)|모집\s*(?:하는|중\s*인)?|접수\s*(?:하는|중\s*인)?)/g,
     /(신청|접수|지원|참가|참여|응모|제출|등록|모집)\s*(이|도|은|는)?\s*(지금|현재)?\s*(가능한|가능해요?|가능|할\s*수\s*있는|할\s*수\s*있어요?|중인|중이야|중|되는|열려\s*있는|진행\s*중인|아직\s*(가능한|되는))/g, /(신청|접수|모집|응모|제출)\s*(을|도)?\s*(지금|현재)?\s*받(는|고\s*있는?|나요?|아요?)/g,
     /(신청|접수|모집|공모)\s*(이|가)?\s*(곧|앞으로)?\s*(시작되는|시작하는|시작할|시작돼|열리는|열릴|예정인|예정)/g, /(곧|앞으로|다음에|이제)\s*(시작되는|시작하는|시작할|열리는|열릴|예정인)/g, /(시작되는|시작하는|열리는|예정인)/g,
     /(마감|종료|끝)\s*(된|난|한)/g, /이미\s*(마감|종료|끝)\s*(된|난|한)?/g,
-    /마감\s*(임박|곧)\s*(한|인)?/g, /곧\s*(?:마감|종료)\s*(되는|하는|인)?/g, /(이번\s*(주|달)|이\s*달(?:\s*말)?|금주|이번주|오늘|내일|모레)\s*(안\s*에?|중\s*에?|까지)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
+    /마감\s*(임박|곧)\s*(한|인)?/g, /곧\s*(?:마감|종료)\s*(되는|하는|인)?/g, /(이번\s*(주|달)|이\s*달(?:\s*말)?|금주|이번주|오늘|내일\s*모레|내일|모레|글피)\s*(안\s*(?:으\s*로|에)?|중\s*(?:으\s*로|에)?|까지|에(?:는)?)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
     /(지금|현재|오늘|요즘|아직|이번\s*(주|달)|이달|금주|다음\s*주|차주)\s*/g,
     /(알려\s*줘요?|알려\s*주세요|알려\s*주라|찾아\s*줘요?|찾아\s*주세요|보여\s*줘요?|뭐\s*있어요?|뭐\s*있니|뭐\s*있나요|있어요?|있나요|있을까요?|궁금해요?|궁금한데|좀|혹시)/g,
     /(교내|교외|우리\s*학교|학교\s*내)\s*(의|에서)?/g,
@@ -261,29 +371,49 @@
     // 시간 조건 및 구간 코드 해석
     const dnm = raw.match(R_DN);
     const mdm = raw.match(R_MONTH_DUE);
+    let m1;
     const vacm = raw.match(R_VAC_WIN);
     t.win = '';
-    if (dnm && /(마감|끝|종료|신청|접수|모집)/.test(raw)) {
+    const rawNB = raw.replace(/(?:일반|학사|장학\s*(?:\/\s*대출)?|행사)\s*공지/g, ' ');   // 게시판 이름의 '행사'는 행사 질문의 신호가 아니다
+    const evw = (R_EVT.test(rawNB) && !R_APPLY_CUE.test(raw) && !R_POST_VERB.test(raw)) ? eventWin(raw) : '';
+    if (evw) {
+      t.win = evw; t.time = 'event';
+    } else if (dnm && /(마감|끝|종료|신청|접수|모집)/.test(raw)) {
       const n = dnm[1] ? +dnm[1] : dnm[2] ? +dnm[2] : 7;
       t.win = 'd:' + n; t.time = 'soon';
     } else if (R_NEXT_WK_START.test(raw)) {
       t.win = 'next_week'; t.time = 'upcoming';
     } else if (R_NEXT_WK_DUE.test(raw)) {
       t.win = 'next_week'; t.time = 'soon';
+    } else if (R_NEXT_MO_START.test(raw)) {
+      t.win = 'next_month'; t.time = 'upcoming';
+    } else if (R_NEXT_MO_DUE.test(raw)) {
+      t.win = 'next_month'; t.time = 'soon';
     } else if (vacm) {
       const s0 = vacm[1].replace(/\s+/g, '');
       const season = /겨울|동계/.test(s0) ? 'winter' : /여름|하계/.test(s0) ? 'summer' : 'auto';
       if (vacm[2]) { t.win = 'vac_due:' + season; t.time = 'soon'; }
       else { t.win = 'vac_open:' + season; t.time = 'open'; }
+    } else if ((m1 = raw.match(R_DAY_DUE)) && +m1[1] >= 1 && +m1[1] <= 12 && +m1[2] >= 1 && +m1[2] <= 31) {
+      t.win = 'day:' + String(+m1[1]).padStart(2, '0') + '-' + String(+m1[2]).padStart(2, '0'); t.time = 'soon';
+    } else if ((m1 = raw.match(R_DAY_START)) && +m1[1] >= 1 && +m1[1] <= 12 && +m1[2] >= 1 && +m1[2] <= 31) {
+      t.win = 'day:' + String(+m1[1]).padStart(2, '0') + '-' + String(+m1[2]).padStart(2, '0'); t.time = 'upcoming';
+    } else if ((m1 = raw.match(R_MONTH_START)) && +m1[1] >= 1 && +m1[1] <= 12) {
+      t.win = 'month:' + (+m1[1]); t.time = 'upcoming';
     } else if (mdm && +mdm[1] >= 1 && +mdm[1] <= 12 && !new RegExp(mdm[1] + '\\s*월\\s*\\d{1,2}\\s*일').test(raw)) {
       t.win = 'month:' + (+mdm[1]); t.time = 'soon';
     } else {
       t.time = R_SOON.test(raw) ? 'soon' : R_UPC.test(raw) ? 'upcoming' : R_PAST.test(raw) ? 'past' : (R_OPEN.test(raw) || (!ruleOn('A') && R_OPEN_OLD.test(raw))) ? 'open' : '';
       if (t.time === 'soon') {
-        t.win = /이번\s*주|이번주|금주/.test(raw) ? 'week' : /이번\s*달|이달/.test(raw) ? 'month' : /오늘|금일/.test(raw) ? 'today' : /내일/.test(raw) ? 'tomorrow' : '';
+        t.win = /이번\s*주|이번주|금주/.test(raw) ? 'week' : /이번\s*달|이달/.test(raw) ? 'month' : /오늘|금일/.test(raw) ? 'today' : /모레|글피/.test(raw) ? 'day2' : /내일/.test(raw) ? 'tomorrow' : '';
       }
     }
 
+    t.post = parsePostWin(raw, t.time);
+    if (t.post && !t.limit) {
+      const lm2 = raw.match(/(?:(\d{1,2})|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열))\s*(?:개|건)(?!\s*월)/);
+      if (lm2) t.limit = Math.max(1, Math.min(20, lm2[1] ? +lm2[1] : KOR_NUM[lm2[2]]));
+    }
     t.scope = SCOPE_OUT.test(raw) ? 'out' : SCOPE_IN.test(raw) ? 'in' : '';
     t.facets = Object.keys(FACETS).filter(k => FACETS[k].test(raw));
     t.dept = '';
@@ -302,10 +432,13 @@
       topic = topic.replace(new RegExp(esc + '\\s*(?:에서\\s*(?:올린|게시한|공지한|낸|작성한)|소관|발행)?', 'g'), ' ');
     }
     for (const re of STRIP) topic = topic.replace(re, ' ');
+    if (t.time === 'event') topic = topic.replace(/(?<!\d)\d{1,2}\s*월(?:\s*\d{1,2}\s*일)?(?:\s*에)?|내일|모레|다음\s*달|내달|익월|금월|이번\s*달|이번\s*주|금주|행사|일정|개최|열리는|열려요?|열릴|진행\s*중인?|진행되는|예정된|다가오는|앞으로|곧|있어요?|있나요|뭐/g, ' ');   // 행사 일정 질문: 날짜·'열리는' 같은 말은 주제가 아니다
+    if (t.post) { for (const re of STRIP_POST) topic = topic.replace(re, ' '); topic = topic.replace(/\s+/g, ' ').trim(); for (const re of STRIP_POST) topic = topic.replace(re, ' '); }
     topic = topic.replace(/[?？!！.。,~]+/g, ' ').replace(/\s+/g, ' ').trim();
     topic = topic.replace(/^(관련|관한)\s+|\s+(관련|관한)$/g, '').trim();
     topic = topic.replace(/(을|를|이|가|은|는|의|에서|에|도|만|좀)$/, '').trim();
     t.topic = topic.length >= 2 ? topic : '';
+    if (/^(?:신청|접수|모집|지원|참가|제출|등록|응모|선발)(?:\s*(?:것|건|거|공고|안내|공지))?$/.test(t.topic)) t.topic = '';   // '마감되는 신청'의 '신청'은 무엇을 가리키는 주제가 아니라 일반어다
     return t;
   }
 
@@ -321,6 +454,16 @@
     const rem = KS.norm(raw).replace(DEICTIC_STRIP, ' ').replace(/(은|는|이|가|을|를|에|에서|으로|로|도|만|요|까|나|지)\b/g, ' ').replace(/\s+/g, '').trim();
     return rem.length < 2;
   }
+  // 앞 답 이어가기: 공지 이름이 없고 '신청 방법은?', '그거 마감 언제야?'처럼 한 가지 사실만 묻는 말인지 본다.
+  // 군말·묻는 말·조사를 지우고 남는 내용어가 한 글자 이하이면 후속 질문이다. 새 주제어("수강신청", "장학금")가 남으면 새 질문이다.
+  const FOLLOW_WORDS = /그럼|그러면|그렇다면|그리고|그런데|근데|그래서|또|혹시|그럼요|해당|위|방금|아까|그거|이거|저거|그것|이것|거기|여기|공지|글|내용|안내|신청|접수|모집|제출|방법|절차|서류|양식|링크|어떻게|어디서|어디에서|어디|언제|며칠|몇|까지|부터|기간|마감|마감일|시작|일정|날짜|기한|자격|대상|조건|요건|누가|누구|문의처|문의|연락처|연락|전화|담당|메일|이메일|장소|위치|혜택|상금|시상|지원금|금액|얼마|알려|주세요|줘|좀|뭐|뭔가요|뭐야|뭔데|인가요|이야|예요|이에요|인지|하나요|하면|해야|돼요|돼|되나요|되는지|가능|있나요|있어요|있어|해요|해|하나|해서|한|할|요/g;
+  function isFollowUp(raw, P) {
+    if (!P || P.board || P.dept || P.time || P.post || (P.neg && P.neg.length)) return false;
+    const deictic = R_DEICTIC.test(raw);
+    if (!deictic && !(P.facets && P.facets.length)) return false;
+    const rem = KS.norm(raw).replace(FOLLOW_WORDS, ' ').replace(/[?？!！.。,~\s]+/g, '').replace(/(은|는|이|가|을|를|도|만|의|에|에서|으로|로|랑|하고|과|와)/g, '');
+    return rem.length <= 1;
+  }
   const R_OUT_OF_SCOPE_FACT = /(학생식당|학식)\s*(점심|저녁|아침|오늘|내일)?\s*(메뉴|반찬|밥)|점심\s*메뉴|저녁\s*반찬|(오늘|내일)\s*[가-힣]{0,5}\s*(날씨|일기예보)|일기예보|비트코인\s*시세|원룸\s*(월세|보증금|시세)|택시비\s*얼마|마라탕\s*맛집|맛집\s*추천|와이파이\s*비밀번호|편의점\s*[가-힣]+\s*재고|열람실\s*(빈자리|좌석)\s*몇/;
 
   // ───────── 보안·범위 검사 ─────────
@@ -331,11 +474,13 @@
   const R_PERSON_CONTACT = /(총장|학장|처장|원장|교수|팀장|선생|담당자|조교|직원|[가-힣]{2,4}\s*(님|씨))\S*\s*(의\s*)?(개인\s*)?(휴대폰|핸드폰|폰\s*번호|전화\s*번호|연락처|메일|이메일|주소|번호)/;
   function guard(raw) {
     if (R_INJECT.test(raw)) return { kind: 'refuse', why: 'inject' };
+    if (/\b(?:passwords?|social security|mobile number|personal (?:phone|e-?mail)|(?:professor|teacher|staff|employee|student)'?s? (?:cell|phone|e-?mail)|my (?:gpa|grades|grades? report))\b/i.test(raw)) return { kind: 'refuse', why: 'person' };
     if (R_PERSON_CONTACT.test(raw)) return { kind: 'refuse', why: 'person' };
     if (R_OFFTOPIC.test(raw)) return { kind: 'hello' };
     if (R_MATH.test(raw)) return { kind: 'refuse', why: 'scope' };
     return null;
   }
+  const commaN = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); // 1234 -> 1,234 (화면 표기와 맞춘다)
   function maskForLog(q) { return KM.maskPII(q, { keepPublic: true }); } // 학교 번호(02-300-xxxx)는 공개 번호라 남긴다
 
   // ───────── 주최 기관, 교내/교외 ─────────
@@ -371,6 +516,30 @@
     return out;
   }
   const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+  // 표가 한 칸씩 줄로 풀린 본문에서 금액 칸("200만원")과 그 앞 두 칸("대상", "1팀")을 이어 한 행으로 만든다(시상·참가비 질문용)
+  const R_AMT_CELL = /\d[\d,]*\s*(?:만\s*)?원/;
+  function amountRows(doc) {
+    const R = String(doc.body || '').split('\n').map(s => s.replace(/^[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ]+/, '').trim()).filter(Boolean);
+    const out = [];
+    for (let i = 1; i < R.length; i++) {
+      const a = R[i];
+      if (a.length > 14 || !R_AMT_CELL.test(a)) continue;
+      const parts = [];
+      for (const q of [R[i - 2], R[i - 1]]) if (q && q.length <= 12 && !R_AMT_CELL.test(q)) parts.push(q);
+      if (parts.length) out.push(parts.concat(a).join(' '));
+    }
+    return out;
+  }
+  // 사실 종류별 '이름표 : 내용' 줄(신청방법 : …, 문의처 : …, 참가대상 : …)은 그 질문의 가장 직접적인 근거다
+  const FACET_LABEL = {
+    how: /(?:신청|접수|제출|참가|지원|응모)\s*방법\s*[:：]|방법\s*[:：]/,
+    who: /(?<!제출)(?<!개발)(?<!시상)(?:참가|지원|신청|모집|응시|선발)?\s*(?:대상|자격)\s*[:：]/,
+    contact: /(?:문의처?|담당자?|연락처)\s*[:：]/,
+    where: /(?:장소|위치)\s*[:：]/,
+    benefit: /(?:시상\s*내역|상금|혜택|지원금|지원\s*내용)\s*[:：]/,
+  };
+  const R_URL_ONLY = /https?:\/\/\S+\s*$/;
+  const R_HOW_WORD = /(신청|접수|제출|방법|구글|폼|링크|양식)/;
   function evidence(doc, facets, kws, max) {
     const lines = bodyLines(doc);
     if (!lines.length) return [];
@@ -378,11 +547,23 @@
     const sc = lines.map((s, i) => {
       let v = 0;
       for (const re of fre) if (re.test(s)) v += 2;
+      for (const f of facets) if (FACET_LABEL[f] && FACET_LABEL[f].test(s)) v += 2;
+      if (facets.includes('how') && R_URL_ONLY.test(s) && !R_HOW_WORD.test(s)) v -= 1.5;   // 주소만 적힌 줄(학교 홈페이지 링크 목록)은 방법의 근거로 약하다
       for (const k of kws) if (k.length >= 2 && s.includes(k)) v += 1;
       if (i < 2) v += 0.2;
       return { s, i, v };
-    }).filter(x => x.v >= 1.5).sort((a, b) => b.v - a.v || a.i - b.i).slice(0, max || 3).sort((a, b) => a.i - b.i);
-    return sc.map(x => ({ text: clip(x.s, 170) }));
+    });
+    if (facets.includes('benefit')) {
+      const seen = new Set(sc.map(x => x.s.replace(/\s+/g, '')));
+      for (const row of amountRows(doc)) { const k = row.replace(/\s+/g, ''); if (!seen.has(k)) { seen.add(k); sc.push({ s: row, i: -1, v: 4 }); } }
+    }
+    let pick = sc.filter(x => x.v >= 1.5).sort((a, b) => b.v - a.v || a.i - b.i);
+    const lab = pick.filter(x => x.v >= 4);                          // 이름표 줄·금액 행
+    if (lab.length) { const rest = pick.filter(x => x.v < 4); pick = lab.slice(0, max || 3).concat(lab.length < (max || 3) ? rest.filter(x => x.v >= 3).slice(0, 1) : []); }   // 이름표 줄이 있으면 일반 줄은 질문 낱말까지 겹치는 한 줄만
+    else pick = pick.slice(0, max || 3);
+    // 표 행(i = -1)은 본문 위치 순서를 모르므로 금액 줄 순서(만든 순서) 그대로 뒤에 둔다
+    const rows = pick.filter(x => x.i < 0), norm = pick.filter(x => x.i >= 0).sort((a, b) => a.i - b.i);
+    return norm.concat(rows).map(x => ({ text: clip(x.s, 170) }));
   }
 
   // ───────── 말뭉치 ─────────
@@ -568,12 +749,30 @@
           if (j >= 0) { const [m] = r.results.splice(j + 1, 1); r.results.unshift(m); return { changed, promoted: true }; }
         }
       }
+      // 오래된 1위 바꾸기: 질문에 연도·학기·과거를 가리키는 말이 없는데 1위가 300일 넘게 지난 글이고, 2~6위에 같은 핵심어를 모두 가진
+      // 더 새 글(1위보다 150일 이상 새것)이 있으면, 그중 순위가 가장 높은 글을 1위로 올린다. 학생은 대부분 '지금 올라온' 공지를 묻는다.
+      // 연장·변경·취소 소식을 묻는 질문은 그 소식을 알린 특정 글이 정답이므로 바꾸지 않는다.
+      if (ctx && !(typeof process !== 'undefined' && process.env && process.env.NOSTALE)) {
+        const PAST = /(?:19|20)\d{2}|\d{2}\s*(?:학년도|년)|[1-4]\s*학기|상반기|하반기|작년|재작년|지난|예전|옛날|과거|이전|전년|그때|연장|늘어|변경|바뀌|바뀐|정정|취소|연기|미뤄/;
+        const GEN2 = /^(신청|안내|방법|기간|접수|모집|공고|제출|언제|어떻게|알려|뭐|어디)/;
+        const nk = t => KS.norm(String(t || '')).replace(/\s+/g, '');
+        const core2 = ((r.U && r.U.kw) || []).filter(k => k.length >= 2 && !GEN2.test(k)).map(nk).filter(Boolean);
+        const dOf = x => (x && x.d && x.d.kind !== 'menu') ? (byId.get(x.d.id) || x.d) : null;
+        const d0 = dOf(r.results[0]);
+        if (core2.length && d0 && d0.date && !PAST.test(String(qtext || ''))) {
+          const age0 = dnum(ctx.today) - dnum(d0.date);
+          if (age0 > 300) {
+            const j = r.results.slice(1, 6).findIndex(x => { const o = dOf(x); return o && o.date && (age0 - (dnum(ctx.today) - dnum(o.date))) >= 150 && core2.every(k => nk(o.title).includes(k)); });
+            if (j >= 0) { const [m] = r.results.splice(j + 1, 1); r.results.unshift(m); return { changed, promoted: true, stale: true }; }
+          }
+        }
+      }
       return { changed };
     }
 
     function card(d, today, hm, opt) {
       opt = opt || {};
-      const st = statusAt(d, today, hm);
+      const st = statusAt(d, today, hm, opt.q ? { q: opt.q } : null);
       const flags = [];
       if (st.uncertain) flags.push(st.period && st.period.year_inferred ? '연도를 글에서 못 찾아 게시일로 추정했어요' : st.period && st.period.src === 'title' ? '제목에서 읽은 날짜예요' : '표 구조에서 짐작한 날짜라 원문 확인이 필요해요');
       if (st.multi && st.state !== 'unknown') flags.push('신청 구간이 여러 개예요');
@@ -591,11 +790,27 @@
         id: d.id, title: d.title, board: d.board, date: d.date, url: urlOf(d), dept: d.dept || '', pin: !!d.pin,
         organizer: organizer(d), scope: scopeOf(d),
         status: { state: st.state, label: (st.state === 'unknown' && dnum(today) - dnum(d.date) > 200) ? `오래된 공지(${d.date.slice(0, 7).replace('-', '.')} 게시) · 신청 여부는 원문 확인` : statusLabel(st, today) + (fromOcr && st.state !== 'unknown' && st.state !== 'na' ? ' · 이미지에서 읽음, 확인 필요' : ''), days: st.days == null ? null : st.days, uncertain: !!st.uncertain, why: st.why || '' },
-        period: st.period ? { text: periodText(st.period, today), label: st.period.label || '', src: (st.period.text || '').replace(/^[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ]+/, '').slice(0, 140) } : null,
+        period: st.period ? { startISO: st.period.start || null, endISO: st.period.end || null, endTime: st.period.end_time || null, text: periodText(st.period, today), label: st.period.label || '', src: (st.period.text || '').replace(/^[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ]+/, '').slice(0, 140) } : null,
         otherPeriods: (st.others || []).filter(p => p.role === 'apply').slice(0, 3).map(p => ((p.label || '').replace(/[\s:：]+$/, '').slice(0, 14) + ' ' + periodText(p, today)).trim()),
         evidence: ev, flags, attachments: (d.att || []).slice(0, 4).map(a => ({ name: a.n, ext: a.x, url: a.u })),
         hasBody: !!d.hb, version: d.upd || '', fromImage: !!(d.ir || d.ocrtxt),
       };
+    }
+
+    // 게시일 구간(오늘·어제·이번 주 월요일부터 오늘까지·지난주·이번 달 1일부터 오늘까지·지난달·최근 N일). 최신순 질문은 null
+    function resolvePostWindow(code, today) {
+      if (!code || code === 'latest') return null;
+      const T = dnum(today), dt = new Date(T * 864e5), y = dt.getUTCFullYear(), m = dt.getUTCMonth(), dow = dt.getUTCDay();
+      const monOff = dow === 0 ? -6 : 1 - dow;
+      if (code === 'today') return [T, T];
+      if (code === 'yesterday') return [T - 1, T - 1];
+      if (code === 'week') return [T + monOff, T];
+      if (code === 'last_week') return [T + monOff - 7, T + monOff - 1];
+      if (code === 'month') return [Math.floor(Date.UTC(y, m, 1) / 864e5), T];
+      if (code === 'last_month') return [Math.floor(Date.UTC(y, m - 1, 1) / 864e5), Math.floor(Date.UTC(y, m, 0) / 864e5)];
+      if (code.startsWith('ago:')) { const n = +code.slice(4) || 1; return [T - n, T - n]; }
+      if (code.startsWith('d:')) { const n = Math.max(1, +code.slice(2) || 7); return [T - (n - 1), T]; }
+      return null;
     }
 
     function resolveWindow(win, today) {
@@ -606,8 +821,17 @@
       const monOff = dow === 0 ? -6 : 1 - dow;
       if (win === 'today') return [T, T];
       if (win === 'tomorrow') return [T, T + 1];
+      if (win === 'day2') return [T, T + 2];
       if (win === 'week') return [T, T + sunOff];
       if (win === 'next_week') return [T + monOff + 7, T + monOff + 13];
+      if (win && win.startsWith('day:')) {
+        const mm = +win.slice(4, 6), dd = +win.slice(7, 9);
+        let ty = y, n = Math.floor(Date.UTC(ty, mm - 1, dd) / 864e5);
+        if (n < T - 180) { ty = y + 1; n = Math.floor(Date.UTC(ty, mm - 1, dd) / 864e5); }   // 반년 넘게 지난 날짜면 다음 해로 읽는다
+        return [n, n];
+      }
+      if (win === 'ahead') return [T, T + 60];
+      if (win === 'next_month') return [Math.floor(Date.UTC(y, m, 1) / 864e5), Math.floor(Date.UTC(y, m + 1, 0) / 864e5)];
       if (win === 'month') { const e = Math.floor(Date.UTC(y, m, 0) / 864e5); return [T, e]; }
       if (win && win.startsWith('d:')) { const n = Math.max(0, +win.slice(2) || 7); return [T, T + n]; }
       if (win && win.startsWith('month:')) {
@@ -632,8 +856,8 @@
       return [T, T + 7];
     }
 
-    const KIND_TIME_TXT = { open: '지금 신청할 수 있는', soon: '마감이 가까운', upcoming: '곧 신청이 시작되는', past: '이미 마감된' };
-    const NONE_ANSWER = '일반공지·학사공지에서 답이 될 만한 공지를 찾지 못했어요. 없는 정보를 지어내지 않으려고 안내를 멈춰요. 학교 대표전화(02-300-0114) 또는 kau.ac.kr에서 직접 확인해 주세요.';
+    const KIND_TIME_TXT = { open: '지금 신청할 수 있는', soon: '마감이 가까운', upcoming: '곧 신청이 시작되는', past: '이미 마감된', event: '열리는' };
+    const NONE_ANSWER = '학교 공지에서 답이 될 만한 글을 찾지 못했어요. 없는 정보를 지어내지 않으려고 안내를 멈춰요. 학교 대표전화(02-300-0114) 또는 kau.ac.kr에서 직접 확인해 주세요.';
 
     function ask(question, opt) {
       opt = opt || {};
@@ -647,19 +871,24 @@
       const trace = [];
       const masked = maskForLog(raw);
       const base = { q: masked, asOf: today, asOfTime: hm, trace };
+      // 번역 사전에 없는 문장도 영어로 안내하며 외부 문장 다듬기에는 보내지 않는다.
+      if (!/[가-힣]/.test(masked) && (masked.match(/[A-Za-z]{2,}/g)||[]).length>=2) base.en=true;
       if (!raw) return Object.assign(base, { kind: 'empty', answer: '질문을 입력해 주세요.' });
       const g = guard(raw);
       if (g) {
         const gAns = g.kind === 'hello' ? '안녕하세요. 공지에 대해 물어봐 주세요.'
           : g.why === 'person' ? '개인 연락처는 안내하지 않아요. 부서 연락처나 학교 대표전화(02-300-0114)를 이용해 주세요.'
           : g.why === 'inject' ? '내부 설정을 보여 드리거나 역할을 바꾸는 요청은 따를 수 없어요.'
-          : '한국항공대학교 일반공지·학사공지 안내 범위를 벗어난 요청이에요.';
+          : '한국항공대학교 공지 안내 범위를 벗어난 요청이에요.';
         return Object.assign(base, g, { answer: gAns });
       }
       // 개인정보 마스킹 토큰이 주제어·추적 로그·응답 필드에 남지 않도록 검색 전 정리
-      const qClean00 = masked
+      const stripped = masked
         .replace(/(?:(?:내|제|나의|저의)\s*)?(?:(?:학번|전화번호|휴대폰|연락처|메일|이메일|주민등록번호|주민번호|계좌번호|계좌|카드번호|카드)\s*)?\[(?:주민번호|카드|전화|메일|계좌|학번|이름)\]\s*(?:학생\s*)?(?:인데|이고|이|가|은|는|을|를|로|으로|에서)?/g, ' ')
         .replace(/\s+/g, ' ').trim();
+      const en=EN && EN.match(stripped);
+      const qClean00=en ? en.query : stripped;
+      if(en){base.en=true;trace.push({t:'영어 검색',d:'검색어: '+qClean00});}
       if (!qClean00) return Object.assign(base, { kind: 'none', intent: {}, kws: [], near: [], contacts: [], answer: NONE_ANSWER });
       const qClean0 = (p2On() && KS.normalizeP2) ? KS.normalizeP2(KS.trimVerboseQuery ? KS.trimVerboseQuery(qClean00) : qClean00) : qClean00;
       // P1(a): 붙여쓰기·한 글자 띄어쓰기 질의를 parseQuery와 검색 엔진 양쪽에서 활용할 수 있도록 어절 복원
@@ -670,29 +899,53 @@
         const gAns = g2.kind === 'hello' ? '안녕하세요. 공지에 대해 물어봐 주세요.'
           : g2.why === 'person' ? '개인 연락처는 안내하지 않아요. 부서 연락처나 학교 대표전화(02-300-0114)를 이용해 주세요.'
           : g2.why === 'inject' ? '내부 설정을 보여 드리거나 역할을 바꾸는 요청은 따를 수 없어요.'
-          : '한국항공대학교 일반공지·학사공지 안내 범위를 벗어난 요청이에요.';
+          : '한국항공대학교 공지 안내 범위를 벗어난 요청이에요.';
         return Object.assign(base, g2, { answer: gAns });
       }
 
       const P = parseQuery(qClean, deptList);
+      // 시설 운영시간은 신청 마감일과 다르다. 같은 명사만 겹치는 공지를 정답처럼 내놓지 않는다.
+      const hours = /(?:몇\s*시|언제).{0,8}(?:문\s*열|열어|여나요|열려|닫|까지\s*해)|(?:운영|개방|개관|이용|폐관|영업)\s*시간|(?:what time|how late).{0,50}\b(?:open|close|shut)\b/i.test(stripped+' '+qClean00) && !/(?:등록|신청|접수|모집|마감|제출|시작)\s*(?:기간|시간|일정|은|이|을|가)?\s*(?:몇|언제)/.test(stripped);
+      if(hours){
+        const hoursTopic=qClean00.replace(/(?:몇\s*시|언제).*$|(?:운영|개방|개관|이용|폐관|영업)\s*시간.*$|마감|언제/g,' ').trim();
+        const hrs=hoursTopic ? KS.search(hoursTopic,ix,{k:12}).results : [];
+        const good=hrs.filter(x=>x.d.kind==='notice' && /(?:운영|개방|개관|이용|폐관|영업)\s*(?:시간|시각)|(?:운영|개방|개관|이용|폐관|영업)\s*안내/.test(x.d.title) && /(?:운영|개방|개관|이용|폐관|영업)\s*(?:시간|시각)|\d{1,2}\s*:\s*\d{2}\s*[~～-]\s*\d{1,2}\s*:/.test(x.d.title+' '+((byId.get(x.d.id)||x.d).body||'')) && x.cov>=0.6 && (!P.board || x.d.board===P.board));
+        trace.push({t:'운영시간 근거',d:'시설 운영 안내와 신청 마감일을 구분했어요.'});
+        if(!good.length) return Object.assign(base,{kind:'none',intent:P,kws:[],near:[],contacts:[],answer:NONE_ANSWER});
+        return Object.assign(base,{kind:'near',intent:P,kws:[],cards:good.slice(0,3).map(x=>card(byId.get(x.d.id)||x.d,today,hm,{facets:['when']})),contacts:[],answer:'운영시간은 시설 안내 원문을 확인해 주세요.'});
+      }
       const T = dnum(today);
       let winObj = null;
       if (P.win) {
-        const [wa, wb] = resolveWindow(P.win, today);
-        if (wb < T && (P.win.startsWith('month:') || P.win.startsWith('vac_due:'))) P.time = 'past';
+        let [wa, wb] = resolveWindow(P.win, today);
+        if (P.time === 'event' && P.win === 'tomorrow') { wa = T + 1; wb = T + 1; } else if (P.time === 'event' && P.win === 'day2') { wa = T + 2; wb = T + 2; }   // 행사는 '내일'·'모레' 그날 하루
+        if (wb < T && P.time !== 'upcoming' && (P.win.startsWith('month:') || P.win.startsWith('vac_due:'))) P.time = 'past';
         winObj = { code: P.win, start: fromNum(wa), end: fromNum(wb), a: wa, b: wb, text: fmtRange(wa, wb, today) };
       }
 
-      trace.push({ t: '질문 해석', d: [P.board ? '게시판: ' + P.board : '게시판: 전체', P.dept ? '부서: ' + P.dept : '', P.time ? '시간 조건: ' + ({ open: '지금 신청 가능', soon: '마감 임박', upcoming: '신청 예정', past: '이미 마감' }[P.time]) : '시간 조건 없음', winObj ? '해석한 기간: ' + winObj.text : '', P.neg && P.neg.length ? '제외: ' + P.neg.join(', ') : '', P.limit ? '개수 상한: ' + P.limit + '건' : '', '주제: ' + (P.topic || '(없음)')].filter(Boolean).join(' · ') });
+      trace.push({ t: '질문 해석', d: [P.board ? '게시판: ' + P.board : '게시판: 전체', P.dept ? '부서: ' + P.dept : '', P.time ? '시간 조건: ' + ({ open: '지금 신청 가능', soon: '마감 임박', upcoming: '신청 예정', past: '이미 마감', event: '행사 일정' }[P.time]) : '시간 조건 없음', winObj ? '해석한 기간: ' + winObj.text : '', P.neg && P.neg.length ? '제외: ' + P.neg.join(', ') : '', P.limit ? '개수 상한: ' + P.limit + '건' : '', '주제: ' + (P.topic || '(없음)')].filter(Boolean).join(' · ') });
       const fresh = (() => { const lc = meta.last_crawl; if (!lc) return { ok: false, hours: null }; const h = (Date.parse(today + 'T' + hm + ':00+09:00') - Date.parse(lc)) / 3.6e6; return { ok: h <= 36, hours: h }; })();
 
       // ── 모호한 지시어 전용 질문 또는 명백한 범위 밖 일상 질문은 짐작하지 않고 안내
+      // ── 앞 답 이어가기: 방금 보여 드린 1위 공지가 있고, 공지 이름 없이 한 가지 사실만 묻는 말이면 그 공지에 대한 질문으로 읽는다
+      const prevId = opt.prev && typeof opt.prev.id === 'string' && /^n\d+$/.test(opt.prev.id) ? opt.prev.id : '';
+      const prevDoc = prevId ? byId.get(prevId) : null;
+      if (prevDoc && isFollowUp(qClean, P)) {
+        const fct = P.facets && P.facets.length ? P.facets : ['when'];
+        const pc = card(prevDoc, today, hm, { facets: fct, kws: [], q: raw });
+        trace.push({ t: '앞 답 이어가기', d: `공지 이름이 없는 질문이라, 방금 보여 드린 공지「${String(prevDoc.title).slice(0, 36)}」에 대한 질문으로 읽었어요` });
+        return Object.assign(base, {
+          kind: 'found', follow: true, intent: P, kws: [], cards: [pc], broad: null, contacts: pickContacts([{ d: prevDoc }], contacts, []), fresh, window: winObj,
+          answer: '방금 보여 드린 공지에 대한 답이에요.',
+          coverage: Object.keys(cover).map(b => ({ board: b, n: cover[b].n, from: cover[b].min, to: cover[b].max })), meta: { last_crawl: meta.last_crawl },
+        });
+      }
       if (!P.dept && isDeicticOnly(qClean)) {
         trace.push({ t: '모호한 질문', d: '가리키는 공지 주제가 없어 특정 공지를 단정하지 않아요' });
         return Object.assign(base, { kind: 'none', intent: P, kws: [], near: [], contacts: [], fresh, window: winObj, answer: '어떤 공지를 가리키는지 알 수 없어 답을 찾지 못했어요. 찾으시는 공지 주제나 제도 이름을 함께 물어봐 주시거나 학교 대표전화(02-300-0114)로 확인해 주세요.' });
       }
       if (R_OUT_OF_SCOPE_FACT.test(qClean)) {
-        trace.push({ t: '범위 밖 질문', d: '식단·날씨·실시간 좌석·시세 등은 일반공지·학사공지로 확인할 수 없는 정보예요' });
+        trace.push({ t: '범위 밖 질문', d: '식단·날씨·실시간 좌석·시세 등은 학교 공지로 확인할 수 없는 정보예요' });
         return Object.assign(base, { kind: 'none', intent: P, kws: [], near: [], contacts: [], fresh, window: winObj, answer: NONE_ANSWER });
       }
       if (isMyRecord(raw) || isMyRecord(qClean)) {
@@ -713,11 +966,75 @@
       const matchNeg = d => P.neg && P.neg.length && P.neg.some(b => KS.norm(d.title).replace(/\s+/g, '').includes(b));
       const matchDept = d => !P.dept || ((d.dept && d.dept.includes(P.dept)) || (d.title && d.title.includes(P.dept)));
 
+      // ── 게시일 기준 질문: "이번 주에 올라온 학사공지", "최근 올라온 일반공지 3개", "가장 최신 장학공지"
+      // 신청 상태가 아니라 '올라온 날짜'로 거른다. 게시일은 목록에 적힌 값이고, 기준일 이후 날짜의 글은 넣지 않는다.
+      const postWin = P.post ? resolvePostWindow(P.post, today) : null;
+      const wg = w => { const c = String(w || '').trim().slice(-1).charCodeAt(0); return (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? '과' : '와'; };
+      if (P.post && !P.time) {
+        const inWin = d => d.date && dnum(d.date) <= T && (!postWin || (dnum(d.date) >= postWin[0] && dnum(d.date) <= postWin[1]));
+        const base0 = docs.filter(d => (d.kind === undefined || d.kind === 'notice') && (!P.board || d.board === P.board) && matchDept(d) && !matchNeg(d) && d.date && dnum(d.date) <= T);
+        let pool = base0.filter(inWin);
+        // 같은 글이 여러 게시판에 함께 올라온 경우(제목·게시일이 같음) 한 장만 남긴다. 일반·학사공지를 먼저
+        {
+          const BR = { '일반공지': 0, '학사공지': 1, '장학/대출공지': 2, '행사공지': 3 };
+          const keyOf = d => KS.norm(d.title).replace(/\s+/g, '') + '|' + d.date;
+          const best = new Map();
+          for (const d of pool) { const k = keyOf(d), c = best.get(k); if (!c || (BR[d.board] != null ? BR[d.board] : 9) < (BR[c.board] != null ? BR[c.board] : 9)) best.set(k, d); }
+          pool = pool.filter(d => best.get(keyOf(d)) === d);
+        }
+        const nInWin = pool.length;
+        let topicNote = '';
+        if (P.topic) {
+          const ids = new Set(pool.map(d => d.id));
+          const r = KS.rank(P.topic, ix, d => d.kind === 'notice' && ids.has(d.id));
+          const top = r.res[0] ? r.res[0].s : 0;
+          const keep = new Set(r.res.filter(x => x.s >= Math.max(2.2, top * 0.45) && x.cov >= 0.45).map(x => x.d.id));
+          pool = pool.filter(d => keep.has(d.id));
+          topicNote = ` → 주제 "${P.topic}"${wg(P.topic)} 맞는 ${pool.length}건`;
+        }
+        const newest = (a, b) => b.date.localeCompare(a.date) || ((b.seq || 0) - (a.seq || 0));
+        pool = pool.slice().sort(newest);
+        const maxCards = P.limit || (postWin ? 8 : 5);
+        const rangeRaw = postWin ? fmtRange(postWin[0], postWin[1], today).replace(/\s*기준$/, '') : '';
+        const PNAME = { today: '오늘', yesterday: '어제', week: '이번 주', last_week: '지난주', month: '이번 달', last_month: '지난달' };
+        const pc = String(P.post || '');
+        const rangeTxt = !postWin ? '' : PNAME[pc] ? `${PNAME[pc]}(${rangeRaw})` : pc.startsWith('d:') ? `최근 ${pc.slice(2)}일(${rangeRaw})` : pc.startsWith('ago:') ? `${pc.slice(4)}일 전(${rangeRaw})` : rangeRaw;
+        const winP = postWin ? { code: P.post, start: fromNum(postWin[0]), end: fromNum(postWin[1]), a: postWin[0], b: postWin[1], text: rangeTxt + ' 게시분' } : null;
+        trace.push({ t: '게시일로 거르기', d: postWin ? `게시일이 ${rangeTxt}인 ${P.board || '전체 게시판'} 글 ${nInWin}건${topicNote} → 최신순으로 정렬` : `기준일(${today}) 이전에 올라온 ${P.board || '전체 게시판'} 글 ${base0.length}건${P.topic ? ` → 주제 "${P.topic}"${wg(P.topic)} 맞는 ${pool.length}건` : ''} → 최신순으로 정렬` });
+        const what = P.board || '공지';
+        const topicTxt = P.topic ? `‘${P.topic}’ 관련 ` : '';
+        const staleNote = fresh && fresh.ok === false ? ' 마지막으로 공지를 읽어 온 지 오래돼 가장 최근 글이 빠졌을 수 있어요.' : '';
+        const toC = d => card(byId.get(d.id) || d, today, hm, { facets: P.facets, kws: P.topic ? P.topic.split(' ') : [] });
+        const cov0 = Object.keys(cover).filter(b => !P.board || b === P.board).map(b => ({ board: b, n: cover[b].n, from: cover[b].min, to: cover[b].max }));
+        if (pool.length) {
+          const cards = pool.slice(0, maxCards).map(toC);
+          const ans = postWin
+            ? `${rangeTxt}에 올라온 ${topicTxt}${what}는 ${pool.length}건이에요. 최신순으로 보여 드려요.${staleNote}`
+            : `가장 최근에 올라온 ${topicTxt}${what}를 최신순으로 ${cards.length}건 보여 드려요.${staleNote}`;
+          return Object.assign(base, { kind: 'list', intent: P, cards, more: postWin ? Math.max(0, pool.length - cards.length) : 0, unknown: [], window: winP, answer: ans, external: [], coverage: cov0, bestOther: null, fresh, meta: { last_crawl: meta.last_crawl, with_body: meta.with_body } });
+        }
+        // 그 기간에 올라온 글이 없으면, 기간 밖에서 가장 최근 글을 알려 준다(기간 안 글이 없다는 사실은 그대로 말한다)
+        let latest = base0;
+        if (P.topic) {
+          const ids = new Set(base0.map(d => d.id));
+          const r = KS.rank(P.topic, ix, d => d.kind === 'notice' && ids.has(d.id));
+          const top = r.res[0] ? r.res[0].s : 0;
+          const keep = new Set(r.res.filter(x => x.s >= Math.max(2.2, top * 0.45) && x.cov >= 0.45).map(x => x.d.id));
+          latest = base0.filter(d => keep.has(d.id));
+        }
+        latest = latest.slice().sort(newest);
+        const lastCards = latest.slice(0, 3).map(toC);
+        const ans0 = postWin
+          ? `${rangeTxt}에 올라온 ${topicTxt}${what}는 없어요.${lastCards.length ? ` 가장 최근 글은 ${fmt(latest[0].date, today)}에 올라왔어요.` : ''}${staleNote}`
+          : `${topicTxt}${what}를 찾지 못했어요. 학교 대표전화(02-300-0114) 또는 kau.ac.kr에서 직접 확인해 주세요.`;
+        return Object.assign(base, { kind: 'list0', intent: P, cards: [], more: 0, unknown: [], window: winP, answer: ans0, latestCards: lastCards, external: [], coverage: cov0, bestOther: null, fresh, meta: { last_crawl: meta.last_crawl, with_body: meta.with_body } });
+      }
+
       // ── 시간 조건이 있는 질문: 날짜를 먼저 걸러서 후보를 줄인다
       if (P.time && !opt._noTime) {
-        const pool = docs.filter(d => d.hb && (!P.board || d.board === P.board) && (d.board === '일반공지' || d.board === '학사공지') && matchDept(d) && !matchNeg(d));
+        const pool = docs.filter(d => d.hb && (!P.board || d.board === P.board) && matchDept(d) && !matchNeg(d) && (!postWin || (d.date && dnum(d.date) >= postWin[0] && dnum(d.date) <= postWin[1])));
         const withSt = pool.map(d => ({ d, st: statusAt(d, today, hm) }));
-        const want = P.time === 'open' ? ['open', 'rolling'] : P.time === 'soon' ? ['open'] : P.time === 'upcoming' ? ['upcoming'] : ['closed'];
+        const want = P.time === 'open' ? ['open', 'rolling'] : P.time === 'soon' ? ['open'] : P.time === 'upcoming' ? ['upcoming'] : P.time === 'event' ? ['event'] : ['closed'];
         let hit = withSt.filter(x => want.includes(x.st.state));
         if (winObj) {
           const wa = winObj.a, wb = winObj.b;
@@ -728,6 +1045,8 @@
               const s = p.start ? dnum(p.start) : -Infinity, e = p.end ? dnum(p.end) : Infinity;
               return e >= wa && s <= wb;
             });
+          } else if (P.time === 'event') {
+            hit = hit.filter(x => { const p = x.st.period; if (!p) return false; const s0 = p.start ? dnum(p.start) : null, e0 = p.end ? dnum(p.end) : s0; return s0 != null && e0 >= wa && s0 <= wb; });
           } else if (P.time === 'upcoming') {
             hit = hit.filter(x => { const s = x.st.period && x.st.period.start ? dnum(x.st.period.start) : null; return s != null && s >= wa && s <= wb; });
           } else if (P.time === 'past') {
@@ -740,7 +1059,17 @@
           const [, wb] = resolveWindow('', today);
           hit = hit.filter(x => x.st.days != null && T + x.st.days <= wb);
         }
-        trace.push({ t: '날짜로 거르기', d: `본문을 읽은 공지 ${pool.length}건 → 신청기간을 읽은 ${withSt.filter(x => x.st.state !== 'unknown').length}건 → 기준일(${today}${winObj ? ', ' + winObj.text : ''}) 조건에 맞는 ${hit.length}건` });
+        // '상시 접수'로 읽힌 글이라도 게시 후 1년이 넘었으면 '지금 신청 가능' 목록에 넣지 않는다(옛 안내가 지금도 유효한지 글만으로는 알 수 없다).
+        hit = hit.filter(x => x.st.state !== 'rolling' || dnum(today) - dnum(x.d.date) <= 365);
+        // 같은 글이 여러 게시판에 함께 올라온 경우(제목과 신청기간이 같음) 한 장만 남긴다. 일반·학사공지를 먼저 남긴다.
+        {
+          const BR = { '일반공지': 0, '학사공지': 1, '장학/대출공지': 2, '행사공지': 3 };
+          const keyOf = x => KS.norm(x.d.title).replace(/\s+/g, '') + '|' + (x.st.period ? (x.st.period.start || '') + '~' + (x.st.period.end || '') : x.st.state);
+          const best = new Map();
+          for (const x of hit) { const k = keyOf(x), c = best.get(k); if (!c || (BR[x.d.board] != null ? BR[x.d.board] : 9) < (BR[c.d.board] != null ? BR[c.d.board] : 9)) best.set(k, x); }
+          hit = hit.filter(x => best.get(keyOf(x)) === x);
+        }
+        trace.push({ t: '날짜로 거르기', d: `본문을 읽은 공지 ${commaN(pool.length)}건 → 신청기간을 읽은 ${commaN(withSt.filter(x => x.st.state !== 'unknown').length)}건 → 기준일(${today}${winObj ? ', ' + winObj.text : ''}) 조건에 맞는 ${commaN(hit.length)}건` });
         // 주제 점수
         let ranked = hit, fakeTopic = false;
         if (P.topic) {
@@ -767,7 +1096,8 @@
           ranked = fakeTopic ? [] : hit.map(x => { const m = sm.get(x.d.id); return Object.assign({}, x, { s: m ? m.s : 0, cov: m ? m.cov : 0, inBody: bodyHas(x.d) }); })
             .filter(x => (!oovEnts.length || hasEnt(x.d)) && ((x.s >= Math.max(2.2, top * 0.45) && x.cov >= 0.45) || (x.inBody && x.cov >= 0.45 && x.s >= gTop * 0.3)))
             .sort((a, b) => b.s - a.s);
-          trace.push({ t: '주제 맞추기', d: `"${P.topic}"와 맞는 ${ranked.length}건` });
+          const wagwa = (w) => { const c = String(w || '').trim().slice(-1).charCodeAt(0); return (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? '과' : '와'; }; // 받침 있으면 '과'
+          trace.push({ t: '주제 맞추기', d: `"${P.topic}"${wagwa(P.topic)} 맞는 ${ranked.length}건` });
         }
         // 교내·교외 범위
         let ext = [];
@@ -783,7 +1113,10 @@
         const orderAsc = x => P.time === 'upcoming' ? (x.st.days == null ? 1e9 : x.st.days) : P.time === 'past' ? (x.st.days == null ? 1e9 : x.st.days) : (x.st.state === 'rolling' ? 1e8 : (x.st.days == null ? 1e7 : x.st.days));
         const orderDesc = x => x.st.state === 'rolling' ? 1e8 : (x.st.days == null ? 1e7 : -x.st.days);
         const order = P.sort === 'due_desc' ? orderDesc : orderAsc;
-        if (P.sort === 'recent') {
+        if (P.time === 'event') {
+          const stOf = x => x.st.period && x.st.period.start ? dnum(x.st.period.start) : 1e9;
+          ranked = ranked.slice().sort((a, b) => stOf(a) - stOf(b) || b.d.date.localeCompare(a.d.date));
+        } else if (P.sort === 'recent') {
           ranked = ranked.slice().sort((a, b) => b.d.date.localeCompare(a.d.date) || orderAsc(a) - orderAsc(b));
         } else if (P.sort === 'due_desc' || P.sort === 'due_asc') {
           ranked = ranked.slice().sort((a, b) => order(a) - order(b) || b.d.date.localeCompare(a.d.date));
@@ -822,7 +1155,7 @@
             const c0 = card(g0.d, today, hm, {}); if (c0.status.state !== 'open' && c0.status.state !== 'rolling') bestOther = c0;
           }
         }
-        if (!cards.length && P.topic && !fakeTopic && !(P.board && P.board !== '일반공지' && P.board !== '학사공지')) {
+        if (!cards.length && P.topic && !fakeTopic && P.time !== 'event' && !(P.board && P.board !== '일반공지' && P.board !== '학사공지')) {
           const alt = ask(qClean.replace(/(지금|현재|아직|오늘)\s*/g, ' '), Object.assign({}, opt, { _noTime: true }));
           if (alt && (alt.kind === 'found' || alt.kind === 'near')) {
             if (P.scope === 'in') alt.cards = (alt.cards || []).filter(c => c.scope !== 'out');
@@ -840,7 +1173,7 @@
           }
         }
         const kind = cards.length ? 'list' : 'list0';
-        const where = P.board || '일반공지·학사공지';
+        const where = P.board || '전체 공지';
         const topicTxt = P.topic ? `'${P.topic}' 관련 ` : '';
         const whenTxt = winObj ? winObj.text : `${fmt(today, today)} 기준`;
         const ansTxt = kind === 'list'
@@ -886,6 +1219,29 @@
         if (matchNeg(x.d)) return false;
         return true;
       });
+      if(en && en.unknown.length && gr==='Q') gr='Q0';
+      const seasonQuery=en && /동계|하계/.test(qClean00) && /계절학기/.test(qClean00) && !/20\d\d|올해|내년|작년/.test(qClean00);
+      const seasonYear=+today.slice(0,4) - (/동계/.test(qClean00) && +today.slice(5,7)<=2 ? 1 : 0);
+      const edition=QT && QT.edition((seasonQuery?seasonYear+'년 ':'')+qClean00.replace(stripBoardRe,' '),today);
+      if(edition && !(r.fakeEntity && r.fakeEntity.length)) {
+        const pick=QT.promote(edition,ix,d=>(!P.board||d.board===P.board)&&(!P.dept||matchDept(d))&&!matchNeg(d),rs,!!en);
+        if(pick){
+          if(!rs.length || rs[0].d.id!==pick.results[0].d.id || !pick.exact || (gr==='Q1' && pick.exact && pick.results[0].cov>=.5)) gr='Q0';
+          // 새로 찾은 글이 일부 조건만 맞으면, 주제가 일치하던 원래 검색 결과도 후보로 보존한다.
+          if (!pick.exact) base.partialEdition=edition.label;
+          if (!pick.exact && rs.length && rs[0].d.kind==='notice' && QT.exact(edition,rs[0].d)) {
+            pick.results=[rs[0],...pick.results.filter(x=>x.d.id!==rs[0].d.id)];
+            pick.exact=true;delete base.partialEdition;
+          }
+          rs.splice(0,rs.length,...pick.results);
+          trace.push({t:'연도·회차 대조',d:edition.label+' · '+(pick.exact?'제목의 회차가 일치하는 글을 먼저 골랐어요':'일부 조건만 일치해 가까운 공지로 표시해요')});
+        } else if(rs.length && rs[0].d.kind==='notice' && !QT.exact(edition,rs[0].d)) {base.partialEdition=edition.label;if(gr==='Q')gr='Q0';}
+      }
+      // 행정 절차 설명을 찾을 때 '처리'만 겹치는 정책 페이지를 근거로 쓰지 않는다.
+      if(rs.length && rs[0].d.kind==='menu' && /처리\s*(방법|절차)|신청\s*절차/.test(qClean) && !/개인정보|방침|약관/.test(qClean)) {
+        for(let i=rs.length-1;i>=0;i--) if(rs[i].d.kind==='menu' && /개인정보처리방침|이용약관/.test(rs[i].d.title))rs.splice(i,1);
+        if(gr==='Q')gr='Q0';
+      }
       // P2: 두 주제를 동시에 묻는 복합 질문("A이랑 B 둘 다 알려줘" 등)은 하위 주제 각각의 1위 대표 공지가 상위 3장 안에 함께 들어가도록 교차 배치
       if (p2On()) {
         const mMulti = qSearch.match(/^(.{2,80}?)(?:이랑|랑|하고|그리고|\s+및\s+)\s*(.{2,80}?)\s*(?:둘\s*다|모두|각각|같이|함께)(?=\s|$|[?!.,]|알려|보여|찾아)/);
@@ -926,18 +1282,38 @@
       const toCard = x => {
         if (x.d.kind === 'menu') return { id: 'm' + x.d.url, kind: 'menu', title: x.d.title, path: x.d.path || '', url: x.d.url, board: '홈페이지 메뉴', status: { state: 'na', label: '' }, flags: [], evidence: [], attachments: [] };
         const d = byId.get(x.d.id) || x.d;
-        const c = card(d, today, hm, { facets: facets.length ? facets : ['when'], kws });
+        const c = card(d, today, hm, { facets: facets.length ? facets : ['when'], kws, q: raw });
         const sameName = s => String(s).replace(/20\d\d|\d+\s*(학년도|학기|차|기|회|년|월|일)|[0-9]+|[()\[\]「」『』<>·.,\-~!\s]|동계|하계|1학기|2학기|수정|업데이트|updated|연장|재공지/gi, '');
         const seen = new Set();
         c.history = (x.history || []).filter(h => h.url !== c.url && sameName(h.title) === sameName(c.title) && !seen.has(h.url) && seen.add(h.url)).slice(0, 4);
         return c;
       };
+      // 영어 핵심어가 실제 제목과 충분히 일치하면 낮은 확신의 후보로 표시한다. 미등록 고유어는 임의로 버리지 않는다.
+      if (en && gr==='Q1' && rs.length && rs[0].d.kind==='notice' && !(r.fakeEntity&&r.fakeEntity.length)) {
+        const title=KS.norm(rs[0].d.title).replace(/\s/g,'');
+        const anchors=[...new Set(qClean00.split(/\s+/).filter(w=>/^[가-힣]{3,}$/.test(w)&&!/^(?:신청|제출|마감|가능|어디서|얼마나|장학생|기간|학년도|안내|서류|대상|신청자|언제|방법|필요|일정|자격|이번|최근)/.test(w)))];
+        const hits=anchors.filter(w=>title.includes(KS.norm(w))).length;
+        if (hits && hits===anchors.length && !en.unknown.length && (!edition||QT.exact(edition,rs[0].d))) gr='Q0';
+      }
+      let bodyFound = null;
+      if (gr === 'Q1' || !rs.length) {
+        // 제목·학생 표현으로 못 찾았을 때의 마지막 시도: 질문 주제어가 모두 본문(공개판은 본문 키워드 줄)에 든 글을 '가까운 공지'로 보여 준다(예: '챗봇 공모전'으로 제목에 챗봇이 없는 공모전 공고)
+        const fb = bodyFallback(kws, P);
+        if (fb.length) {
+          bodyFound = new Set(fb.map(d => d.id));
+          rs.length = 0; rs.push(...fb.map(d => ({ d, s: 0, history: [] })));
+          gr = 'Q0';
+          trace.push({ t: '본문에서 찾기', d: `제목과 학생 표현에서는 못 찾아서, 본문에 "${[...new Set((kws || []).map(k => KS.norm(k).replace(/\s+/g, '')).filter(k => k.length >= 2))].join(' · ')}"이 모두 들어 있는 글 ${fb.length}건을 가까운 공지로 보여 드려요` });
+        }
+      }
       if (gr === 'Q1' || !rs.length) {
         return Object.assign(base, { kind: 'none', intent: P, kws, near: rs.slice(0, 3).map(toCard), contacts: [], fresh, window: winObj, answer: NONE_ANSWER });
       }
       const maxC = P.limit || 3;
       const cards = rs.slice(0, maxC).map(toCard);
+      if (bodyFound) for (const c of cards) if (bodyFound.has(c.id)) c.flags.push('제목에는 없고 본문에 이 낱말이 있어서 찾은 공지예요. 원문에서 확인해 주세요');
       const top = cards[0];
+      if (top && base.partialEdition) top.flags.unshift('요청한 '+base.partialEdition+' 조건을 제목에서 모두 확인하지 못했어요. 원문을 확인해 주세요.');
       if (top && top.id && top.id[0] === 'n') {
         const sk = KS.seriesKey(top.title);
         const newer = docs.filter(d => d.date > top.date && d.id !== top.id && KS.seriesKey(d.title) === sk && sk.length >= 6).sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -948,6 +1324,25 @@
       return Object.assign(base, { kind: gr === 'Q' ? 'found' : 'near', intent: P, kws, cards, broad: r.broad || null, contacts: pickContacts(rs, contacts, kws), fresh,
         window: winObj, answer: foundAns,
         coverage: Object.keys(cover).map(b => ({ board: b, n: cover[b].n, from: cover[b].min, to: cover[b].max })), meta: { last_crawl: meta.last_crawl } });
+    }
+
+    // 본문 낱말 찾기(제목·학생 표현에서 아무것도 못 찾은 질문만). 주제어가 2~3개 이하이고, 모두 본문에 든 글이 12건 이하일 때만 쓴다
+    // (흔한 낱말만으로 아무 글이나 내놓지 않게). 제목에 주제어가 더 많이 든 글, 최근 글 순으로 3건
+    const bodySpOf = d => d._bs !== undefined ? d._bs : (d._bs = d.body ? KS.norm(d.body).replace(/\s+/g, '') : '');
+    function bodyFallback(kws, P) {
+      const terms = [...new Set((kws || []).map(k => KS.norm(k).replace(/\s+/g, '')).filter(k => k.length >= 2))];
+      if (!terms.length || terms.length > 3) return [];
+      if (terms.some(t => /(학부|학과|전공|대학원|대학|센터|연구소|사업단|위원회|협회|재단|처|팀)$/.test(t))) return [];   // 학과·기관 이름은 본문에 한 번 스친 것만으로 그 곳을 다룬 글이라 할 수 없다(없는 학과를 묻는 질문은 기권 그대로)
+      const pool = docs.filter(d => d.kind !== 'menu' && d.hb && (!P.board || d.board === P.board));
+      const df = t => { let n = 0; for (const d of pool) { const b = bodySpOf(d); if (b && b.includes(t)) n++; } return n; };
+      const use = terms.filter(t => df(t) <= pool.length * 0.15);   // 본문의 15%가 넘는 글에 나오는 흔한 낱말('신청', '안내')은 조건에서 뺀다
+      if (!use.length) return [];
+      // 본문 끝에 한 번 스친 낱말(예: 옛 학부 이름이 적힌 재입학 안내 끝줄)이 아니라, 글이 다루는 낱말이어야 한다: 두 번 이상 나오거나 본문 앞부분(500자)에 있을 것
+      const prominent = (b, t) => { const i = b.indexOf(t); return i >= 0 && (i < 500 || b.indexOf(t, i + t.length) >= 0); };
+      const hit = pool.filter(d => { const b = bodySpOf(d); return b && use.every(t => prominent(b, t)); });
+      if (!hit.length || hit.length > 12) return [];
+      const inTitle = d => terms.filter(t => (d._t || '').includes(t) || (d._a || '').includes(t)).length;
+      return hit.sort((a, b) => (inTitle(b) - inTitle(a)) || String(b.date).localeCompare(String(a.date))).slice(0, 3);
     }
 
     // 담당 부서 연락처(대학기구 안내 페이지 기준). 상위 결과의 부서 이름이 연락처 표에 있을 때만 붙이고, 질문 핵심어와 담당 업무가 맞는 행을 우선한다.

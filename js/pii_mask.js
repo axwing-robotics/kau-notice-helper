@@ -24,6 +24,7 @@
   const EN_STOP = /^(Korean|Aerospace|University|National|Student|Exchange|International|Graduate|Undergraduate|Freshman|Sophomore|Junior|Senior|Master|Bachelor|Doctor|Applying|Looking|Asking|Wondering|Interested|Notice|Helper|Scholarship|Leave|Return|Dormitory|Tuition|Course|Semester|Department|School|College|Engineering|Science|Business|Aviation)$/i;
   const isEnNameWords = s => { const ws = s.trim().split(/[\s-]+/); return ws.length >= 1 && ws.every(w => !EN_STOP.test(w)); };
 
+  const R_STAMP_CHAIN = /^(?:19|20)\d{2}-(?:0\d|1[0-2])-(?:[0-2]\d|3[01])-(?:[01]\d|2[0-3])(?:-[0-5]\d){0,2}$/; // 2008-04-22-18, 2008-04-22-18-14-05 같은 날짜-시각 이름
   const PUBLIC_TEL = /^023000\d{3,4}$/; // 학교 번호 02-300-xxxx(대표번호 02-300-0114, 부서 번호 02-300-0025 등)
   const DEFAULT_MAX = 1000;
 
@@ -86,7 +87,13 @@
 
     // 6. 계좌번호 (3~4묶음 하이픈, 기업·구형 4묶음, 은행명·'계좌' 문맥 동반 공백·2묶음)
     s = s.replace(/(?<!\d)\d{3,6}-\d{2,6}-\d{4,8}(?:-\d{1,4})?(?!\d)/g, '[계좌]');
-    s = s.replace(/(?<!\d)\d{2,6}-\d{2,6}-\d{2,6}-\d{1,5}(?!\d)/g, '[계좌]');
+    s = s.replace(/(?<!\d)\d{2,6}-\d{2,6}-\d{2,6}-\d{1,5}(?!\d)/g, (m, off, str) => {
+      // 날짜와 시각을 이어 붙인 파일·폴더 이름(2008-04-22-18-14-05)은 계좌번호가 아니다: 앞뒤로 이어진 숫자·하이픈 덩어리 전체가 날짜-시각 꼴이면 그대로 둔다
+      let a = off, b = off + m.length;
+      while (a > 0 && /[\d-]/.test(str[a - 1])) a--;
+      while (b < str.length && /[\d-]/.test(str[b])) b++;
+      return R_STAMP_CHAIN.test(str.slice(a, b)) ? m : '[계좌]';
+    });
     s = s.replace(/((?:계좌(?:\s*번호)?|(?:국민|신한|우리|하나|농협|기업|카카오\s*뱅크|카뱅|토스\s*뱅크|케이\s*뱅크|새마을\s*금고|수협|신협|우체국|씨티|SC\s*제일)\s*(?:은행)?)\s*[:：]?\s*)\d{2,6}(?:[-.\s]\d{1,8}){1,3}(?!\d)/gi, '$1[계좌]');
 
     // 7. 우편번호 (문맥 동반 5자리: 공지 seq 번호 5자리와 겹치지 않게 '우편번호'·'(우)' 표지가 있을 때만)

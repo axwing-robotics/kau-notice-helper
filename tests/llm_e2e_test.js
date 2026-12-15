@@ -14,7 +14,7 @@ const rec = (name, ok, info) => { total++; if (ok) pass++; else bad.push(name); 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const jget = async p => (await fetch(BASE + p)).json();
 const QS = ['일반공지에서 현재 신청 가능한 교내 공모전', '학사공지에서 지금 신청할 수 있는 것 알려줘', '일반공지에서 이번 주 마감인 것 알려줘', '휴학 신청은 언제까지 하면 돼?', '창업동아리 만들고 싶은데 어디서 신청해?', '재입학 신청 언제까지야', '일반공지에서 지금 신청 가능한 장학금', '일반공지에서 현재 신청 가능한 특강', '전과 신청 언제야', '해외 교환학생 선발 일정'];
-const NONE_QS = ['교환학생 지원 자격이 뭐야', '학식 메뉴 어디서 봐', '성적 이의신청 언제까지'];
+const NONE_QS = ['교환학생 지원 자격이 뭐야', '학식 메뉴 어디서 봐', '셔틀버스 시간표 알려줘'];   // 원래 못 찾음(none)인 질문. '성적 이의신청 언제까지'는 본문 낱말 찾기(2026-12-16)로 성적 확인 안내가 찾아져 표본에서 뺐다
 
 function mkCtrl(scenario, o, store) {
   const logs = []; store = store || new Map();

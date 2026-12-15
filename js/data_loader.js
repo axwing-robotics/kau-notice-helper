@@ -42,7 +42,7 @@
     const bucketOf = new Map(), kwOf = new Map(), stage1 = new Map(), naOf = new Map();
     for (const r of ix.hb) {
       const d = docs[r.i];
-      d.hb = true; d.pin = !!r.pin; d.bl = r.bl; d.roll = !!r.roll; d.amend = !!r.amend; d.img = r.img || 0; d.ocr = !!r.ocr; d.ir = !!r.ir; d.upd = r.upd == null ? null : r.upd;
+      d.hb = true; d.pin = !!r.pin; d.bl = r.bl; d.roll = !!r.roll; d.amend = !!r.amend; d.img = r.img || 0; d.ocr = !!r.ocr; d.ir = !!r.ir; if (r.ocrtxt) d.ocrtxt = r.ocrtxt; d.upd = r.upd == null ? null : r.upd;
       d.per = (r.per || []).map(p => Object.assign({}, PER_DEFAULT, p, { text: '' }));
       d.att = Array.from({ length: r.na || 0 }, () => ({ n: '', x: '', u: '' })); // 자리표시자: 버킷이 오기 전에도 '첨부 있음' 개수는 맞는다
       let kwl = r.kw || [];

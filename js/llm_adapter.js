@@ -138,8 +138,8 @@
     return out;
   }
   const wdOf = (y, m, d) => WDS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  const normT = (h, mi) => (h === 24 && mi === 0) ? '23:59' : h + ':' + String(mi).padStart(2, '0');
-  // 시각: '18:00', '오후 6시', '24:00' -> 'H:MM' (24:00과 23:59는 같은 것으로 본다)
+  const normT = (h, mi) => h + ':' + String(mi).padStart(2, '0');
+  // 시각: '18:00', '오후 6시', '24:00' -> 'H:MM' (24:00과 23:59는 별개로 검증한다)
   function timesOf(text) {
     const t = String(text || ''), out = [];
     for (const m of t.matchAll(/(\d{1,2})\s*:\s*(\d{2})/g)) out.push({ k: normT(+m[1], +m[2]), start: m.index, end: m.index + m[0].length });

@@ -22,7 +22,7 @@ function mk(tag) { const e = { tag, className: '', children: [], textContent: ''
 const doc = { createElement: mk };
 globalThis.window = globalThis; globalThis.document = doc;
 const fresh = mk('p'); const staleSpan = mk('span'); staleSpan.className = 'stale'; staleSpan.textContent = '마지막 수집이 2일 전이에요. 그 뒤에 올라온 공지는 빠졌을 수 있고'; staleSpan.parent = fresh; fresh.children.push(staleSpan);
-const exam = mk('span'); exam.className = 'stale'; exam.textContent = '시험용: 기준일을 2026-12-14 14:00로 고정했어요.'; exam.parent = fresh; fresh.children.push(exam);
+const exam = mk('span'); exam.className = 'stale'; exam.textContent = '시험용: 기준일을 고정했어요(2026-12-14 14:00).'; exam.parent = fresh; fresh.children.push(exam);
 R._set({ last_ok: new Date(Date.now() - 20 * 60000).toISOString().replace(/\.\d+Z$/, '+00:00'), result: 'ok' });
 R.decorate(fresh);
 ok('최근 확인이면 "마지막 수집이 N일 전" 경고를 지운다', !fresh.children.includes(staleSpan));

@@ -12,6 +12,8 @@ SITE_BASE="${SITE_BASE:-}"   # 예: /kau-notice-helper/  (404.html 홈 링크. �
 echo "[1/7] 공개용 빌드: $MODE"
 python3 "$ROOT/pipeline/build_public.py" --mode "$MODE" ${SITE_BASE:+--site-base "$SITE_BASE"}
 
+if [ "$MODE" = slim ]; then python3 "$ROOT/pipeline/pii_scan.py" "$DIST/data" --strict; fi
+
 echo "[2/7] 저장소 폴더 만들기: $OUT"
 rm -rf "$OUT"; mkdir -p "$OUT"
 cp -R "$DIST"/. "$OUT"/                     # 사이트 파일 + data/ + .nojekyll + 404.html + robots.txt + DATA_NOTICE.md + notice.html
@@ -19,7 +21,7 @@ cp -R "$DIST"/. "$OUT"/                     # 사이트 파일 + data/ + .nojeky
 echo "[3/7] 코드: engine, pipeline, tests, labeling, reports, worker"
 mkdir -p "$OUT/engine" "$OUT/pipeline" "$OUT/tests" "$OUT/labeling" "$OUT/reports"
 cp "$ROOT"/engine/*.py "$OUT/engine/"
-for f in build_public.py evidence_oracle.js make_repo.sh check_repo.sh measure_transfer.py analyze_corpus_fields.js refresh.sh refresh_server.sh demo_incremental.py; do
+for f in build_public.py pii_scan.py evidence_oracle.js make_repo.sh check_repo.sh measure_transfer.py analyze_corpus_fields.js refresh.sh refresh_server.sh demo_incremental.py; do
   [ -f "$ROOT/pipeline/$f" ] && cp "$ROOT/pipeline/$f" "$OUT/pipeline/"
 done
 cp "$ROOT"/prototype/tests/*.js "$OUT/tests/"
@@ -43,10 +45,20 @@ for f in "$ROOT"/reports/*.json; do case "$(basename "$f")" in date_sample_*) ;;
 
 echo "[4/7] README.md, LICENSE, .gitignore"
 BUILT="$(python3 -c "import json;print(json.load(open('$OUT/data/corpus_index.json'))['meta']['built'])" 2>/dev/null || python3 -c "import json;print(json.load(open('$OUT/data/corpus.json'))['meta']['built'])")"
+BODY_SUMMARY="$(python3 - "$OUT/data/corpus_index.json" <<'PYEOF'
+import json,sys
+from collections import Counter
+d=json.load(open(sys.argv[1],encoding="utf-8"))
+names=[b["name"] for b in d["boards"]]; b=d["cols"]["b"]
+c=Counter(names[b[h["i"]]] for h in d["hb"])
+order=[x for x in ("일반공지","학사공지","장학/대출공지","행사공지") if x in c]
+print(", ".join("%s %s건" % (x, format(c[x], ",")) for x in order))
+PYEOF
+)"
 cat > "$OUT/README.md" <<EOF
 # KAU 공지 도우미
 
-한국항공대학교 일반공지·학사공지를 읽고, 질문한 순간의 날짜로 "지금 신청할 수 있는지"를 계산해 원문 링크와 함께 답하는 웹 채팅입니다. 서버 없이 정적 파일(HTML, CSS, JS, JSON)만으로 동작합니다.
+한국항공대학교 일반공지·학사공지(대회 예선 범위)와 장학/대출공지·행사공지를 읽고, 질문한 순간의 날짜로 "지금 신청할 수 있는지"를 계산해 원문 링크와 함께 답하는 웹 채팅입니다. 서버 없이 정적 파일(HTML, CSS, JS, JSON)만으로 동작합니다.
 
 - 팀: 엑스윙
 - 대표: 유진수
@@ -101,10 +113,16 @@ bash pipeline/make_repo.sh slim && bash pipeline/check_repo.sh   # 저장소 폴
 - 모든 답 카드에 원문 링크가 붙습니다. 자세한 내용은 [DATA_NOTICE.md](DATA_NOTICE.md)를 보세요.
 - 삭제·정정 요청은 이 저장소의 Issues에 남겨 주세요.
 
+## 영어 검색과 회차 구분
+
+- 질문에 쓴 연도·학기·회차와 공지 제목을 대조합니다. 일부 조건만 확인한 경우에는 가장 가까운 글로 안내합니다.
+- 영어 질문은 내장 한영 용어집으로 검색합니다. 첫 결과의 상태·기간과 원문 링크를 영어로 안내하며 공지 원문은 한국어입니다. 영어로 인식한 질문은 외부 언어모델로 보내지 않습니다.
+- 포스터·첨부 이미지에서 읽은 날짜는 자동 판독 자료입니다. 학교 원문에서 마감 시각을 다시 확인하세요.
+
 ## 한계
 
 - 신청기간과 신청 상태는 공지 글에서 프로그램이 읽은 값이라 틀릴 수 있습니다. 중요한 일정은 원문에서 확인해야 합니다.
-- 본문을 읽은 공지는 일반공지 720건, 학사공지 720건(고정공지 포함)입니다. 나머지는 제목만 색인했고, 신청 상태를 계산하지 않습니다.
+- 본문을 읽은 공지는 ${BODY_SUMMARY}입니다. 나머지는 제목만 색인했고, 신청 상태를 계산하지 않습니다. 장학/대출공지·행사공지는 대회 예선 범위 밖이라 시험을 덜 했습니다.
 - 공개 데이터는 발췌만 담고 있어서, 질문이 본문 깊숙한 내용을 묻는 경우 근거 줄이 원문과 다를 수 있습니다. 그때는 원문 링크를 열어 확인해야 합니다.
 - 언어모델(Kimi K3.1 Pro)은 서버 프록시(\`worker/\`)를 거쳐 답 문장 다듬기에만 쓰고(검색어 바꾸기는 실측이 기존 목록보다 낮아 기본 꺼짐), 사실(날짜·상태·링크)은 코드가 공지에서 읽은 값만 화면에 나갑니다. 모델 문장이 근거와 다르면 버리고 코드 문장을 씁니다. 서버가 하루·누적 비용 상한을 지키며, 상한에 닿거나 서버가 꺼지면 코드 문장으로 동작합니다. 질문 세트와 채점은 AI가 만들었으며 학생이 직접 쓴 질문과 사람이 붙인 정답표는 아직 없습니다.
 - 자동 갱신은 GitHub Actions가 아니라 별도 서버(systemd 타이머, \`pipeline/refresh_server.sh\`)가 30분마다 합니다. 학교에는 전화로 문의해 구두로 허용받았고 서면 회신은 없습니다. 서버가 멈추면 마지막 확인 시각이 화면에 오래된 채로 보입니다.

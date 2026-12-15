@@ -9,7 +9,7 @@
 - 날짜 추출은 engine/period_extract.py를 쓴다(공지 전용 규칙). 질문 문장이나 정답은 코드에 넣지 않는다.
 - 본문 속 이메일·전화는 부서 연락처라서 남기고, 학번·주민번호 형태는 마스킹한다.
 """
-import json, re, sys, gzip, datetime as dt, hashlib
+import json, os, re, sys, gzip, datetime as dt, hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,9 +25,14 @@ ALIAS = S / "tmp/search/alias_map.json"
 ALIAS_S = S / "tmp/search/alias_series.json"
 SERIES = S / "tmp/search/series_recent.json"
 EVENTS = ROOT / "data_v2/events.jsonl"
-OUT = ROOT / "prototype/data"
+OUT = Path(os.environ.get("KAU_CORPUS_OUT") or ROOT / "prototype/data")  # 시험 빌드는 KAU_CORPUS_OUT 으로 다른 폴더에 쓴다
 
-BOARD = {"kau_notice": ("일반공지", "s1101", "notice.php"), "kau_acdnoti": ("학사공지", "s1201", "acdnoti.php")}
+BOARD = {"kau_notice": ("일반공지", "s1101", "notice.php"), "kau_acdnoti": ("학사공지", "s1201", "acdnoti.php"),
+         "kau_scholnoti": ("장학/대출공지", "s1301", "scholnoti.php"), "kau_event": ("행사공지", "s1401", "event.php")}
+# 본문 백필(2026-12-16, collector/backfill): 옛 글을 뒤늦게 채운 수집분은 events_backfill.jsonl 에 따로 쌓는다.
+# 검증(개인정보 스캔, 전체 시험, 구/신 측정)을 마친 게시판만 말뭉치에 올린다. 환경변수 KAU_BACKFILL_BOARDS(쉼표 구분)로 덮어쓸 수 있다.
+EVENTS_BF = Path(os.environ.get("KAU_EVENTS_BF") or ROOT / "data_v2/events_backfill.jsonl")
+BACKFILL_BOARDS_DEFAULT = "kau_notice,kau_acdnoti,kau_scholnoti,kau_event"  # 검증을 마친 게시판(2026-12-16: 일반·학사·장학/대출·행사 4곳 모두. 개인정보 점검, 전체 시험, 블라인드·변형·개발·홀드아웃 측정을 통과)
 BODY_MAX = 3200
 
 
@@ -37,17 +42,39 @@ def mask_pii(t):
     return t
 
 
+ZW_RE = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+
+
+def clean_title(t):
+    """제목 앞뒤에 붙은 보이지 않는 글자(BOM, 제로폭 공백)와 HTML 따옴표 코드를 정리한다."""
+    return ZW_RE.sub("", (t or "").replace("&#039;", "'")).strip()
+
+
+SID_RE = re.compile(r"(?<!\d)(?:19|20)\d{7}(?!\d)")
+NAME_ROW_RE = re.compile(r"(?m)^[가-힣]{2,4}\s*\|\s*[^|\n]{2,30}(?:학과|학부|전공)\s*(?:\||$)")
+
+
+SID_MASKED_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}\*{2,5}\d{2,4}(?!\d)")  # 학교가 가려서 올린 학번(2020***083)
+NAME_MASKED_RE = re.compile(r"(?<![가-힣])[가-힣]\*[가-힣]{1,2}(?![가-힣])")  # 학교가 가려서 올린 이름(이*희)
+
+
+def personal_list_like(raw_body):
+    """학번 형태(가려진 것 포함)가 3개 이상이거나 가려진 이름이 5개 이상이거나 '이름 | 학과' 줄이 3줄 이상이면 개인 명단 본문으로 보고 말뭉치에 넣지 않는다."""
+    b = raw_body or ""
+    return (len(SID_RE.findall(b)) + len(SID_MASKED_RE.findall(b)) >= 3 or len(NAME_MASKED_RE.findall(b)) >= 5
+            or len(NAME_ROW_RE.findall(b)) >= 3)
+
+
 def clean_body(t):
     t = pe.norm(t)
     t = re.sub(r"\n{3,}", "\n\n", t)
     return mask_pii(t).strip()
 
 
-def load_events():
-    last = {}
-    if not EVENTS.exists():
-        return last
-    for ln in EVENTS.read_text(encoding="utf-8").splitlines():
+def _read_events(path, boards, last):
+    if not path.exists():
+        return
+    for ln in path.read_text(encoding="utf-8").splitlines():
         ln = ln.strip()
         if not ln.endswith("}"):
             continue
@@ -55,9 +82,21 @@ def load_events():
             e = json.loads(ln)
         except Exception:
             continue
-        if e.get("board") not in BOARD:
+        if e.get("board") not in boards:
             continue
+        old = last.get(e["doc_id"])
+        if old is not None and (old.get("ts") or "") > (e.get("ts") or ""):
+            continue  # 더 늦게 읽은 판이 이미 있다(정기 갱신과 백필이 같은 글을 읽었을 때는 늦게 읽은 쪽이 이긴다)
         last[e["doc_id"]] = e
+
+
+def load_events():
+    last = {}
+    _read_events(EVENTS, set(BOARD), last)
+    bf = os.environ.get("KAU_BACKFILL_BOARDS", BACKFILL_BOARDS_DEFAULT)
+    boards = {b.strip() for b in bf.split(",") if b.strip() in BOARD}
+    if boards:
+        _read_events(EVENTS_BF, boards, last)  # 같은 글이 두 파일에 있으면 ts(읽은 시각)가 더 늦은 쪽이 이긴다
     return last
 
 
@@ -74,10 +113,14 @@ def main():
     docs = {}
     for n in titles:
         key = "%s:%s" % (n["code"], n["seq"])
-        docs[key] = {"id": "n%d" % n["seq"], "board": n["board"], "code": n["code"], "seq": n["seq"], "title": n["title"],
+        docs[key] = {"id": "n%d" % n["seq"], "board": n["board"], "code": n["code"], "seq": n["seq"], "title": clean_title(n["title"]),
                      "dept": n.get("dept", ""), "date": n["date"], "url": n["url"], "hb": False}
     new_ids = []
+    personal_excluded = []
     for did, e in events.items():
+        if personal_list_like(e.get("body_text")):  # 개인 명단 본문: 읽었더라도 말뭉치에 넣지 않는다(제목 목록 항목만 남는다)
+            personal_excluded.append(did)
+            continue
         name, code, php = BOARD[e["board"]]
         seq = int(e["seq"])
         key = "%s:%s" % (code, seq)
@@ -104,7 +147,7 @@ def main():
             new_ids.append(d["id"])
         if oc_txt:
             d.update({"ocrtxt": len(oc_txt), "ocrc": oc_conf})
-        d.update({"title": e["title"].replace("&#039;", "'"), "dept": e.get("dept") or d.get("dept", ""), "date": e["posted_at"][:10],
+        d.update({"title": clean_title(e["title"]), "dept": e.get("dept") or d.get("dept", ""), "date": e["posted_at"][:10],
                   "hb": True, "pin": str(e.get("pinned")) == "True", "body": body[:BODY_MAX], "bl": len(body),
                   "per": r["periods"], "roll": r["rolling"], "amend": r["amend"],
                   "att": atts, "img": len(imgs), "ocr": bool(e.get("needs_ocr")), "ir": used_ir, "hash": e.get("content_hash", ""),
@@ -115,11 +158,14 @@ def main():
     meta = {"built": dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).isoformat(timespec="seconds"),
             "titles_src": "2026-12-08 목록 7,827건", "events": len(events), "docs": len(out_docs),
             "with_body": sum(1 for d in out_docs if d["hb"]), "new_after_list": new_ids,
-            "last_crawl": max((e.get("ts") or "" for e in events.values()), default="")}
+            "last_crawl": max((e.get("ts") or "" for e in events.values()), default=""),
+            "personal_excluded": len(personal_excluded)}
     (OUT / "corpus.json").write_text(json.dumps({"meta": meta, "docs": out_docs}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     chg = []
-    for e in events.values():
-        chg.append({"ts": e.get("ts"), "title": e["title"], "board": BOARD[e["board"]][0], "date": e["posted_at"][:10],
+    for did_, e in events.items():
+        if did_ in set(personal_excluded):
+            continue
+        chg.append({"ts": e.get("ts"), "title": clean_title(e["title"]), "board": BOARD[e["board"]][0], "date": e["posted_at"][:10],
                     "op": "update" if int(e.get("version") or 1) > 1 else "new", "id": "n" + str(e["seq"])})
     # 과거 글을 뒤늦게 채워 넣은 수집(백필)은 '새 글'이 아니다: 게시일이 최근 30일 안이거나 내용이 고쳐진 글만 보여 준다
     cut = (dt.date.today() - dt.timedelta(days=30)).isoformat()

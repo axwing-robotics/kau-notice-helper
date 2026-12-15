@@ -98,7 +98,7 @@ for s, p in files:
         continue
     if "/Users/" in t and not rel.endswith("check_repo.sh"):
         bad.append("내 컴퓨터 경로가 남음: %s" % rel); leak += 1
-    for m in re.finditer(r"(?<!\d)01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)", t):
+    for m in re.finditer(r"(?<![0-9A-Za-z])01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}(?![0-9A-Za-z])", t):  # 영문·숫자에 붙은 숫자열(첨부 주소의 해시 문자열)은 전화번호가 아니다. 한글에 붙은 번호는 그대로 잡는다
         if re.sub(r"\D", "", m.group(0)) in DUMMY_PHONES:  # 시험용 가짜 번호
             continue
         bad.append("휴대전화 번호 형태: %s (%s)" % (rel, m.group(0))); leak += 1; break

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 서버용 자동 갱신 한 번(systemd 타이머가 30분마다 부른다).
-#   1) 증분 수집(요청 2초 간격, 목록 앞쪽 3쪽, 상세 최대 40건)  2) 말뭉치 다시 만들기  3) 시험 통과해야 다음 단계
+#   1) 증분 수집(요청 2초 간격, 목록 앞쪽 3쪽, 상세 최대 40건. 일반·학사, 그리고 장학/대출·행사)  2) 말뭉치 다시 만들기  3) 시험 통과해야 다음 단계
 #   4) 공개용(slim) 데이터 만들기  5) 공개 저장소의 data/ 만 바꿔 푸시(바뀐 게 없으면 아무것도 안 함)
 # 실패하면 공개 데이터는 그대로 두고 /var/lib/kau-refresh/public/status.json 에 이유를 남긴다.
 # 멈추기: sudo touch /var/lib/kau-refresh/DISABLED   (지우면 재개)
@@ -42,7 +42,7 @@ exec 9>"$STATE/lock"; flock -n 9 || { echo "이미 실행 중"; exit 0; }
 
 # 하루 한 번 상태 백업(수집 DB·이벤트, 최근 3개 보관)
 BK="$STATE/backup/state_$(date +%Y%m%d).tar.gz"
-[ -e "$BK" ] || { tar -C "$APP" -czf "$BK" data_v2/kau.sqlite data_v2/events.jsonl && ls -1t "$STATE"/backup/state_*.tar.gz | tail -n +4 | xargs -r rm -f; }
+[ -e "$BK" ] || { tar -C "$APP" -czf "$BK" data_v2/kau.sqlite data_v2/events.jsonl $( [ -e "$APP/data_v2/events_backfill.jsonl" ] && echo data_v2/events_backfill.jsonl ) && ls -1t "$STATE"/backup/state_*.tar.gz | tail -n +4 | xargs -r rm -f; }
 
 cd "$APP" || finish setup_fail "앱 폴더 없음" 1
 echo "[1/5] 증분 수집"
@@ -51,6 +51,11 @@ if [ "${KAU_SKIP_CRAWL:-0}" = "1" ]; then
 else
 python3 collector/kau_incremental_crawler.py --db data_v2/kau.sqlite --out data_v2/events.jsonl --raw-dir data_v2/raw_html \
   --boards kau_notice,kau_acdnoti --max-pages 3 --limit-details 40 --delay 2.0 || finish crawl_fail "수집 실패(학교 서버 응답 또는 해석 오류)" 1
+# 프로세스가 바뀌면 요청 시계도 초기화된다. 게시판 묶음 경계에서도 최소 2초를 보장한다.
+sleep 2.1 || finish crawl_fail "대기 중단: 다음 게시판 요청 취소" 1
+# 장학/대출·행사(2026-12-16 추가): 본문 백필로 옛 글은 이미 읽었으니 새 글만 따라간다. 제목에 명단류 낱말이 있는 글은 요청하지 않는다.
+python3 collector/kau_incremental_crawler.py --db data_v2/kau.sqlite --out data_v2/events.jsonl --raw-dir data_v2/raw_html \
+  --boards kau_scholnoti,kau_event --max-pages 3 --limit-details 40 --delay 2.0 --skip-personal-titles || finish crawl_fail "수집 실패(장학/대출·행사: 학교 서버 응답 또는 해석 오류)" 1
 fi
 
 echo "[2/5] 말뭉치 다시 만들기"
@@ -66,6 +71,8 @@ echo "시험 통과 $PASS 실패 $FAIL"
 echo "[4/5] 공개용(slim) 데이터"
 rm -rf "$APP/dist_slim"
 python3 pipeline/build_public.py --mode slim --site-base "$SITE_BASE" > "$STATE/last_build_public.log" 2>&1 || { tail -5 "$STATE/last_build_public.log"; finish slim_fail "공개용 빌드 실패" 1; }
+
+python3 pipeline/pii_scan.py "$APP/dist_slim/data" --strict > "$STATE/last_pii.json" || finish pii_fail "공개 전 개인정보 점검 실패: 기존 배포 유지" 1
 
 echo "[5/5] 저장소 data/ 갱신"
 cd "$REPO" || finish setup_fail "저장소 폴더 없음" 1

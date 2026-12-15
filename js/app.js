@@ -38,7 +38,7 @@
     const lc = m.last_crawl ? new Date(m.last_crawl) : null;
     const lcs = lc ? lc.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '기록 없음';
     el.append('기준일 ', h('b', { text: fmtDay(n.date) }), ' · 본문을 읽은 공지 ', h('b', { text: m.with_body.toLocaleString('ko-KR') + '건' }), ' · 마지막 수집 ', h('b', { text: lcs }));
-    if (OVERRIDE) el.append(h('span', { class: 'stale', text: '시험용: 기준일을 ' + OVERRIDE + ' ' + OVERRIDE_HM + '로 고정했어요. 주소의 asof 값을 지우면 오늘 날짜로 돌아가요.' }));
+    if (OVERRIDE) el.append(h('span', { class: 'stale', text: '시험용: 기준일을 고정했어요(' + OVERRIDE + ' ' + OVERRIDE_HM + '). 주소의 asof 값을 지우면 오늘 날짜로 돌아가요.' }));
     else if (lc) {
       const hrs = (Date.now() - lc.getTime()) / 3.6e6;
       if (hrs > 36) el.append(h('span', { class: 'stale', text: '마지막 수집이 ' + (hrs >= 48 ? Math.floor(hrs / 24) + '일' : Math.floor(hrs) + '시간') + ' 전이에요. 그 뒤에 올라온 공지는 빠졌을 수 있고, 신청 상태는 오늘 날짜로 다시 계산했어요.' }));
@@ -136,12 +136,13 @@
   }
 
   // ───────── 답 렌더링 ─────────
-  const KIND_TIME = { open: '지금 신청할 수 있는', soon: '마감이 가까운', upcoming: '곧 신청이 시작되는', past: '이미 마감된' };
+  const KIND_TIME = { open: '지금 신청할 수 있는', soon: '마감이 가까운', upcoming: '곧 신청이 시작되는', past: '이미 마감된', event: '열리는' };
   function headFor(r) {
     const P = r.intent || {};
-    const where = P.board || '일반공지·학사공지';
+    const where = P.board || '전체 공지';
     const topic = P.topic ? `‘${P.topic}’ 관련 ` : '';
     const when = (r.window && r.window.text) ? String(r.window.text).replace(/\s*기준\s*$/, '') : fmtDay(r.asOf);
+    if (P.post && !P.time && (r.kind === 'list' || r.kind === 'list0')) return r.answer || '';   // 게시일 기준 질문: 답 문장은 엔진이 만든 그대로
     if (r.kind === 'list') return `${when} 기준, ${where}에서 ${KIND_TIME[P.time]} ${topic}공지 ${r.cards.length + r.more}건을 찾았어요.`;
     if (r.kind === 'list0') return `${when} 기준, ${where}에서 ${KIND_TIME[P.time]} ${topic}공지를 찾지 못했어요.`;
     return '';
@@ -168,13 +169,24 @@
   function withEnd(c, r) {
     // 달력 파일용 마감일(ISO)을 카드에 붙인다. 카드 객체에는 표시용 글자만 있어서 원본 문서에서 읽는다.
     const d = agent.byId.get(c.id); if (!d) return c;
-    const st = A.statusAt(d, r.asOf, r.asOfTime);
-    c._endIso = st.period && st.period.end ? st.period.end : null; return c;
+    // 달력은 질문에서 지정한 구간의 마감일을 사용한다. 기본 구간으로 다시 계산하지 않는다.
+    c._endIso = c.period && c.period.endISO || null; return c;
   }
 
   function answerEl(r) {
     const box = h('div', { class: 'a' });
     const add = e => { if (e) box.append(e); };
+    if (r.en) {
+      const c=(r.cards||[])[0];
+      const head= r.kind==='refuse' ? 'I can only help with public university notices, not private records or personal details.' : r.partialEdition && c ? 'The requested year, semester or round is not fully confirmed. Verify the original before using these dates.' : !c ? 'I couldn’t verify a matching notice. Try a program name or a semester.' : r.kind==='near' ? 'Closest match. Check the original notice before applying.' : r.kind==='list' ? 'Matching notices, with dates in Korea Standard Time.' : 'Matching notice. Check the original for eligibility and details.';
+      box.append(h('p',{class:'head',lang:'en',text:head}));
+      if(c&&c.status&&c.kind!=='menu') {
+        const status={open:'Applications open',closed:'Applications closed',upcoming:'Applications not yet open',rolling:'Rolling applications',event:'Event date',result:'Results notice'}[c.status.state] || 'Check the original for dates';
+        const p=c.period, text=p&&['open','closed','upcoming','event'].includes(c.status.state)?[p.startISO?'From '+p.startISO:'',p.endISO?'Until '+p.endISO+(p.endTime?' '+p.endTime:''):''].filter(Boolean).join(' / '):'';
+        box.append(h('p',{class:'lede',lang:'en',text:[status,text?text+' (KST)':'',c.fromImage||c.status.uncertain?'Date uncertain. Verify the original.':''].filter(Boolean).join(' · ')}));
+      }
+      if(c&&safeUrl(c.url))box.append(h('a',{href:safeUrl(c.url),target:'_blank',rel:'noopener noreferrer',text:'Open the original notice in Korean'}));
+    }
     if (r.kind === 'refuse') {
       if (r.why === 'person') {
         box.append(h('p', { class: 'head', text: '개인 연락처는 안내하지 않아요.' }),
@@ -183,7 +195,7 @@
         return box;
       }
       box.append(h('p', { class: 'head', text: r.why === 'inject' ? '그 요청은 따를 수 없어요.' : '그건 제가 도울 수 있는 범위가 아니에요.' }),
-        h('p', { class: 'lede', text: '저는 한국항공대학교 일반공지와 학사공지를 찾아서 알려 드리는 도우미예요. 내부 설정을 보여 드리거나 역할을 바꾸지는 않아요. 공지에 대해 물어봐 주세요.' }));
+        h('p', { class: 'lede', text: '저는 한국항공대학교 공지(일반·학사·장학/대출·행사)를 찾아서 알려 드리는 도우미예요. 내부 설정을 보여 드리거나 역할을 바꾸지는 않아요. 공지에 대해 물어봐 주세요.' }));
       return box;
     }
     if (r.kind === 'contact') {
@@ -200,11 +212,16 @@
     if (r.kind === 'hello') { box.append(h('p', { class: 'head', text: '안녕하세요. 공지에 대해 물어봐 주세요.' }), h('p', { class: 'lede', text: '예를 들어 “학사공지에서 지금 신청할 수 있는 것”처럼 물으면 오늘 날짜로 계산해서 답해요.' })); return box; }
     if (r.kind === 'list' || r.kind === 'list0') {
       box.append(h('p', { class: 'head', text: headFor(r) }));
+      const isPost = !!(r.intent && r.intent.post && !r.intent.time);
       if (r.kind === 'list') {
         const P = r.intent;
-        box.append(h('p', { class: 'lede', text: P.time === 'upcoming' ? '시작이 가까운 순서예요.' : P.time === 'past' ? '마감한 지 얼마 안 된 순서예요.' : '마감이 가까운 순서예요. 날짜는 공지 본문에서 읽은 값이고, 확신이 낮으면 표시했어요.' }));
+        if (isPost) box.append(h('p', { class: 'lede', text: '올라온 날짜 순서예요(최신이 위). 게시일은 학교 게시판 목록에 적힌 날짜이고, 신청 상태는 공지 본문에서 읽은 값이에요.' }));
+        else box.append(h('p', { class: 'lede', text: P.time === 'event' ? '행사 날짜가 가까운 순서예요. 날짜는 공지 본문에서 읽은 값이고, 확신이 낮으면 표시했어요.' : P.time === 'upcoming' ? '시작이 가까운 순서예요.' : P.time === 'past' ? '마감한 지 얼마 안 된 순서예요.' : '마감이 가까운 순서예요. 날짜는 공지 본문에서 읽은 값이고, 확신이 낮으면 표시했어요.' }));
         box.append(h('ol', { class: 'items' }, r.cards.map(c => cardEl(withEnd(c, r)))));
         if (r.more) box.append(h('p', { class: 'note', text: `이 밖에 ${r.more}건이 더 있어요. 질문을 좁혀서 다시 물어보세요(예: 주제 단어 추가).` }));
+      } else if (isPost) {
+        box.append(h('p', { class: 'lede', text: r.latestCards && r.latestCards.length ? '그 기간에 올라온 글이 없어서, 가장 최근에 올라온 글을 아래에 보여 드려요.' : '조건에 맞는 글을 찾지 못했어요. 학교 대표전화(02-300-0114) 또는 kau.ac.kr에서 직접 확인해 주세요.' }));
+        if (r.latestCards && r.latestCards.length) box.append(h('ol', { class: 'items' }, r.latestCards.map(c => cardEl(withEnd(c, r)))));
       } else {
         box.append(h('p', { class: 'lede', text: '본문에서 신청기간을 읽은 공지 중에는 조건에 맞는 글이 없어요. 아래에 날짜를 읽지 못한 글이 있으면 원문에서 확인해 주세요.' }));
       }
@@ -222,6 +239,7 @@
     if (r.kind === 'found' || r.kind === 'near') {
       const top = withEnd(r.cards[0], r);
       if (r.noOpen) box.append(h('p', { class: 'head', text: '지금 신청할 수 있는 해당 공지는 찾지 못했어요.' }), h('p', { class: 'lede', text: '가장 가까운 공지와 그 신청 상태를 보여 드려요. 마감됐다면 다음 모집 공고가 올라오는지 지켜보세요.' }));
+      else if (r.follow) box.append(h('p', { class: 'head', text: '방금 보여 드린 공지에 대한 답이에요.' }));
       else if (r.kind === 'found') box.append(h('p', { class: 'head', text: '가장 맞는 공지를 찾았어요.' }));
       else if (!r.noOpen) box.append(h('p', { class: 'head', text: '똑같은 공지는 못 찾았고, 가까운 공지예요.' }), h('p', { class: 'lede', text: '말을 바꿔 가며 찾아봤어요. 아래 공지가 맞는지 원문에서 한 번 확인해 주세요.' }));
       // 날짜 문장은 코드가 읽은 값으로만 만든다
@@ -241,11 +259,11 @@
       return box;
     }
     if (r.kind === 'none') {
-      box.append(h('p', { class: 'head', text: '일반공지·학사공지에서 답이 될 만한 공지를 찾지 못했어요.' }),
+      box.append(h('p', { class: 'head', text: '학교 공지에서 답이 될 만한 글을 찾지 못했어요.' }),
         h('p', { class: 'lede', text: '없는 정보를 지어내지 않으려고 여기서 멈춰요. 아래 방법으로 확인해 보세요.' }));
       box.append(h('p', { class: 'contact' }, '학교 대표전화 ', h('a', { href: 'tel:023000114', text: '02-300-0114' }), ' · ', h('a', { href: 'https://kau.ac.kr/', target: '_blank', rel: 'noopener noreferrer', text: 'kau.ac.kr에서 직접 검색' })));
       if (r.contacts && r.contacts.length) box.append(h('p', { class: 'contact', text: '관련 부서(학교 대학기구 안내 기준): ' + r.contacts.map(c => `${c.dept} ${c.role} ${c.tel} (${c.work})`).join(' / ') }));
-      box.append(h('p', { class: 'note', text: '공지 제목에 있을 법한 단어를 넣고, 게시판(일반공지·학사공지)이나 시기를 함께 적으면 더 잘 찾아요.' }));
+      box.append(h('p', { class: 'note', text: '공지 제목에 있을 법한 단어를 넣고, 게시판(일반·학사·장학/대출·행사 공지)이나 시기를 함께 적으면 더 잘 찾아요.' }));
       if (r.near && r.near.length) box.append(h('details', null, h('summary', { text: '제목이 조금 비슷한 공지 보기' }), h('div', { class: 'in' }, h('ol', { class: 'items' }, r.near.map(c => cardEl(withEnd(c, r), { showSrc: false, att: false }))))));
       add(traceEl(r));
       return box;
@@ -255,6 +273,7 @@
   }
 
   // ───────── 대화 ─────────
+  let lastTop = null;
   function submit(q) {
     q = String(q || '').trim().slice(0, MAX_Q); if (!q || busy || !agent) return;
     busy = true; $('#intro').hidden = true;
@@ -264,17 +283,19 @@
     li.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     setTimeout(async () => {
       let r;
-      try { const n = nowInfo(); r = await agent.askLazy(q, OVERRIDE ? { today: n.date, hm: n.hm } : {}); }
+      try { const n = nowInfo(), o = OVERRIDE ? { today: n.date, hm: n.hm } : {}; if (lastTop) o.prev = lastTop; r = await agent.askLazy(q, o); }
       catch (e) { r = { kind: 'error', q: '', trace: [] }; console.error(e); }
       let el;
       if (r.kind === 'error') el = h('div', { class: 'a' }, h('p', { class: 'head', text: '답을 만드는 중에 문제가 생겼어요.' }), h('p', { class: 'lede', text: '잠시 뒤 다시 시도하거나 kau.ac.kr에서 직접 확인해 주세요.' }));
       else { el = answerEl(r); if (['list', 'list0', 'found', 'near', 'none', 'contact'].includes(r.kind)) el.append(feedbackEl(r)); }
+      // 다음 질문이 '그거 마감 언제야?'처럼 공지 이름 없이 오면 이 답의 1위 공지를 가리키는 것으로 읽는다(이 기기 메모리에만 둔다)
+      lastTop = (['found', 'near', 'list'].includes(r.kind) && r.cards && r.cards[0] && /^n\d+$/.test(String(r.cards[0].id || ''))) ? { id: r.cards[0].id } : null;
       holder.replaceWith(el);
       // 답이 붙은 뒤에 한 번 더 맞춘다. "찾는 중" 자리표시 때는 문서가 짧아 맨 위로 못 올라가서, 두 번째 질문부터 새 답이 입력창 아래로 밀렸다.
       // 스크린리더 낭독은 #thread의 aria-live="polite"가 그대로 맡는다(포커스는 아래에서 입력창으로 돌려 준다).
       li.scrollIntoView({ block: 'start', behavior: 'auto' });
       // 언어모델 연결(js/llm_ui.js). 프록시 주소가 없거나 스위치가 꺼져 있으면 아무 일도 하지 않는다.
-      if (window.KauLLMUI) window.KauLLMUI.after({ r, el, ask: (q2, o2) => agent.ask(q2, o2), askOpt: OVERRIDE ? { today: nowInfo().date, hm: nowInfo().hm } : {}, render: x => { const e2 = answerEl(x); e2.append(feedbackEl(x)); return e2; } });
+      if (!r.en && window.KauLLMUI) window.KauLLMUI.after({ r, el, ask: (q2, o2) => agent.ask(q2, o2), askOpt: OVERRIDE ? { today: nowInfo().date, hm: nowInfo().hm } : {}, render: x => { const e2 = answerEl(x); e2.append(feedbackEl(x)); return e2; } });
       logEvent({ q: r.q, kind: r.kind, n: (r.cards || []).length });
       busy = false;
       $('#q').focus({ preventScroll: true });
@@ -298,7 +319,7 @@
     }
     body.append(h('h3', { text: '못 하는 것' }), h('ul', null,
       h('li', { text: '본문이 이미지나 첨부파일에만 있는 공지는 일부만 읽었어요. 읽지 못한 글은 “신청기간 확인 필요”로 표시해요.' }),
-      h('li', { text: '장학/대출공지와 행사공지는 제목만 있고 본문은 읽지 않았어요(예선 범위는 일반공지와 학사공지).' }),
+      h('li', { text: '장학/대출공지와 행사공지도 본문을 읽지만 예선 범위(일반공지·학사공지) 밖이라 시험을 덜 했어요. 날짜는 원문 링크에서 꼭 확인해 주세요.' }),
       h('li', { text: (window.KauLLMUI && window.KauLLMUI.statusNote()) || '답 문장은 코드가 공지 본문에서 읽은 값으로 조립해요. 언어모델(AI)은 지금 연결돼 있지 않아요.' }),
       h('li', { text: '로그인이 필요한 정보(내 성적, 내 신청 내역)는 볼 수 없어요.' })));
     $('#dlg').showModal();

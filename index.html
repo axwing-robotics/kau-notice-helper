@@ -7,8 +7,8 @@
 <!-- 스크립트는 같은 출처 파일만. 언어모델 프록시(connect-src)와 시험용 loopback(?llm=)만 밖으로 연결할 수 있다.
      style-src의 'unsafe-inline'은 js/llm_ui.js가 실행 중에 <style>을 넣기 때문에 필요하다. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://kau.211-233-211-203.sslip.io http://127.0.0.1:* http://localhost:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>KAU 공지 도우미 · 일반공지·학사공지</title>
-<meta name="description" content="한국항공대학교 일반공지와 학사공지를 읽고, 지금 신청할 수 있는지 날짜까지 계산해서 원문 링크와 함께 답합니다.">
+<title>KAU 공지 도우미 · 일반·학사·장학·행사 공지</title>
+<meta name="description" content="한국항공대학교 일반공지·학사공지(예선 범위)와 장학/대출공지·행사공지를 읽고, 지금 신청할 수 있는지 날짜까지 계산해서 원문 링크와 함께 답합니다.">
 <link rel="icon" type="image/png" href="assets/maha_favicon.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -20,7 +20,7 @@
       <img class="maha" src="assets/maha_avatar.png" alt="" width="44" height="44" decoding="async">
       <div>
         <h1>KAU 공지 도우미</h1>
-        <p class="sub">마하가 일반공지 · 학사공지를 읽고 답해요</p>
+        <p class="sub">마하가 일반·학사·장학·행사 공지를 읽고 답해요</p>
       </div>
     </div>
     <div class="top-actions">
@@ -39,7 +39,7 @@
     <p class="fine">질문에 학번, 전화번호, 주민등록번호는 적지 마세요. 질문은 이 기기에만 저장돼요. 마하는 한국항공대학교 캐릭터예요.</p>
   </section>
   <ol id="thread" class="thread" aria-live="polite"></ol>
-<p class="fine" id="srcnote">출처: 한국항공대학교 홈페이지(kau.ac.kr) 일반공지·학사공지. 학교 공식 서비스가 아니에요. 날짜는 글에서 자동으로 읽은 값이라 틀릴 수 있으니 카드의 원문 링크로 확인해 주세요. <a href="notice.html">데이터 안내</a></p>
+<p class="fine" id="srcnote">출처: 한국항공대학교 홈페이지(kau.ac.kr) 일반·학사·장학/대출·행사 공지. 학교 공식 서비스가 아니에요. 날짜는 글에서 자동으로 읽은 값이라 틀릴 수 있으니 카드의 원문 링크로 확인해 주세요. <a href="notice.html">데이터 안내</a></p>
 </main>
 
 <form id="ask" class="ask" autocomplete="off">
@@ -56,6 +56,8 @@
 <script src="js/engine_v3.js"></script>
 <script src="config.js"></script>
 <script src="js/pii_mask.js"></script>
+<script src="js/english.js"></script>
+<script src="js/query_tools.js"></script>
 <script src="js/agent.js"></script>
 <script src="js/llm_adapter.js"></script>
 <script src="js/llm_ui.js"></script>

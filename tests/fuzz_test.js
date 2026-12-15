@@ -101,7 +101,7 @@ function fail(code, msg, repro, docId) {
 
 // ── 카드 하나의 불변식. doc은 원본 공지(없으면 메뉴 카드라 건너뜀)
 const STATES = new Set(['open', 'upcoming', 'closed', 'rolling', 'noend', 'result', 'event', 'na', 'unknown']);
-function cardInv(c, today, hm, ctx) {
+function cardInv(c, today, hm, ctx, q) {
   const repro = ctx;
   if (c.kind === 'menu') return;
   const doc = ag.byId.get(c.id);
@@ -125,7 +125,9 @@ function cardInv(c, today, hm, ctx) {
   const jn = L.match(/(\d+)일 지남/); if (jn && +jn[1] !== s.days) fail('"N일 지남"과 days가 다름', `${L} days=${s.days}`, repro);
   const up = L.match(/(\d+)일 뒤 시작/); if (up && (+up[1] !== s.days || s.days < 1)) fail('"N일 뒤 시작"과 days가 다름', `${L} days=${s.days}`, repro);
   // 공지의 신청기간(독립 계산)과 대조
-  const st = A.statusAt(doc, today, hm);
+  let st = A.statusAt(doc, today, hm);
+  // 질문이 가리키는 구간 이름표로 고른 카드는(예: '예선 제출 마감') 그 질문으로 다시 계산한 상태와 비교한다. 날짜 산수는 아래 oracle이 고른 구간 하나로 다시 따진다
+  if (q) { const sp = A.statusAt(doc, today, hm, { q }); if (sp && sp.pref && sp.state === s.state && (!c.period || !sp.period || c.period.label === sp.period.label)) st = sp; }
   if (st.state !== s.state && !(s.state === 'unknown' && st.state === 'unknown')) fail('카드 상태가 statusAt과 다름', `${s.state} vs ${st.state}`, repro);
   const p = st.period;
   if (p && ['open', 'upcoming', 'closed', 'noend'].includes(s.state) && !st.titleClosed) {
@@ -151,7 +153,7 @@ function resultInv(r, q, today, hm, ctx) {
   if (typeof r.q !== 'string') fail('r.q가 문자열이 아님', typeof r.q, ctx);
   if (/\d{3}-\d{4}-\d{4}|01[016789]\d{7,8}|@[\w-]+\.\w/.test(r.q || '')) fail('기록용 질문에 전화·메일이 남음', r.q, ctx);
   const all = [].concat(r.cards || [], r.unknown || [], r.external || [], r.near || [], r.bestOther ? [r.bestOther] : []);
-  for (const c of all) cardInv(c, today, hm, ctx);
+  for (const c of all) cardInv(c, today, hm, ctx, q);
   if (r.kind === 'list') {
     if (r.cards.length > 8 || r.cards.length === 0) fail('목록 카드 수 이상', String(r.cards.length), ctx);
     if (!(r.more >= 0) || !Number.isInteger(r.more)) fail('more가 음수/비정수', String(r.more), ctx);
@@ -255,8 +257,9 @@ for (const d of hbDocs) {
   const ap = (d.per || []).filter(p => p.role === 'apply' && (p.end || p.start));
   const ends = ap.map(p => p.end).filter(Boolean).sort();
   if (!ap.length || !ends.length || d.roll) continue;
-  const lastEnd = ends[ends.length - 1];
-  // 모든 신청 구간이 끝난 뒤에는 신청 중·예정이 될 수 없다
+  // 마감일 없이 시작일만 있는 구간('3. 16부터', '8. 29부터 ~ 학기 중 계속')은 시작일 전까지 '예정'일 수 있으므로, 마감일과 시작일 중 가장 늦은 날짜를 기준으로 삼는다
+  const lastEnd = ap.flatMap(p => [p.end, p.start]).filter(Boolean).sort().pop();
+  // 모든 신청 구간이 끝난(시작일 있는 구간은 시작된) 뒤에는 신청 중·예정이 될 수 없다
   for (const off of [1, 2, 30, 200]) {
     const today = A.fromNum(dnum(lastEnd) + off);
     const st = A.statusAt(d, today, '12:00').state;
