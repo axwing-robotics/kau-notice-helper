@@ -159,7 +159,8 @@ function verifyItem(item) {
 
   // 유형별 핵심 불변식 (기능·상태 불변식을 먼저 검사한 뒤 날짜 범위 문장 검사)
   let typeErr = null;
-  switch (type) {
+  const baseType = type.endsWith('G') ? type.slice(0, -1) : type;
+  switch (baseType) {
     case 'T01': {
       if (r.kind !== 'list' && r.kind !== 'list0' && !r.noOpen) return `현재 신청 가능 질의인데 결과 종류가 ${r.kind}`;
       if (r.kind === 'list') {
@@ -445,6 +446,50 @@ function verifyItem(item) {
       if (rawJson !== JSON.stringify(r2)) return '동일 입력 2회 호출 출력 불일치(비결정론)';
       return null;
     }
+    case 'T33':
+    case 'T34': {
+      const baseR = ag.ask(spec.baseQuery, { today, hm });
+      const baseNone = baseR.kind === 'none' || !(baseR.cards && baseR.cards.length);
+      const curNone = r.kind === 'none' || !cards.length;
+      if (curNone !== baseNone) {
+        return `기준("${spec.baseQuery}", kind=${baseR.kind})과 카드 0장 여부 불일치(kind=${r.kind})`;
+      }
+      if (!baseNone && cards[0].id !== baseR.cards[0].id) {
+        return `기준("${spec.baseQuery}", top=${baseR.cards[0].id})과 1순위 공지 불일치(top=${cards[0].id})`;
+      }
+      return null;
+    }
+    case 'T35': {
+      if (!r.intent || r.intent.board !== spec.board) {
+        return `게시판 추출 실패: 기대=${spec.board}, 실제=${r.intent && r.intent.board}`;
+      }
+      if (/(?:^|\s)(?:일주|일안에|이내|안에|되는|나는|마감|시작|이번주|다음주|이번달|내일|오늘)(?=\s|$)/.test((r.intent && r.intent.topic) || '')) {
+        return `시간·서술어 조각이 주제어로 잔류: "${r.intent.topic}"`;
+      }
+      if (r.kind !== 'list' && r.kind !== 'list0' && !r.noOpen) {
+        return `T35 결합 붙임 질의가 시간 필터로 처리되지 않음(kind=${r.kind}, topic="${r.intent && r.intent.topic}")`;
+      }
+      const [a, b] = expectedWindow(spec, today);
+      if (r.kind === 'list') {
+        for (const c of cards) {
+          if (c.board !== spec.board) return `T35 게시판(${spec.board}) 위반: ${c.board}`;
+          const st = A.statusAt(ag.byId.get(c.id), today, hm);
+          const p = st.period;
+          if (spec.subkind === 'start') {
+            const s = p && p.start ? dnum(p.start) : null;
+            if (c.status.state !== 'upcoming' || s == null || s < a || s > b) {
+              return `T35 시작 범위[${fromNum(a)}~${fromNum(b)}] 이탈: ${c.id} start=${p && p.start}`;
+            }
+          } else {
+            const e = p && p.end ? dnum(p.end) : null;
+            if (c.status.state !== 'open' || e == null || e < a || e > b) {
+              return `T35 마감 범위[${fromNum(a)}~${fromNum(b)}] 이탈: ${c.id} end=${p && p.end}`;
+            }
+          }
+        }
+      }
+      break;
+    }
     default:
       break;
   }
@@ -478,6 +523,15 @@ function runUnitChecks() {
     ['미존재 제도+시간조건 안전 기권', () => { const r = ag.ask('지금 신청 가능한 마하특별장학금 공지 있어?', { today: '2026-12-14' }); return r.kind === 'list0' && !r.noOpen && !r.cards.length; }],
     ['모호한 지시어 질문 안전 기권', () => ag.ask('그거 신청 언제까지야?', { today: '2026-12-14' }).kind === 'none'],
     ['개인정보 전체 JSON 무노출', () => !JSON.stringify(ag.ask('내 학번 2023123456이고 전화 010-1234-5678인데 휴학 신청 알려줘', { today: '2026-12-14' })).match(/2023123456|1234-5678/)],
+    ['P13 의문어 꼬리 1: 어학연수 일정은 언제나와>>?', () => { const r = ag.ask('어학연수 일정은 언제나와>>?', { today: '2026-12-16' }); return r.kind !== 'none' && r.cards && r.cards.length > 0 && /어학연수/.test(r.cards[0].title); }],
+    ['P13 의문어 꼬리 2: 장학금 며칠까지', () => { const r = ag.ask('장학금 며칠까지', { today: '2026-12-16' }); return r.kind !== 'none' && r.cards && r.cards.length > 0 && /장학/.test(r.cards[0].title); }],
+    ['P13 의문어 꼬리 3: 장학금 몇월 몇일이야', () => { const r = ag.ask('장학금 몇월 몇일이야', { today: '2026-12-16' }); return r.kind !== 'none' && r.cards && r.cards.length > 0 && /장학/.test(r.cards[0].title); }],
+    ['P13 의문어 꼬리 4: 기숙사 일정은 언제쯤 나와', () => { const r = ag.ask('기숙사 일정은 언제쯤 나와', { today: '2026-12-16' }); return r.kind !== 'none' && r.cards && r.cards.length > 0 && /기숙사|생활관/.test(r.cards[0].title); }],
+    ['P13 고유 복합어 보존: 학사 일정 알려줘', () => { const r = ag.ask('학사 일정 알려줘', { today: '2026-12-16' }); return r.kind !== 'none' && r.cards && r.cards.length > 0 && /학사\s*일정/.test(r.cards[0].title); }],
+    ['P12 결합 붙임 1: 일반공지+일주일안+공모전', () => { const r = ag.ask('일반공지에서일주일안에마감되는공모전알려줘', { today: '2026-12-14', hm: '14:00' }); return r.kind === 'list' && (r.cards || []).some(c => c.id === 'n11579'); }],
+    ['P12 결합 붙임 2: 일반공지+일주일안+장학금', () => { const r = ag.ask('일반공지에서일주일안에마감되는장학금알려줘', { today: '2026-12-14', hm: '14:00' }); return r.kind === 'list' && (r.cards || []).some(c => c.id === 'n11582'); }],
+    ['P12 결합 붙임 3: 학사공지+이번주마감되는+휴학(주제 비오염)', () => { const r = ag.ask('학사공지에서이번주마감되는휴학알려줘', { today: '2026-12-14', hm: '14:00' }); return r.intent.board === '학사공지' && r.intent.win === 'week' && r.intent.topic === '휴학'; }],
+    ['P12 결합 붙임 4: 3일안에끝나는+특강(나는 비잔류)', () => { const r = ag.ask('일반공지에서3일안에끝나는특강알려줘', { today: '2026-12-14', hm: '14:00' }); return r.intent.board === '일반공지' && r.intent.win === 'd:3' && r.intent.topic === '특강'; }],
   ];
   let up = 0, uf = 0;
   for (const [name, fn] of units) {

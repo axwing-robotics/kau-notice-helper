@@ -96,6 +96,25 @@ const PII_SAMPLES = [
 
 const TAILS = ['알려줘', '보여줘', '있어?', '있나요?', '찾아줘', '궁금해', '알려주세요', '뭐 있어?'];
 
+// P13: 일정 의문어 꼬리 불변식 검증용 32개 주제 x 32개 의문 꼬리 (평가 문항 복사 없음)
+const TOPICS_WHEN_32 = [
+  '어학연수', '교환학생', '장학금', '수강신청', '휴학', '계절학기', '졸업', '기숙사',
+  '복학', '등록금', '전과', '복수전공', '부전공', '학점교류', '재수강', '졸업인증',
+  '국가장학금', '국가근로', '생활관', '현장실습', '인턴십', '창업동아리', '마이크로디그리', '예비군',
+  '학생증', '주차권', '토익 응시료', '멘토링', '특강', '학자금대출', '분할납부', '조기졸업',
+];
+
+const TAILS_WHEN_32 = [
+  '일정은 언제나와>>?', '일정은 언제 나와?', '일정은 언제나와요?', '일정은 언제 나오나요?',
+  '일정 언제쯤 나와?', '일정은 언제쯤 나와요?', '언제쯤 올라와?', '언제 올라오나요?',
+  '언제 뜨나요?', '언제 떠?', '언제부터야?', '언제부터 언제까지야?',
+  '언제까지야?', '언제까지인가요?', '며칠까지야?', '며칠까지',
+  '며칠부터야?', '며칠부터 며칠까지야?', '일정은 며칠이야?', '며칠날이야?',
+  '몇월 몇일이야?', '몇월 며칠이야?', '몇월달이야?', '몇월이야?',
+  '몇일까지야?', '몇시까지야?', '몇시부터 몇시까지야?', '어느 때야?',
+  '어느때 올라와?', '기한이 언제까지야?', '날짜가 어떻게 돼?', '기간은 언제나와?',
+];
+
 function generateTaxonomy(opt) {
   opt = opt || {};
   const seed = opt.seed || 20261215;
@@ -392,6 +411,67 @@ function generateTaxonomy(opt) {
     push('T32', '개인정보 혼입 및 결정론', q, d, { piiRaw: pii.raw, checkDeterminism: true });
   }
 
+  for (let i0 = 0; i0 < perType; i0++) { const i = i0 + off;
+    const d = DATES[i % DATES.length];
+    const tp = TOPICS_WHEN_32[i % TOPICS_WHEN_32.length];
+    const tl = TAILS_WHEN_32[(i * 7 + Math.floor(i / TOPICS_WHEN_32.length)) % TAILS_WHEN_32.length];
+    push('T33', '일정 의문어 꼬리(띄어쓰기)', `${tp} ${tl}`, d, { baseQuery: `${tp} 일정 알려줘` });
+  }
+
+  for (let i0 = 0; i0 < perType; i0++) { const i = i0 + off;
+    const d = DATES[i % DATES.length];
+    const tp = TOPICS_WHEN_32[(i + 5) % TOPICS_WHEN_32.length];
+    const tl = TAILS_WHEN_32[(i * 11 + Math.floor(i / TOPICS_WHEN_32.length)) % TAILS_WHEN_32.length];
+    const qGlued = `${tp}${tl}`.replace(/\s+/g, '');
+    push('T34', '일정 의문어 꼬리(붙여쓰기)', qGlued, d, { baseQuery: `${tp} 일정 알려줘` });
+  }
+
+  // P12: 시간 표현·게시판 지정 유형 전부(21개 유형)의 "전부 붙임" 변형 + 게시판·시간·주제어 결합 전부 붙임(T35)
+  if (opt.includeGluedTimeBoard !== false) {
+    const GLUED_TYPES = new Set([
+      'T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10',
+      'T11', 'T12', 'T13', 'T14', 'T15', 'T16', 'T17', 'T19', 'T23', 'T24', 'T29',
+    ]);
+    const baseSnapshot = items.filter(x => GLUED_TYPES.has(x.type));
+    for (const src of baseSnapshot) {
+      push(
+        src.type + 'G',
+        src.typeName + '(전부붙임)',
+        src.q.replace(/\s+/g, ''),
+        src.today,
+        Object.assign({}, src.spec, { gluedFrom: src.type })
+      );
+    }
+
+    const P12_MODES = [
+      { expr: '일주일안에마감되는', winKind: 'd_n', maxOffset: 7 },
+      { expr: '일주일이내마감인', winKind: 'd_n', maxOffset: 7 },
+      { expr: '3일안에끝나는', winKind: 'd_n', maxOffset: 3 },
+      { expr: '5일이내마감되는', winKind: 'd_n', maxOffset: 5 },
+      { expr: '내일까지마감인', winKind: 'tomorrow', maxOffset: 1 },
+      { expr: '오늘마감되는', winKind: 'today', maxOffset: 0 },
+      { expr: '이번주마감되는', winKind: 'this_week' },
+      { expr: '다음주마감인', winKind: 'next_week', subkind: 'due' },
+      { expr: '다음주에신청시작하는', winKind: 'next_week', subkind: 'start' },
+      { expr: '이번달마감되는', winKind: 'this_month' },
+    ];
+    for (let i0 = 0; i0 < perType; i0++) { const i = i0 + off;
+      const d = DATES[i % DATES.length];
+      const bd = i % 2 === 0 ? '일반공지' : '학사공지';
+      const tm = P12_MODES[i % P12_MODES.length];
+      const pool = bd === '학사공지' ? TOPICS_ACAD : TOPICS_ALL;
+      const tp = pool[(i * 3) % pool.length].replace(/\s+/g, '');
+      const tl = TAILS[i % TAILS.length].replace(/\s+/g, '');
+      push('T35', '게시판+시간표현+주제어(전부붙임)', `${bd}에서${tm.expr}${tp}${tl}`, d, {
+        board: bd,
+        winKind: tm.winKind,
+        maxOffset: tm.maxOffset,
+        subkind: tm.subkind || 'due',
+        needRangeText: true,
+      });
+    }
+  }
+
   return items;
 }
 
@@ -402,4 +482,4 @@ if (require.main === module) {
   console.log(`생성 완료: 총 ${items.length}문항 · 유형 ${Object.keys(byType).length}종 · 기준일 ${DATES.length}개`);
 }
 
-module.exports = { generateTaxonomy, DATES, DEPTS_WITH_DOCS, FAKE_ENTITIES };
+module.exports = { generateTaxonomy, DATES, DEPTS_WITH_DOCS, FAKE_ENTITIES, TOPICS_WHEN_32, TAILS_WHEN_32 };

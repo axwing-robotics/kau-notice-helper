@@ -186,23 +186,23 @@
   // ───────── 질문 해석 ─────────
   const KOR_NUM = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
   const R_LIMIT = /(?:딱\s*|최대\s*|상위\s*)?(?:(\d{1,2})|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열))\s*(?:개|건|가지)\s*(?:만|이내로?|이하로?)(?=\s|$|[.!?,]|알려|보여|찾아|추려|뽑아)/;
-  const R_SORT_ASC = /마감(?:일)?\s*(?:이\s*)?(?:빠른|임박한?|가까운)\s*(?:순서|순)(?:으로|대로)?/;
-  const R_SORT_DESC = /마감(?:일)?\s*(?:이\s*)?(?:늦은|여유\s*있는|먼|남은)\s*(?:순서|순)(?:으로|대로)?/;
-  const R_SORT_REC = /(?:최신|최근\s*등록|최근에?\s*올라온)\s*(?:순서|순)(?:으로|대로)?/;
+  const R_SORT_ASC = /마감(?:\s*일)?\s*(?:이\s*)?(?:빠\s*른|임박\s*한?|가까\s*운)\s*(?:순\s*서|순)\s*(?:으\s*로|대\s*로)?/;
+  const R_SORT_DESC = /마감(?:\s*일)?\s*(?:이\s*)?(?:늦\s*은|여유\s*있\s*는|먼|남\s*은)\s*(?:순\s*서|순)\s*(?:으\s*로|대\s*로)?/;
+  const R_SORT_REC = /(?:최신|최근\s*등록|최근에?\s*올라온)\s*(?:순\s*서|순)\s*(?:으\s*로|대\s*로)?/;
   const R_NEG_Q = /(\S+?)\s*(말고|빼고|아니고|말구|제외하고|제외한)(?=\s|$|[도는만요에])/g;
-  const R_DN = /(?:d\s*-\s*(\d{1,2})\s*(?:이내|안|내|이하)?|(\d{1,2})\s*일\s*(?:이내|안에?|내에?|남은)|(?:(일|1)\s*주일)\s*(?:이내|안에?|내에?))/i;
-  const R_NEXT_WK_START = /(?:다음\s*주|차주)(?:에|\s*중|\s*안[에]?)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈|예정)/;
-  const R_NEXT_WK_DUE = /(?:다음\s*주|차주)(?:에|\s*중|\s*안[에]?)?.{0,8}(?:마감|끝|종료)|(?:마감|끝|종료).{0,6}(?:다음\s*주|차주)/;
-  const R_MONTH_DUE = /(?<!\d)(\d{1,2})\s*월(?:\s*중|\s*달|\s*에|\s*안[에]?)?(?:에|\s*까지)?\s*(?:마감|종료|끝)(?:인|되는|하는|된|난)?/;
+  const R_DN = /(?:d\s*-\s*(\d{1,2})\s*(?:이\s*내|안|내|이\s*하)?|(\d{1,2})\s*일\s*(?:이\s*내|안\s*에?|내\s*에?|남\s*은)|(?:(일|1)\s*주\s*일)\s*(?:이\s*내|안\s*에?|내\s*에?))/i;
+  const R_NEXT_WK_START = /(?:다음\s*주|차주)(?:에|\s*중|\s*안\s*에?)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈|예정)/;
+  const R_NEXT_WK_DUE = /(?:다음\s*주|차주)(?:에|\s*중|\s*안\s*에?)?.{0,8}(?:마감|끝|종료)|(?:마감|끝|종료).{0,6}(?:다음\s*주|차주)/;
+  const R_MONTH_DUE = /(?<!\d)(\d{1,2})\s*월(?:\s*중|\s*달|\s*에|\s*안\s*에?)?(?:에|\s*까지)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/;
   const R_VAC_WIN = /(겨울\s*방학|동계\s*방학|여름\s*방학|하계\s*방학|방학)\s*(?:중|기간|동안|때)(?:에)?\s*(?:(마감|종료|끝)|(신청\s*(?:가능|할\s*수\s*있|받는)|모집|접수))/;
   const R_OPEN_OLD = /(신청|접수|지원|참가|참여|응모|제출|등록|투표|모집)\s*(이|도|은|는)?\s*(지금|현재)?\s*받는/; // (origin A) 지원받는 거 → 신청 가능 여부 질문으로 읽던 옛 규칙. 평가용 스위치에서만 되살림
   const R_OPEN = /(신청|접수|지원|참가|참여|응모|제출|등록|투표|모집)\s*(이|도|은|는)?\s*(지금|현재)?\s*(가능|할\s*수\s*있|중|되는|열려|진행|아직)|(신청|접수|모집|응모|제출)\s*(을|도)?\s*(지금|현재)?\s*받(는|고\s*있|나|아)|(지금|현재|오늘|요즘|아직).{0,14}(신청|접수|지원|참가|참여|응모|모집)|열려\s*있|진행\s*중|마감\s*(안|전|되지\s*않)|안\s*(끝난|지난|닫힌)|할\s*수\s*있는/;
-  const R_SOON = /(마감).{0,3}(임박|곧|얼마\s*안|가까)|곧\s*(마감|끝)|마감\s*임박|(이번\s*(주|달)|이달|금주|이번주|오늘|내일|모레).{0,12}마감|마감.{0,6}(이번\s*(주|달)|이달|금주|이번주|오늘|내일)|며칠\s*(안|남)|얼마\s*안\s*남/;
+  const R_SOON = /(마감).{0,3}(임박|곧|얼마\s*안|가까)|곧\s*(마감|끝)|마감\s*임박|(이번\s*(주|달)|이\s*달|금주|이번주|오늘|내일|모레).{0,12}(?:마감|종료|끝)|(?:오늘|내일|모레)\s*까지\s*(?:인|마감|신청|접수|모집)|마감.{0,6}(이번\s*(주|달)|이\s*달|금주|이번주|오늘|내일)|며칠\s*(안|남)|얼마\s*안\s*남/;
   const R_UPC = /(곧|앞으로|다음에|예정|열릴|시작할|시작\s*전|오픈\s*예정).{0,10}(신청|접수|모집|공모)|(신청|접수|모집)\s*(예정|시작)|아직\s*안\s*(열|시작)/;
   const R_PAST = /(마감|종료|끝)\s*(된|난|한)|이미\s*(마감|끝)|지난\s*(공고|공지|신청|모집)/;
   const R_BOARD = [[/일반\s*공지/, '일반공지'], [/학사\s*공지/, '학사공지'], [/장학\s*(\/\s*대출)?\s*공지/, '장학/대출공지'], [/행사\s*공지/, '행사공지']];
   const FACETS = {
-    when: /언제|기간|마감|까지|며칠|몇\s*일|몇월|일정|날짜|시작|기한/,
+    when: /언제|기간|마감|까지|며칠|몇\s*(?:월|일|시)|어느\s*때|일정|날짜|시작|기한/,
     who: /자격|대상|누가|조건|요건|학년|학점|가능한\s*사람|할\s*수\s*있는\s*사람|해당/,
     how: /방법|어떻게|절차|제출|서류|어디서|링크|신청서|양식|접수\s*처|어떻게/,
     where: /장소|어디서|위치|어디에서|몇\s*호/,
@@ -221,19 +221,19 @@
   const SCOPE_OUT = /교외|외부|다른\s*(기관|학교)/;
 
   const STRIP = [
-    /일반\s*공지(에서|의|중에서|에|에는)?/g, /학사\s*공지(에서|의|중에서|에|에는)?/g, /장학\s*(\/\s*대출)?\s*공지(에서|의|중에서|에)?/g, /행사\s*공지(에서|의|중에서|에)?/g,
+    /일반\s*공지\s*(에서|의|중\s*에서|에|에는)?/g, /학사\s*공지\s*(에서|의|중\s*에서|에|에는)?/g, /장학\s*(\/\s*대출)?\s*공지\s*(에서|의|중\s*에서|에)?/g, /행사\s*공지\s*(에서|의|중\s*에서|에)?/g,
     /(\S+?)\s*(말고|빼고|아니고|말구|제외하고|제외한)(?=\s|$|[도는만요에])/g,
     /(?:딱\s*|최대\s*|상위\s*)?(?:\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:개|건|가지)\s*(?:만|이내로?|이하로?)(?=\s|$|[.!?,]|알려|보여|찾아|추려|뽑아)/g,
-    /마감(?:일)?\s*(?:이\s*)?(?:빠른|임박한?|가까운|늦은|여유\s*있는|먼|남은)\s*(?:순서|순)(?:으로|대로)?/g,
-    /(?:최신|최근\s*등록|최근에?\s*올라온)\s*(?:순서|순)(?:으로|대로)?/g,
-    /(?:d\s*-\s*\d{1,2}\s*(?:이내|안|내|이하)?|\d{1,2}\s*일\s*(?:이내|안에?|내에?|남은)|(?:일|1)\s*주일\s*(?:이내|안에?|내에?))\s*(?:에\s*)?(?:마감|종료|끝)(?:인|되는|하는)?/gi,
-    /(?:다음\s*주|차주)(?:에|\s*중|\s*안[에]?)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈|예정|마감|종료|끝)(?:인|되는|하는)?/g,
-    /(?<!\d)\d{1,2}\s*월(?:\s*중|\s*달|\s*에|\s*안[에]?)?(?:에|\s*까지)?\s*(?:마감|종료|끝)(?:인|되는|하는|된|난)?/g,
-    /(?:겨울\s*방학|동계\s*방학|여름\s*방학|하계\s*방학|방학)\s*(?:중|기간|동안|때)(?:에)?\s*(?:마감|종료|끝|신청\s*(?:가능한?|할\s*수\s*있는?)|모집(?:하는|중인)?|접수(?:하는|중인)?)(?:인|되는|하는)?/g,
+    /마감(?:\s*일)?\s*(?:이\s*)?(?:빠\s*른|임박\s*한?|가까\s*운|늦\s*은|여유\s*있\s*는|먼|남\s*은)\s*(?:순\s*서|순)\s*(?:으\s*로|대\s*로)?/g,
+    /(?:최신|최근\s*등록|최근에?\s*올라온)\s*(?:순\s*서|순)\s*(?:으\s*로|대\s*로)?/g,
+    /(?:d\s*-\s*\d{1,2}\s*(?:이\s*내|안|내|이\s*하)?|\d{1,2}\s*일\s*(?:이\s*내|안\s*에?|내\s*에?|남\s*은)|(?:일|1)\s*주\s*일\s*(?:이\s*내|안\s*에?|내\s*에?))\s*(?:에\s*)?(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))?/gi,
+    /(?:다음\s*주|차주)(?:에|\s*중|\s*안\s*에?)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:(?:시작|열리|열릴|오픈|예정|마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
+    /(?<!\d)\d{1,2}\s*월(?:\s*중|\s*달|\s*에|\s*안\s*에?)?(?:에|\s*까지)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
+    /(?:겨울\s*방학|동계\s*방학|여름\s*방학|하계\s*방학|방학)\s*(?:중|기간|동안|때)(?:에)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난])|신청\s*(?:가능\s*한?|할\s*수\s*있\s*는?)|모집\s*(?:하는|중\s*인)?|접수\s*(?:하는|중\s*인)?)/g,
     /(신청|접수|지원|참가|참여|응모|제출|등록|모집)\s*(이|도|은|는)?\s*(지금|현재)?\s*(가능한|가능해요?|가능|할\s*수\s*있는|할\s*수\s*있어요?|중인|중이야|중|되는|열려\s*있는|진행\s*중인|아직\s*(가능한|되는))/g, /(신청|접수|모집|응모|제출)\s*(을|도)?\s*(지금|현재)?\s*받(는|고\s*있는?|나요?|아요?)/g,
     /(신청|접수|모집|공모)\s*(이|가)?\s*(곧|앞으로)?\s*(시작되는|시작하는|시작할|시작돼|열리는|열릴|예정인|예정)/g, /(곧|앞으로|다음에|이제)\s*(시작되는|시작하는|시작할|열리는|열릴|예정인)/g, /(시작되는|시작하는|열리는|예정인)/g,
-    /(마감|종료|끝)\s*(된|난|한)/g, /이미\s*(마감|종료|끝)(된|난|한)?/g,
-    /마감\s*(임박|곧)(한|인)?/g, /곧\s*마감(되는|하는)?/g, /(이번\s*(주|달)|이달|이달\s*말|금주|이번주|오늘|내일|모레)\s*(안[에]?|중[에]?|까지)?\s*마감(인|되는|하는)?/g,
+    /(마감|종료|끝)\s*(된|난|한)/g, /이미\s*(마감|종료|끝)\s*(된|난|한)?/g,
+    /마감\s*(임박|곧)\s*(한|인)?/g, /곧\s*(?:마감|종료)\s*(되는|하는|인)?/g, /(이번\s*(주|달)|이\s*달(?:\s*말)?|금주|이번주|오늘|내일|모레)\s*(안\s*에?|중\s*에?|까지)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
     /(지금|현재|오늘|요즘|아직|이번\s*(주|달)|이달|금주|다음\s*주|차주)\s*/g,
     /(알려\s*줘요?|알려\s*주세요|알려\s*주라|찾아\s*줘요?|찾아\s*주세요|보여\s*줘요?|뭐\s*있어요?|뭐\s*있니|뭐\s*있나요|있어요?|있나요|있을까요?|궁금해요?|궁금한데|좀|혹시)/g,
     /(교내|교외|우리\s*학교|학교\s*내)\s*(의|에서)?/g,
@@ -386,12 +386,14 @@
   }
 
   // ───────── 말뭉치 ─────────
-  function makeAgent(data) {
+  function makeAgent(data, agentOpt) {
+    agentOpt = agentOpt || {};
+    const eagerRef = !!agentOpt.eagerRef;
     const { corpus, alias, menus, contacts } = data;
     const docs = corpus.docs;
     const meta = corpus.meta || {};
     const AL = alias || {};
-    const ix = KS.build(docs, menus || [], { now: data.now || undefined, alias: d => AL['n' + d.seq] || '' });
+    const ix = KS.build(docs, menus || [], { now: data.now || undefined, alias: d => AL['n' + d.seq] || '', eagerRef });
     const byId = new Map(); for (const d of docs) byId.set(d.id, d);
     // 어디까지 읽었는지(게시판별 본문 수집 범위)
     const cover = {};
@@ -406,24 +408,71 @@
     // ── 글자 2-gram + P1(b) 공백 무시 3-gram 역색인 BM25 (제목 + 학생 표현 + 메뉴 이름). 엔진 v3 순위와 RRF로 합친다.
     const bgr = s => { const x = KS.norm(s).replace(/\s+/g, ''); const o = []; for (let i = 0; i < x.length - 1; i++) o.push(x.slice(i, i + 2)); return o; };
     const tgr = s => { const x = KS.norm(s).replace(/\s+/g, ''); const o = []; for (let i = 0; i < x.length - 2; i++) o.push(x.slice(i, i + 3)); return o; };
-    const STOPQ = /(알려\s*줘요?|알려\s*주세요|어떻게|어케|어디서|어디|뭐야|뭐예요|있어요?|있나요|해야\s*돼|하려면|하고\s*싶어|싶은데|싶어요?|궁금|언제|할\s*수|돼요|되나요|인가요|이야|인데|좀|혹시|나요|까요|세요)/g;
-    const bmItems = []; docs.forEach((d, idx) => bmItems.push({ id: d.id, d: ix.docs[idx] || d, txt: d.title + ' ' + (AL['n' + d.seq] || '') }));
+    const STOPQ = /(알려\s*줘요?|알려\s*주세요|보여\s*줘요?|보여\s*주세요|찾아\s*줘요?|찾아\s*주세요|어떻게\s*돼요?|어떻게|어케|어디서|어디|뭐야|뭐예요|있어요?|있나요|해야\s*돼|하려면|하고\s*싶어|싶은데|싶어요?|궁금(?:해요?|한데)?|언제(?:쯤|경)?(?:(?:부터|까지)(?!\s*(?:하|하면|해야|할)))?(?:\s*(?:나와요?|나오나요?|올라와요?|올라오나요?|떠요?|뜨나요?|인가요?|야|예요|에요))?|언제나(?!와)|며칠(?:날|째|쯤|부터|까지)?(?:야|예요|에요|인가요?|이야)?|몇\s*(?:월달?|일날?|시|분|요일)(?:쯤|부터|까지|에)?(?:야|예요|에요|인가요?|이야)?|어느\s*때(?:쯤|부터|까지|야|예요|인가요?)?|나와요?|나오나요?|올라와요?|올라오나요?|떠요?|뜨나요?|할\s*수|돼요|되나요|인가요|이야|예요|에요|인데|좀|혹시|나요|까요|세요)/g;
+    const bmItems = [];
+    const nNotices = docs.length;
+    for (let idx = 0; idx < nNotices; idx++) {
+      const d = docs[idx];
+      bmItems.push({ id: d.id, d: ix.docs[idx] || d, txt: d.title + ' ' + (AL['n' + d.seq] || '') });
+    }
     for (const m of (menus || [])) bmItems.push({ id: 'm' + m.url, d: Object.assign({ kind: 'menu', _fresh: 0.9 }, m), txt: m.title + ' ' + (m.path || '') });
     const bmN = bmItems.length;
     const bmLen2 = new Int32Array(bmN), bmPost2 = new Map();
-    const bmLen3 = new Int32Array(bmN), bmPost3 = new Map();
-    let sum2 = 0, sum3 = 0;
-    for (let i = 0; i < bmN; i++) {
-      const tk2 = bgr(bmItems[i].txt); bmLen2[i] = tk2.length; sum2 += tk2.length;
-      const m2 = new Map(); for (const g of tk2) m2.set(g, (m2.get(g) || 0) + 1);
-      for (const [g, f] of m2) { let L = bmPost2.get(g); if (!L) { L = []; bmPost2.set(g, L); } L.push(i, f); }
-      const tk3 = tgr(bmItems[i].txt); bmLen3[i] = tk3.length; sum3 += tk3.length;
-      const m3 = new Map(); for (const g of tk3) m3.set(g, (m3.get(g) || 0) + 1);
-      for (const [g, f] of m3) { let L = bmPost3.get(g); if (!L) { L = []; bmPost3.set(g, L); } L.push(i, f); }
+    const bmClean = new Array(bmN);
+    let bmLen3 = null, bmPost3 = null, bmAvg3 = 1;
+    let sum2 = 0;
+    if (eagerRef) {
+      bmLen3 = new Int32Array(bmN); bmPost3 = new Map();
+      let sum3 = 0;
+      for (let i = 0; i < bmN; i++) {
+        const tk2 = bgr(bmItems[i].txt); bmLen2[i] = tk2.length; sum2 += tk2.length;
+        const m2 = new Map(); for (const g of tk2) m2.set(g, (m2.get(g) || 0) + 1);
+        for (const [g, f] of m2) { let L = bmPost2.get(g); if (!L) { L = []; bmPost2.set(g, L); } L.push(i, f); }
+        const tk3 = tgr(bmItems[i].txt); bmLen3[i] = tk3.length; sum3 += tk3.length;
+        const m3 = new Map(); for (const g of tk3) m3.set(g, (m3.get(g) || 0) + 1);
+        for (const [g, f] of m3) { let L = bmPost3.get(g); if (!L) { L = []; bmPost3.set(g, L); } L.push(i, f); }
+      }
+      bmAvg3 = sum3 / Math.max(1, bmN);
+    } else {
+      for (let i = 0; i < bmN; i++) {
+        const x = i < nNotices ? (ix.docs[i]._t + ix.docs[i]._a) : KS.norm(bmItems[i].txt).replace(/\s+/g, '');
+        bmClean[i] = x;
+        const n2 = x.length > 1 ? x.length - 1 : 0;
+        bmLen2[i] = n2; sum2 += n2;
+        for (let p = 0; p < n2; p++) {
+          const g = x.slice(p, p + 2);
+          let L = bmPost2.get(g);
+          if (!L) bmPost2.set(g, [i, 1]);
+          else if (L[L.length - 2] === i) L[L.length - 1]++;
+          else L.push(i, 1);
+        }
+      }
     }
-    const bmAvg2 = sum2 / Math.max(1, bmN), bmAvg3 = sum3 / Math.max(1, bmN);
+    const bmAvg2 = sum2 / Math.max(1, bmN);
+    function ensureBm3() {
+      if (bmPost3) return;
+      bmLen3 = new Int32Array(bmN); bmPost3 = new Map();
+      let sum3 = 0;
+      for (let i = 0; i < bmN; i++) {
+        const x = bmClean[i];
+        const n3 = x.length > 2 ? x.length - 2 : 0;
+        bmLen3[i] = n3; sum3 += n3;
+        for (let p = 0; p < n3; p++) {
+          const g = x.slice(p, p + 3);
+          let L = bmPost3.get(g);
+          if (!L) bmPost3.set(g, [i, 1]);
+          else if (L[L.length - 2] === i) L[L.length - 1]++;
+          else L.push(i, 1);
+        }
+      }
+      bmAvg3 = sum3 / Math.max(1, bmN);
+    }
     function bm25(q, k, allow3) {
-      const cleanQ = String(q).replace(STOPQ, ' ');
+      let cleanQ = KS.norm(q).replace(STOPQ, ' ');
+      {
+        const stripped = cleanQ.replace(/(?:^|\s)(?!(?:학사|수업|시험|등록)\s*)(?:일정|기간|기한|날짜)(?:은|는|이|가|을|를|도|만|에)?(?=\s|$)/g, ' ');
+        if (stripped.replace(/\s+/g, '').length >= 2) cleanQ = stripped;
+      }
       const qt2 = [...new Set(bgr(cleanQ))];
       const sc = new Float64Array(bmN);
       for (const g of qt2) {
@@ -435,6 +484,7 @@
         }
       }
       if (allow3 && hasP1('b')) {
+        ensureBm3();
         const qt3 = [...new Set(tgr(cleanQ))];
         for (const g of qt3) {
           const L = bmPost3.get(g); if (!L) continue;

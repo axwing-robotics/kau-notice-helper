@@ -97,6 +97,41 @@
     }
     return choMap;
   }
+  function buildChoMapFromDocs(docs) {
+    const counts = new Map();
+    const addW = (w, weight) => {
+      if (!w || w.length < 2 || w.length > 8 || !/^[가-힣]+$/.test(w)) return;
+      const cho = toChosung(w);
+      if (!cho || /^(ㅋㅋ+|ㅎㅎ+)$/.test(cho)) return;
+      let m = counts.get(cho);
+      if (!m) { m = new Map(); counts.set(cho, m); }
+      m.set(w, (m.get(w) || 0) + weight);
+    };
+    for (let i = 0; i < docs.length; i++) {
+      const d = docs[i];
+      if (d.kind === 'notice') {
+        const ws = d._w || [];
+        for (let j = 0; j < ws.length; j++) {
+          const w = ws[j]; if (!w) continue;
+          addW(w, 2);
+          const st = /[가-힣]학과$/.test(w) ? w : w.replace(JOSA, '');
+          if (st && st !== w) addW(st, 3);
+        }
+        if (d._optAlNorm) {
+          const aws = d._optAlNorm.split(' ');
+          for (let j = 0; j < aws.length; j++) { const w = aws[j], st = w.replace(JOSA, ''); addW(st || w, 1); }
+        }
+      } else {
+        for (const w of norm(d.title || '').split(' ')) addW(w.replace(JOSA, '') || w, 2);
+      }
+    }
+    const choMap = new Map();
+    for (const [cho, m] of counts) {
+      const top = [...m.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).slice(0, 3);
+      choMap.set(cho, top);
+    }
+    return choMap;
+  }
 
   const EN_PHRASE_MAP = [
     [/\bleave\s+of\s+absence\b/gi, '휴학'],
@@ -190,8 +225,16 @@
     '가능한', '가능해', '마감임박', '마감된', '마감인', '마감', '시작하는', '시작', '올라온',
     '신청', '접수', '모집', '선발', '안내', '관련', '지원', '자격', '조건', '방법', '일정', '기간',
     '참가', '참여', '대상', '제출', '서류', '혜택', '내용', '이나', '빼고', '말고', '제외하고', '제외한', '혹시',
+    '언제쯤', '언제부터', '언제나와', '며칠', '며칠날', '며칠까지', '며칠부터', '며칠이야', '며칠날이야',
+    '몇월', '몇월달', '몇월이야', '몇월달이야', '몇일', '몇일이야', '몇시', '몇시까지', '몇시부터',
+    '어느때', '나와요', '나오나요', '나와', '올라와요', '올라오나요', '올라와', '뜨나요', '떠요',
+    '기한', '날짜', '어떻게돼',
+    '일주일', '이주일', '주일', '이내', '안에', '내에', '중에', '중에서',
+    '이달말', '이달', '금주', '차주', '모레', '내일까지', '오늘까지',
+    '마감되는', '마감하는', '종료되는', '종료된', '끝나는', '끝난', '시작되는', '열리는', '열릴', '남은',
+    '마감일', '빠른', '늦은', '임박한', '여유있는', '여유', '있는', '순서대로', '순으로', '순서',
   ];
-  const JOSA_LIST = ['으로서', '으로', '에서', '에게', '까지', '부터', '이랑', '이나', '처럼', '보다', '은', '는', '이', '가', '을', '를', '에', '로', '와', '과', '도', '만', '의'];
+  const JOSA_LIST = ['으로서', '으로', '에서', '에게', '까지', '부터', '이랑', '이나', '처럼', '보다', '대로', '은', '는', '이', '가', '을', '를', '에', '로', '와', '과', '도', '만', '의'];
   const JOSA_SET = new Set(JOSA_LIST);
 
   function buildSegDict(notices, menus, opt) {
@@ -209,6 +252,42 @@
     for (const m of (menus || [])) {
       for (const rawW of norm((m.title || '') + ' ' + (m.path || '')).split(' ')) {
         if (rawW.length >= 2) add(rawW, 2);
+      }
+    }
+    for (const fw of FUNC_WORDS) add(fw, 40);
+    for (const js of JOSA_LIST) dict.set(js, Math.max(dict.get(js) || 0, 15));
+    for (const k of Object.keys(SCHOOL)) { add(k, 20); add(SCHOOL[k], 30); }
+    return dict;
+  }
+
+  function buildSegDictFromDocs(docs) {
+    const dict = new Map();
+    const deptCache = new Map();
+    const add = (w, c) => { if (w && w.length >= 2 && w.length <= 14) dict.set(w, (dict.get(w) || 0) + c); };
+    const addToken = rawW => {
+      if (!rawW || rawW.length < 2) return;
+      add(rawW, 2);
+      const stem = rawW.replace(JOSA, '');
+      if (stem && stem !== rawW && stem.length >= 2) add(stem, 3);
+    };
+    for (let i = 0; i < docs.length; i++) {
+      const d = docs[i];
+      if (d.kind === 'notice') {
+        const ws = d._w || [];
+        for (let j = 0; j < ws.length; j++) addToken(ws[j]);
+        if (d.dept) {
+          let dw = deptCache.get(d.dept);
+          if (!dw) { const nd = norm(d.dept); dw = nd ? nd.split(' ') : []; deptCache.set(d.dept, dw); }
+          for (let j = 0; j < dw.length; j++) addToken(dw[j]);
+        }
+        if (d._optAlNorm) {
+          const aw = d._optAlNorm.split(' ');
+          for (let j = 0; j < aw.length; j++) addToken(aw[j]);
+        }
+      } else {
+        for (const rawW of norm((d.title || '') + ' ' + (d.path || '')).split(' ')) {
+          if (rawW.length >= 2) add(rawW, 2);
+        }
       }
     }
     for (const fw of FUNC_WORDS) add(fw, 40);
@@ -313,15 +392,23 @@
     return eojeols;
   }
 
-  function isGluedToken(body, dict) {
+  function _resolveSegDict(ixOrDict) {
+    if (!ixOrDict) return null;
+    return typeof ixOrDict.get === 'function' ? ixOrDict : ixOrDict.segDict;
+  }
+
+  function isGluedToken(body, ixOrDict) {
     if (body.length >= 8) return true;
     if (/^(일반|학사|장학|행사)공지(에서|중에서)?[가-힣]{2,}$/.test(body)) return true;
-    if (body.length >= 6 && !(dict.get(body) || 0) && /(알려줘|보여줘|찾아줘|언제까지야|언제까지|어떻게해|신청방법|신청기간|접수기간|지원자격)$/.test(body)) return true;
+    if (body.length >= 6 && /(알려줘|보여줘|찾아줘|언제까지야|언제까지|어떻게해|신청방법|신청기간|접수기간|지원자격)$/.test(body)) {
+      const dict = _resolveSegDict(ixOrDict);
+      if (!(dict && dict.get(body))) return true;
+    }
     return false;
   }
 
   function segmentQuery(q, ix) {
-    if (!hasP1('a') || !ix || !ix.segDict) return String(q || '');
+    if (!hasP1('a') || !ix) return String(q || '');
     const raw = String(q || '').trim();
     if (!raw) return raw;
     const collapsed = collapseCharSpaces(raw);
@@ -331,7 +418,7 @@
     for (const t0 of tokens) {
       const m = t0.match(/^([^가-힣a-zA-Z0-9]*)([가-힣a-zA-Z0-9]+)([^가-힣a-zA-Z0-9]*)$/);
       if (!m) {
-        if (!hasSpace && t0.length >= 6) {
+        if (!hasSpace && t0.length >= 6 && ix.segDict) {
           const parts = t0.split(/([^가-힣a-zA-Z0-9]+)/);
           const rebuilt = parts.map(p => /^[가-힣a-zA-Z0-9]{4,}$/.test(p) ? viterbiToken(p.toLowerCase(), ix.segDict, true).join(' ') : p).join('');
           out.push(rebuilt);
@@ -340,7 +427,7 @@
       }
       const [, pre, body, post] = m;
       const bLow = body.toLowerCase();
-      if (!hasSpace ? bLow.length >= 4 : isGluedToken(bLow, ix.segDict)) {
+      if ((!hasSpace ? bLow.length >= 4 : isGluedToken(bLow, ix)) && ix.segDict) {
         const segs = viterbiToken(bLow, ix.segDict, !hasSpace);
         if (segs.length > 1) {
           segs[0] = pre + segs[0];
@@ -359,10 +446,10 @@
     if (!raw) return false;
     if (collapseCharSpaces(raw) !== raw) return true;
     if (!/\s/.test(raw) && raw.length >= 4) return true;
-    if (ix && ix.segDict) {
+    if (ix) {
       for (const t0 of raw.split(/\s+/)) {
         const b = t0.replace(/[^가-힣a-zA-Z0-9]/g, '').toLowerCase();
-        if (isGluedToken(b, ix.segDict)) return true;
+        if (isGluedToken(b, ix)) return true;
       }
     }
     return false;
@@ -473,8 +560,8 @@
   const LEX_EXT = { '1학기': [['상반기', 'A']], '2학기': [['하반기', 'A']] };
   const INTENTS = [
     ['apply', /싶|하려|신청|들어가|참여|나가|해보|만들|할래|받고|받으려/, ['신청', '모집', '선발']],
-    ['when', /언제|일정|기간|마감|며칠|날짜/, ['기간', '일정']],
-    ['how', /어떻게|방법|하려면|절차|조건/, ['안내', '방법']],
+    ['when', /언제|일정|기간|기한|마감|며칠|몇\s*(?:월|일|시)|어느\s*때|날짜/, ['기간', '일정']],
+    ['how', /^(?!.*(?:일정|기간|기한|날짜)\S*\s*어떻게\s*(?:돼|되)).*(?:어떻게|방법|하려면|절차|조건)/, ['안내', '방법']],
   ];
 
   // 12/15 추가: 묻는 것의 종류(결과를 묻나, 취소·변경을 묻나, 신청 방법을 묻나)와 공지의 종류(결과 발표 글, 취소·변경 글)를 맞춘다.
@@ -492,35 +579,99 @@
 
   function build(notices, menus, opt = {}) {
     const now = opt.now ? new Date(opt.now) : new Date();
-    const docs = [];
-    for (const n of notices) docs.push({ kind: 'notice', ...n });
-    for (const m of (menus || [])) docs.push({ kind: 'menu', ...m, board: '홈페이지 메뉴' });
-    docs.forEach((d, i) => { d._i = i; });
-    for (const d of docs) {
-      const last = d.kind === 'menu' ? (d.path || '').split('>').pop() : '';
-      const text = norm(d.kind === 'menu' ? d.title + ' ' + last : d.title);
-      d._t = sp(text); d._w = text.split(' '); d._g = bigrams(d._t);
-      d._main = sp(norm(String(d.title).replace(/\([^)]*\)/g, ' ')));
-      d._res = d.kind === 'notice' && T_RES.test(d.title) && !T_RES_NOT.test(d.title); d._chg = d.kind === 'notice' && T_CHG.test(d.title);
-      const age = d.date ? (now - new Date(d.date)) / 3.156e10 : 0;
-      d._fresh = d.kind === 'menu' ? 0.9 : Math.exp(-Math.max(0, age) / 2.5);
-      const al = [opt.alias ? opt.alias(d) : '', d.kind === 'menu' ? menuAlias(d.url) : ''].filter(Boolean).join(' / ');
-      d._a = al ? sp(norm(al)) : ''; d._ag = al ? bigrams(d._a) : null;
-      d._bs = d.body ? sp(norm(d.body)) : '';
+    const nowMs = +now;
+    if (opt.eagerRef) {
+      const docs = [];
+      for (const n of notices) docs.push({ kind: 'notice', ...n });
+      for (const m of (menus || [])) docs.push({ kind: 'menu', ...m, board: '홈페이지 메뉴' });
+      docs.forEach((d, i) => { d._i = i; });
+      for (const d of docs) {
+        const last = d.kind === 'menu' ? (d.path || '').split('>').pop() : '';
+        const text = norm(d.kind === 'menu' ? d.title + ' ' + last : d.title);
+        d._t = sp(text); d._w = text.split(' '); d._g = bigrams(d._t);
+        d._main = sp(norm(String(d.title).replace(/\([^)]*\)/g, ' ')));
+        d._res = d.kind === 'notice' && T_RES.test(d.title) && !T_RES_NOT.test(d.title); d._chg = d.kind === 'notice' && T_CHG.test(d.title);
+        const age = d.date ? (now - new Date(d.date)) / 3.156e10 : 0;
+        d._fresh = d.kind === 'menu' ? 0.9 : Math.exp(-Math.max(0, age) / 2.5);
+        const al = [opt.alias ? opt.alias(d) : '', d.kind === 'menu' ? menuAlias(d.url) : ''].filter(Boolean).join(' / ');
+        d._a = al ? sp(norm(al)) : ''; d._ag = al ? bigrams(d._a) : null;
+        d._bs = d.body ? sp(norm(d.body)) : '';
+      }
+      const vocab = new Map();
+      for (const n of notices) for (let w of norm(n.title).split(' ')) { w = w.replace(JOSA, ''); if (w.length >= 2 && w.length <= 8 && /[가-힣]/.test(w)) vocab.set(w, (vocab.get(w) || 0) + 1); }
+      const dfCache = new Map(); const N = docs.length;
+      const idf = t => { if (!dfCache.has(t)) { let c = 0; for (const d of docs) if (d._t.includes(t)) c++; dfCache.set(t, c); } const df = dfCache.get(t); return df ? Math.log(1 + (N - df + 0.5) / (df + 0.5)) : 0; };
+      const gdf = new Map(); for (const d of docs) for (const g of d._g) gdf.set(g, (gdf.get(g) || 0) + 1);
+      const post = new Map();
+      for (const d of docs) { for (const g of d._g) { const L = post.get(g); if (L) L.push(d._i); else post.set(g, [d._i]); } if (d._ag) for (const g of d._ag) if (!d._g.has(g)) { const L = post.get(g); if (L) L.push(d._i); else post.set(g, [d._i]); } }
+      const gidf = g => Math.log(1 + (N - (gdf.get(g) || 0) + 0.5) / ((gdf.get(g) || 0) + 0.5));
+      const adfCache = new Map();
+      const adf = t => { if (!adfCache.has(t)) { let c = 0; for (const d of docs) if (d._a && d._a.includes(t)) { c++; if (c > 2) break; } adfCache.set(t, c); } return adfCache.get(t); };
+      const segDict = buildSegDict(notices, menus, opt);
+      const choMap = buildChoMap(notices, menus, opt);
+      return { docs, vocab, idf, gidf, adf, now, post, segDict, choMap };
     }
-    const vocab = new Map();
-    for (const n of notices) for (let w of norm(n.title).split(' ')) { w = w.replace(JOSA, ''); if (w.length >= 2 && w.length <= 8 && /[가-힣]/.test(w)) vocab.set(w, (vocab.get(w) || 0) + 1); }
-    const dfCache = new Map(); const N = docs.length;
-    const idf = t => { if (!dfCache.has(t)) { let c = 0; for (const d of docs) if (d._t.includes(t)) c++; dfCache.set(t, c); } const df = dfCache.get(t); return df ? Math.log(1 + (N - df + 0.5) / (df + 0.5)) : 0; };
-    const gdf = new Map(); for (const d of docs) for (const g of d._g) gdf.set(g, (gdf.get(g) || 0) + 1);
-    const post = new Map(); // 글자 2-gram → 그 2-gram을 제목·학생 표현에 가진 문서 번호들(후보 거르기용)
-    for (const d of docs) { for (const g of d._g) { const L = post.get(g); if (L) L.push(d._i); else post.set(g, [d._i]); } if (d._ag) for (const g of d._ag) if (!d._g.has(g)) { const L = post.get(g); if (L) L.push(d._i); else post.set(g, [d._i]); } }
+
+    const menuArr = menus || [];
+    const N = notices.length + menuArr.length;
+    const docs = new Array(N);
+    let idx = 0;
+    for (let i = 0; i < notices.length; i++) { const d = Object.assign({ kind: 'notice' }, notices[i]); d._i = idx; docs[idx++] = d; }
+    for (let i = 0; i < menuArr.length; i++) { const d = Object.assign({ kind: 'menu', board: '홈페이지 메뉴' }, menuArr[i]); d._i = idx; docs[idx++] = d; }
+
+    const vocab = new Map(), gdf = new Map(), post = new Map();
+    for (let i = 0; i < N; i++) {
+      const d = docs[i];
+      const isMenu = d.kind === 'menu';
+      const titleStr = String(d.title || '');
+      const last = isMenu ? (d.path || '').split('>').pop() : '';
+      const text = norm(isMenu ? d.title + ' ' + last : d.title);
+      const tSp = sp(text), wArr = text.split(' ');
+      const gSet = bigrams(tSp);
+      d._t = tSp; d._w = wArr; d._g = gSet;
+      d._main = (!isMenu && titleStr.indexOf('(') < 0) ? tSp : sp(norm(titleStr.replace(/\([^)]*\)/g, ' ')));
+      d._res = !isMenu && T_RES.test(d.title) && !T_RES_NOT.test(d.title);
+      d._chg = !isMenu && T_CHG.test(d.title);
+      const age = d.date ? (nowMs - Date.parse(d.date)) / 3.156e10 : 0;
+      d._fresh = isMenu ? 0.9 : Math.exp(-Math.max(0, age) / 2.5);
+      const optAl = opt.alias ? opt.alias(d) : '';
+      const mAl = isMenu ? menuAlias(d.url) : '';
+      d._optAlNorm = optAl ? norm(optAl) : '';
+      const fullAlNorm = (optAl && mAl) ? norm(optAl + ' / ' + mAl) : (d._optAlNorm || (mAl ? norm(mAl) : ''));
+      d._a = fullAlNorm ? sp(fullAlNorm) : '';
+      const agSet = d._a ? bigrams(d._a) : null;
+      d._ag = agSet;
+
+      if (!isMenu) {
+        for (let j = 0; j < wArr.length; j++) {
+          const w = wArr[j].replace(JOSA, '');
+          if (w.length >= 2 && w.length <= 8 && /[가-힣]/.test(w)) vocab.set(w, (vocab.get(w) || 0) + 1);
+        }
+      }
+      for (const g of gSet) {
+        gdf.set(g, (gdf.get(g) || 0) + 1);
+        const L = post.get(g); if (L) L.push(i); else post.set(g, [i]);
+      }
+      if (agSet) {
+        for (const g of agSet) if (!gSet.has(g)) {
+          const L = post.get(g); if (L) L.push(i); else post.set(g, [i]);
+        }
+      }
+    }
+
+    const dfCache = new Map();
+    const idf = t => { if (!dfCache.has(t)) { let c = 0; for (let i = 0; i < N; i++) if (docs[i]._t.includes(t)) c++; dfCache.set(t, c); } const df = dfCache.get(t); return df ? Math.log(1 + (N - df + 0.5) / (df + 0.5)) : 0; };
     const gidf = g => Math.log(1 + (N - (gdf.get(g) || 0) + 0.5) / ((gdf.get(g) || 0) + 0.5));
     const adfCache = new Map();
-    const adf = t => { if (!adfCache.has(t)) { let c = 0; for (const d of docs) if (d._a && d._a.includes(t)) { c++; if (c > 2) break; } adfCache.set(t, c); } return adfCache.get(t); };
-    const segDict = buildSegDict(notices, menus, opt);
-    const choMap = buildChoMap(notices, menus, opt);
-    return { docs, vocab, idf, gidf, adf, now, post, segDict, choMap };
+    const adf = t => { if (!adfCache.has(t)) { let c = 0; for (let i = 0; i < N; i++) if (docs[i]._a && docs[i]._a.includes(t)) { c++; if (c > 2) break; } adfCache.set(t, c); } return adfCache.get(t); };
+
+    let _segDict = null, _choMap = null;
+    const ixObj = { docs, vocab, idf, gidf, adf, now, post };
+    Object.defineProperties(ixObj, {
+      segDict: { get() { return _segDict || (_segDict = buildSegDictFromDocs(docs)); }, enumerable: true },
+      choMap: { get() { return _choMap || (_choMap = buildChoMapFromDocs(docs)); }, enumerable: true },
+    });
+    return ixObj;
   }
 
   function segment(word, vocab) {
@@ -541,12 +692,16 @@
   const NEG_OLD = /(\S+?)\s*(말고|빼고|아니고|말구|제외하고)/g; // (origin C) 고치기 전 규칙. 평가용 스위치에서만 사용
   const GENERIC = /^(신청|모집|선발|안내|공지|정보|종류|목록|리스트|전체|모든|아무|무슨|어떤|추천|기간|일정|방법|현재|최근|올해|학기|학생|대학생|프로그램|지원|참가|참여|혜택|자격|대상|종류별|알려|뭐뭐|들)$/;
   const BROAD_DF = 300;
-  const INTENT_W = /^(신청|모집|선발|접수|참가|참여|지원)$/;
+  const INTENT_W = /^(신청|모집|선발|접수|참가|참여|지원|일정|기간|기한|날짜)$/;
+  // P13: 일정·기한을 묻는 의문사·출현 서술어 결합꼴(언제나와, 언제쯤, 며칠까지, 몇월, 몇일이야, 몇시까지, 어느때, 올라와 등)은 주제어가 아니라 when 의도로만 처리
+  const WHEN_INTERROG_W = /^(?:언제(?:쯤|경|부터|까지|든|라도|인|야|예요|에요|임|인가요?|인지|냐|니|죠|지|고|구|요|까|나요|쯤이야|부터야|까지야|나와요?|나오나요?|나오는지|나옴|올라와요?|올라오나요?|올라오는지|떠요?|뜨나요?|발표돼요?|시작해요?|끝나요?|나)*|며칠(?:날|째|쯤|경|간|동안|부터|까지|에|이|인|야|예요|에요|임|인가요?|인지|냐|니|죠|지|요|까|나요|부터야|까지야|이야|날이야)*|몇(?:월달?|일날?|시|분|요일)(?:쯤|경|부터|까지|에|간|인|야|예요|에요|임|인가요?|인지|냐|니|죠|지|요|까|나요|부터야|까지야|이야|달이야)*(?:몇(?:일날?|시|분)(?:쯤|경|부터|까지|에|인|야|예요|에요|임|인가요?|인지|냐|니|죠|지|요|까|나요|부터야|까지야|이야)*)?|(?:어느때|어느날|어느달|무슨요일|어떤날)(?:쯤|부터|까지|에|인|야|예요|에요|임|인가요?|인지|냐|니|요|까)*|어느|나와요?|나오나요?|나오는지|나왔어요?|나왔나요?|나옴|올라와요?|올라오나요?|올라오는지|올라왔어요?|올라왔나요?|올라옴|떠요?|뜨나요?|뜨는지|떴어요?|떴나요?)$/;
+  const WHEN_FACET_NOUN = /^(일정|기간|기한|날짜)$/;
+  const KEEP_WHEN_COMPOUND_PREV = /^(학사|수업|시험|등록)$/;
   const SYN_BG = 0.3; // 질문에 안 쓴 동의어(대표 용어 제외)의 글자 2-gram 가중
   function understand(q, ix) {
     const qTrim = trimVerboseQuery(q);
     const qPre = normalizeP2(qTrim);
-    const qSeg = ix && ix.segDict ? segmentQuery(qPre, ix) : qPre;
+    const qSeg = ix ? segmentQuery(qPre, ix) : qPre;
     let raw = expandAbbr(norm(qSeg));
     const neg = []; raw = raw.replace(ruleOn('C') ? NEG : NEG_OLD, (m, w) => { neg.push(w.replace(JOSA, '')); return ' '; }).replace(/\s+/g, ' ').trim();
     let core = raw; for (let k = 0; k < 3; k++) core = core.replace(INTENT_TAIL, '').trim();
@@ -556,16 +711,29 @@
     const rescue = w => { for (let L = w.length - 1; L >= 2; L--) { const p = w.slice(0, L); if ((ix.vocab.get(p) || 0) >= 2 && !STOP.has(p) && !isPred(p, ix.vocab)) return p; } return ''; };
     const stripJosa = s => /[가-힣]학과$/.test(s) ? s : s.replace(JOSA, '');
     for (const w0 of core.split(' ')) {
-      let w = stripJosa(w0.replace(INTENT_TAIL, ''));
+      const w0Clean = w0.replace(INTENT_TAIL, '');
+      if (WHEN_INTERROG_W.test(w0) || WHEN_INTERROG_W.test(w0Clean)) continue;
+      let w = stripJosa(w0Clean);
       if (!STOP.has(w) && w.length >= 3) w = w.replace(VERB_END, '');
       w = stripJosa(w);
-      if (w.length < 2 || STOP.has(w)) continue;
+      if (w.length < 2 || STOP.has(w) || WHEN_INTERROG_W.test(w)) continue;
       // 동사·어미 조각(내야, 가려는데, 받을까요 …)은 핵심어에서 빼고, 앞에 붙은 명사만 살림(휴학하려는데 → 휴학)
       if (isPred(w, ix.vocab) || (/요$/.test(w0) && w0.slice(0, -1) === w && isPred(w0, ix.vocab))) {
         const r = rescue(w); preds.push(w);
-        if (!r) continue; w = r;
+        if (!r || WHEN_INTERROG_W.test(r)) continue; w = r;
       }
       if (!words.includes(w)) words.push(w);
+    }
+    // 구체적 주제어(어학연수, 교환학생, 장학금 등)가 함께 있을 때 단독 '일정/기간/기한/날짜'는 필수 주제어가 아니라 when 의도(U.weak)로만 쓴다(학사일정·등록기간 등 고유 복합어는 보존)
+    if (words.some(x => !WHEN_FACET_NOUN.test(x))) {
+      for (let wi = words.length - 1; wi >= 0; wi--) {
+        if (WHEN_FACET_NOUN.test(words[wi])) {
+          const prev = wi > 0 ? words[wi - 1] : '';
+          if (!(prev && KEEP_WHEN_COMPOUND_PREV.test(prev) && ix.idf(prev + words[wi]) > 0)) {
+            words.splice(wi, 1);
+          }
+        }
+      }
     }
     // 개념 사전
     const lexHits = [];
@@ -588,7 +756,7 @@
     const oovEntity = [];
     for (const w of words) {
       // P2: 초성 토큰([ㄱ-ㅎ]{2,8})이 들어오면 말뭉치 자동 추출 초성 역색인(choMap)에서 상위 후보 용어 묶음으로 복원
-      if (p2On() && ix && ix.choMap && /^[ㄱ-ㅎ]{2,8}$/.test(w) && !/^(ㅋㅋ+|ㅎㅎ+)$/.test(w)) {
+      if (p2On() && ix && /^[ㄱ-ㅎ]{2,8}$/.test(w) && !/^(ㅋㅋ+|ㅎㅎ+)$/.test(w) && ix.choMap) {
         const hits = ix.choMap.get(w);
         if (hits && hits.length) {
           const terms = hits.map(([hw], idx) => [sp(hw), idx === 0 ? 0.95 : 0.78]);
@@ -789,9 +957,10 @@
     const rareHit = !rare || !top0 ? true : rare.terms.some(([t]) => top0.d._t.includes(t) || (top0.d._a && top0.d._a.includes(t)));
     // 공지 제목·학생 표현 어디에도 없는 말(예: 학식, 셔틀버스, 미존재 학과·제도)이 있으면 '확신'하지 않음 (단, 개념 사전이 이미 덮은 한영 용어는 미등록어로 세지 않음)
     const lexCovered = lbl => U.groups.some(lg => lg.src === 'lex' && lg.terms.some(([t]) => t === sp(lbl)));
-    const unknown = U.groups.filter(g => g.src === 'word' && !g.bonus && g.label.length >= 2 && !lexCovered(g.label) && !PRED_END.test(g.label) && !/어케|언제|어디|뭐|왜|어떻게|어떡|얼마|몇|아직|담번|이번|다음|요즘|저번|지난번|벌써|혹시|진짜|그냥|빨리|제일|가장|다시/.test(g.label) && (g.terms.every(([t]) => ix.idf(t) === 0 && ix.adf(t) === 0) || (g.uncov && g.uncov.some(u => u.length >= 2 && ix.idf(u) === 0 && ix.adf(u) === 0)))).map(g => g.label);
+    const unknown = U.groups.filter(g => g.src === 'word' && !g.bonus && g.label.length >= 2 && !lexCovered(g.label) && !PRED_END.test(g.label) && !/어케|언제|며칠|어느|무슨|어떤|어디|뭐|왜|어떻게|어떡|얼마|몇|아직|담번|이번|다음|요즘|저번|지난번|벌써|혹시|진짜|그냥|빨리|제일|가장|다시/.test(g.label) && (g.terms.every(([t]) => ix.idf(t) === 0 && ix.adf(t) === 0) || (g.uncov && g.uncov.some(u => u.length >= 2 && ix.idf(u) === 0 && ix.adf(u) === 0)))).map(g => g.label);
     // 고유명사형 미존재 학과·제도·장학금 판정: <수식어>+<기관/제도 접미사>에서 수식어가 1위 문서의 제목·별칭·본문 어디에도 없으면 없는 제도임
-    const docHas = (d, t) => !!(d && t && (d._t.includes(t) || (d._a && d._a.includes(t)) || (d._bs && d._bs.includes(t))));
+    const bodySp = d => d._bs !== undefined ? d._bs : (d._bs = d.body ? sp(norm(d.body)) : '');
+    const docHas = (d, t) => !!(d && t && (d._t.includes(t) || (d._a && d._a.includes(t)) || bodySp(d).includes(t)));
     const modKnownInDoc = (d, mod) => docHas(d, mod) || LEX_ALL.some(([re, ts]) => re.test(mod) && ts.some(t => docHas(d, sp(norm(t)))));
     const fakeEntity = (U.oovEntity || []).filter(e => e.head && (!top0 || (!docHas(top0.d, e.full) && !modKnownInDoc(top0.d, e.mod)))).map(e => e.full);
     for (const fe of fakeEntity) if (!unknown.includes(fe)) unknown.push(fe);
@@ -799,8 +968,8 @@
     const HI = +(opt.hiIdf || 6);
     const hitG = g => top0 && g.terms.some(([t]) => top0.d._t.includes(t) || (top0.d._a && top0.d._a.includes(t)));
     const missHi = U.groups.filter(g => !g.bonus && g.src !== 'join' && g.src !== 'intent' && Math.max(...g.terms.map(([t]) => ix.idf(t))) >= HI && !hitG(g)).map(g => g.label);
-    // 점수·학점·인원처럼 수치를 묻는 질문(몇 점, 얼마)은 공지 제목만으로 답할 수 없어 '확신'하지 않음(날짜를 묻는 몇 일·몇 월은 예외)
-    const asksNum = /얼마|몇(?!\s*(일|월|일날|째))/.test(U.raw);
+    // 점수·학점·인원처럼 수치를 묻는 질문(몇 점, 얼마)은 공지 제목만으로 답할 수 없어 '확신'하지 않음(날짜·시각·차수를 묻는 몇 일·몇 월·몇 시 등은 예외)
+    const asksNum = /얼마(?!\s*안\s*남)|몇(?!\s*(일|월|시|분|요일|주|달|학기|차|기|회|학년도|년|일날|째))/.test(U.raw);
     const confident = !!strong(res) && (rareHit || (top0 && top0.cov >= 0.99)) && !unknown.length && (opt.noMissHi ? !missHi.length : true) && !asksNum;
     // 화면에 보일 핵심어: 질문에 쓴 순서, 긴 말 우선(창업동아리 > 창업), 영문은 질문에 쓴 대소문자 그대로
     const ql = String(q).toLowerCase();
