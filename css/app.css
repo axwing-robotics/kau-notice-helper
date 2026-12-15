@@ -141,4 +141,21 @@ summary{padding:.7rem 0}
 body:has(#q:disabled) .fresh:not(:empty){color:var(--soon);font-weight:650;font-size:.95rem;padding-top:.5rem}
 body:has(#q:disabled) .starters button{opacity:.55;cursor:not-allowed}
 /* C6 머리말이 고정인 화면에서 새 답의 첫 줄이 머리말에 가리지 않게 한다(app.js가 scrollIntoView를 쓴다) */
-@media (min-width:481px) and (min-height:561px){.turn{scroll-margin-top:7.5rem}}
+@media (min-width:481px) and (min-height:561px){html{scroll-padding-top:var(--top-h,10.5rem)}.turn{scroll-margin-top:var(--top-h,10.5rem)}}
+
+/* ───── QA(P4) 2026-12-15 반응형·키보드 가림·표 넘침 보정 ───── */
+/* P4-01 그리드(auto 최소폭) 안에서 긴 제목·주소·큰 글자 연락처 표가 카드 오른쪽을 잘라먹지 않게 폭을 묶는다 */
+.thread,.starters{grid-template-columns:minmax(0,1fr)}
+.turn,.turn .a,.item,.brand>div{min-width:0}
+.turn .u,.item h3,.ev,.per,.contact,.note,.cov{overflow-wrap:anywhere}
+.tel{width:100%;table-layout:fixed}
+.tel th:nth-child(1){width:24%}.tel th:nth-child(2){width:34%}.tel th:nth-child(3){width:42%}
+.tel th,.tel td{overflow-wrap:anywhere}
+/* P4-04 하단 고정 입력창(.ask)에 키보드 탭 포커스와 첫 화면 안내문이 가리지 않게 여백을 맞춘다 */
+html{scroll-padding-bottom:var(--ask-h,7.5rem)}
+main{padding-bottom:max(9.5rem,calc(var(--ask-h,5.5rem) + 3rem))}
+.skip:focus{border:2px solid var(--blue);border-radius:8px;color:var(--navy-deep);font-weight:650;text-decoration:none;box-shadow:0 2px 10px var(--scrim)}
+/* P4-05 수집 현황 대화상자에서 스크롤할 때도 닫기 단추가 위에 남도록 고정한다 */
+dialog{overscroll-behavior:contain}
+.dlg-x{position:sticky;top:0;background:var(--paper);padding-bottom:.35rem;z-index:1}
+dialog th,dialog td{overflow-wrap:anywhere}

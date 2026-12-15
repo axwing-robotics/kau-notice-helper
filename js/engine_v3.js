@@ -17,6 +17,9 @@
   // [평가용 스위치] 3분할 교차검증에서 '검증 세트에서 나온 실패로 만든 규칙'을 끄기 위한 장치. 운영에서는 설정하지 않음(전부 켜짐).
   //  규칙마다 origin(그 규칙을 떠올리게 한 실패가 있던 블라인드 세트 A·B·C, 처음부터 일반 상식이면 G)을 달고, KAU_CV_OFF=A 처럼 주면 origin에 A가 든 규칙을 끈다.
   const CV_OFF = (typeof process !== 'undefined' && process.env && process.env.KAU_CV_OFF) || '';
+  const p1Mode = () => (typeof process !== 'undefined' && process.env && process.env.KAU_P1_EXP) || 'ab';
+  const hasP1 = ch => { const m = p1Mode(); return m !== 'none' && m.includes(ch); };
+  const p2On = () => !(typeof process !== 'undefined' && process.env && process.env.KAU_P2_OFF === '1');
   const ruleOn = o => !o || !CV_OFF || ![...CV_OFF].some(ch => o.includes(ch));
   const sp = s => s.replace(/\s+/g, '');
   const norm = s => String(s || '').toLowerCase().replace(/&#0?39;|&quot;|&amp;/g, ' ').replace(/[「」『』《》<>\[\]()（）{}"'“”‘’·ㆍ・,.!?！？~:;|/\\_★☆◈■□▶※\-]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -52,7 +55,318 @@
   ABBR.push(...ABBR_NEW.filter(r => ruleOn(r[2])).map(r => [r[0], r[1]]));
   const SCHOOL = { '연대': '연세대', '고대': '고려대', '숙대': '숙명여대', '이대': '이화여대', '성대': '성균관대', '외대': '한국외대', '시립대': '서울시립대', '과기대': '서울과기대', '홍대': '홍익대', '건대': '건국대', '중대': '중앙대', '한양대': '한양대', '경희대': '경희대', '서강대': '서강대', '인하대': '인하대', '국민대': '국민대', '숭실대': '숭실대', '동국대': '동국대', '세종대': '세종대', '아주대': '아주대', '울산과학대': '울산과학대', '한서대': '한서대', '전남대': '전남대', '서울대': '서울대' };
   const expandSchool = s => s.split(' ').map(w => { const b = w.replace(/(에서|에서도|이랑|랑|에|의|로|도|가|이|은|는|을|를)$/, ''); return SCHOOL[b] && SCHOOL[b] !== b ? SCHOOL[b] + w.slice(b.length) : w; }).join(' ');
-  const expandAbbr = s => expandSchool(ABBR.reduce((a, [re, to]) => a.replace(re, to), s));
+
+  // ── P2: 일반 한영 캠퍼스 용어·숫자 표기·캠퍼스 약어 정규화 및 말뭉치 자동 추출 초성 역색인
+  const CHO_ARR = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+  function toChosung(w) {
+    let o = '';
+    for (const ch of w) {
+      const c = ch.charCodeAt(0) - 0xAC00;
+      if (c >= 0 && c <= 11171) o += CHO_ARR[Math.floor(c / 588)];
+      else return '';
+    }
+    return o;
+  }
+  function buildChoMap(notices, menus, opt) {
+    const counts = new Map();
+    const addW = (w, weight) => {
+      if (!w || w.length < 2 || w.length > 8 || !/^[가-힣]+$/.test(w)) return;
+      const cho = toChosung(w);
+      if (!cho || /^(ㅋㅋ+|ㅎㅎ+)$/.test(cho)) return;
+      let m = counts.get(cho);
+      if (!m) { m = new Map(); counts.set(cho, m); }
+      m.set(w, (m.get(w) || 0) + weight);
+    };
+    for (const n of notices) {
+      for (let w of norm(n.title).split(' ')) {
+        if (!w) continue;
+        addW(w, 2);
+        const st = /[가-힣]학과$/.test(w) ? w : w.replace(JOSA, '');
+        if (st && st !== w) addW(st, 3);
+      }
+      const al = opt.alias ? opt.alias(n) : '';
+      if (al) for (let w of norm(al).split(' ')) { const st = w.replace(JOSA, ''); addW(st || w, 1); }
+    }
+    for (const m of (menus || [])) {
+      for (const w of norm(m.title || '').split(' ')) addW(w.replace(JOSA, '') || w, 2);
+    }
+    const choMap = new Map();
+    for (const [cho, m] of counts) {
+      const top = [...m.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).slice(0, 3);
+      choMap.set(cho, top);
+    }
+    return choMap;
+  }
+
+  const EN_PHRASE_MAP = [
+    [/\bleave\s+of\s+absence\b/gi, '휴학'],
+    [/\breturn\s+to\s+school\b/gi, '복학'],
+    [/\bcourse\s+registration\b/gi, '수강신청'],
+    [/\bseasonal\s+semester\b/gi, '계절학기'],
+    [/\bscholarships?\b/gi, '장학금'],
+    [/\bdormitor(?:y|ies)\b|\bdorms?\b/gi, '생활관'],
+    [/\btuition\b/gi, '등록금'],
+    [/\bgraduation\b/gi, '졸업'],
+    [/\binternships?\b|\binterns?\b/gi, '인턴'],
+    [/\bexchange\b/gi, '학점교류 교환학생'],
+    [/\bseminars?\b/gi, '특강 세미나'],
+    [/\bmentoring\b/gi, '멘토링'],
+    [/\bstartups?\b/gi, '창업 startup'],
+    [/\bcontests?\b/gi, '공모전 contest'],
+    [/\bprograms?\b/gi, '프로그램 program'],
+    [/\btraining\b/gi, '교육'],
+    [/\bstudents?\b/gi, '학생'],
+    [/\bapplications?\b|\bapply\b/gi, '신청'],
+    [/\brecruitment\b|\brecruiting\b/gi, '모집'],
+    [/\bnotices?\b/gi, '공지'],
+    [/(?:^|\s)ot(?=\s|$|[가-힣?!.,])/gi, ' 오리엔테이션'],
+  ];
+  const EN_LEX_PAIRS = [
+    [/\bscholarships?\b/, ['장학금', '장학', 'scholarship']],
+    [/\binternships?\b|\binterns?\b/, ['인턴', '인턴십', '현장실습', 'intern', 'internship']],
+    [/\bgraduation\b/, ['졸업', '졸업인증', '졸업사정', 'graduation']],
+    [/\bexchange\b/, ['학점교류', '교환학생', '교환', 'exchange']],
+    [/\bseminars?\b/, ['특강', '세미나', '강연', 'seminar']],
+    [/\bmentoring\b/, ['멘토링', '멘토', 'mentoring']],
+    [/\bstartups?\b/, ['창업', '스타트업', 'startup']],
+    [/\bprograms?\b/, ['프로그램', 'program']],
+    [/\btraining\b/, ['교육', '연수', '실습', 'training']],
+    [/\bstudents?\b/, ['학생', '재학생', 'student']],
+    [/\bcontests?\b/, ['공모전', '경진대회', 'contest', '콘테스트']],
+  ];
+  const P2_ABBR = [
+    [/(^|\s)학공(?=에서|의|은|는|\s|$)/g, '$1학사공지'],
+    [/(^|\s)일공(?=에서|의|은|는|\s|$)/g, '$1일반공지'],
+    [/(^|\s)장공(?=에서|의|은|는|\s|$)/g, '$1장학공지'],
+    [/(^|\s)행공(?=에서|의|은|는|\s|$)/g, '$1행사공지'],
+    [/계학/g, '계절학기'],
+    [/학교류/g, '학점교류'],
+    [/졸인/g, '졸업인증'],
+    [/창동/g, '창업동아리'],
+    [/학연생/g, '학부연구생'],
+    [/(^|\s)현실(?=\s*(?:신청|모집|접수|기간|안내|공지|학점|어케|어떻게|언제))/g, '$1현장실습'],
+  ];
+  const KOR_DIGIT = { '일': '1', '이': '2', '삼': '3', '사': '4', '오': '5' };
+  function normalizeP2(s) {
+    if (!p2On()) return s;
+    let out = String(s || '');
+    // 채팅 웃음·울음 자모 제거 (초성 질의와 혼동되지 않도록 ㅋ 2개 이상, ㅎ 3개 이상, ㅠ/ㅜ 2개 이상 정리)
+    out = out.replace(/(^|\s)(?:ㅋ{2,}|ㅎ{3,}|ㅠ{2,}|ㅜ{2,})(?=\s|$|[?!.,~^])/g, ' ')
+             .replace(/([가-힣a-z0-9])(?:ㅋ{2,}|ㅎ{3,}|ㅠ{2,}|ㅜ{2,})(?=\s|$|[?!.,~^])/gi, '$1');
+    if (/[a-z]{2,}/i.test(out)) {
+      for (const [re, to] of EN_PHRASE_MAP) out = out.replace(re, to);
+    }
+    for (const [re, to] of P2_ABBR) out = out.replace(re, to);
+    // 한글 수사·제N 표기 정규화 (일학기/제1학기 -> 1학기, 이차/제2차 -> 2차)
+    out = out.replace(/(?:제\s*)?(일|이|삼|사|오)\s*(학기|차|기|학년)(?=\s|$|[가-힣?!.,])/g, (m, k, u) => KOR_DIGIT[k] + u);
+    out = out.replace(/제\s*([1-9])\s*(학기|차|기|학년)/g, '$1$2');
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  // 120자 이상 장문 사연형 질문에서 인사말·배경 잡담 서두와 감사 인사 결미를 걷어내고 핵심 질문 절을 추출
+  const LONG_PIVOT_RE = /^(?:[\s\S]{35,210}?)(?:바쁘시겠지만|여쭤봅니다(?:\s*지금\s*기준으로)?|꼭\s*확인해야\s*하는\s*내용인데요|질문드립니다(?:\s*혹시)?|문의드립니다(?:\s*혹시)?|물어보려고\s*합니다)\s+/;
+  const LONG_TAIL_RE = /\s+(?:관련해서\s*해당되는\s*공지사항이\s*있으면[\s\S]*|에\s*대해서\s*자세하게\s*나와\s*있는\s*최근\s*게시글이[\s\S]*|(?:원문\s*링크랑\s*같이\s*)?정확하게\s*좀\s*찾아서\s*알려주시면\s*정말\s*감사[\s\S]*|오늘\s*하루도\s*좋은\s*하루[\s\S]*|큰\s*도움이\s*될\s*것\s*같습니다[\s\S]*)$/;
+  function trimVerboseQuery(s) {
+    if (!p2On()) return s;
+    const raw = String(s || '').trim();
+    if (raw.length < 120) return raw;
+    let t = raw.replace(/^(?:혹시\s*바쁘시겠지만\s*질문\s*하나\s*드립니다\s*)+/, '');
+    t = t.replace(LONG_PIVOT_RE, '');
+    t = t.replace(LONG_TAIL_RE, '');
+    t = t.replace(/(?:안녕하세요|수고\s*많으십니다|감사하겠습니다|감사합니다|부탁드립니다)/g, ' ').replace(/\s+/g, ' ').trim();
+    return t.replace(/[^가-힣a-zA-Z0-9ㄱ-ㅎ]/g, '').length >= 4 ? t : raw;
+  }
+
+  const expandAbbr = s => expandSchool(ABBR.reduce((a, [re, to]) => a.replace(re, to), normalizeP2(s)));
+
+  // ── P1(a): 말뭉치 제목·별칭·기능어 자동 추출 사전 기반 Viterbi 어절 분절기 + 한 글자 띄움 복원
+  const FUNC_WORDS = [
+    '일반공지', '학사공지', '장학공지', '대출공지', '행사공지', '공지사항', '공지',
+    '지금', '현재', '오늘', '내일', '이번주', '다음주', '이번달', '이번학기', '다음학기',
+    '겨울방학', '동계방학', '여름방학', '하계방학', '교내', '교외', '우리학교',
+    '신청하고', '싶은데', '하고싶은데', '신청하려는데', '하려는데', '할수있는', '할수있어',
+    '언제까지야', '언제까지', '언제야', '언제', '어떻게', '어디서', '어디에', '누구야', '누구',
+    '알려주세요', '알려줘요', '알려줘', '보여줘', '찾아줘', '궁금해', '필요해', '있나요', '있어',
+    '가능한', '가능해', '마감임박', '마감된', '마감인', '마감', '시작하는', '시작', '올라온',
+    '신청', '접수', '모집', '선발', '안내', '관련', '지원', '자격', '조건', '방법', '일정', '기간',
+    '참가', '참여', '대상', '제출', '서류', '혜택', '내용', '이나', '빼고', '말고', '제외하고', '제외한', '혹시',
+  ];
+  const JOSA_LIST = ['으로서', '으로', '에서', '에게', '까지', '부터', '이랑', '이나', '처럼', '보다', '은', '는', '이', '가', '을', '를', '에', '로', '와', '과', '도', '만', '의'];
+  const JOSA_SET = new Set(JOSA_LIST);
+
+  function buildSegDict(notices, menus, opt) {
+    const dict = new Map();
+    const add = (w, c) => { if (w && w.length >= 2 && w.length <= 14) dict.set(w, (dict.get(w) || 0) + c); };
+    for (const n of notices) {
+      const src = norm(n.title) + ' ' + norm(n.dept || '') + ' ' + norm(opt.alias ? opt.alias(n) : '');
+      for (const rawW of src.split(' ')) {
+        if (!rawW || rawW.length < 2) continue;
+        add(rawW, 2);
+        const stem = rawW.replace(JOSA, '');
+        if (stem && stem !== rawW && stem.length >= 2) add(stem, 3);
+      }
+    }
+    for (const m of (menus || [])) {
+      for (const rawW of norm((m.title || '') + ' ' + (m.path || '')).split(' ')) {
+        if (rawW.length >= 2) add(rawW, 2);
+      }
+    }
+    for (const fw of FUNC_WORDS) add(fw, 40);
+    for (const js of JOSA_LIST) dict.set(js, Math.max(dict.get(js) || 0, 15));
+    for (const k of Object.keys(SCHOOL)) { add(k, 20); add(SCHOOL[k], 30); }
+    return dict;
+  }
+
+  // 3글자 이상 연속으로 한 글자씩 띄어 쓴 구간("국 가 장 학 금 신 청")을 먼저 붙인다
+  function collapseCharSpaces(s) {
+    return String(s || '').replace(/(?:^|\s)([가-힣a-zA-Z0-9](?:\s+[가-힣a-zA-Z0-9]){2,})(?=\s|$|[?？!！.,~])/g, (m, grp) => {
+      const lead = /^\s/.test(m) ? ' ' : '';
+      return lead + grp.replace(/\s+/g, '');
+    });
+  }
+
+  function viterbiToken(tok, dict, forceAll) {
+    const n = tok.length;
+    if (n < 4) return [tok];
+    if (!forceAll && n < 6) return [tok];
+    // 이미 사전에 단일 어휘로 등록된 단어(예: 국가장학금, 창업동아리, 마이크로디그리)이고 뒤에 기능어 꼬리가 붙지 않았으면 그대로 유지
+    if ((dict.get(tok) || 0) >= 2 && !/(알려줘|보여줘|찾아줘|언제까지|어떻게|하고싶|하려는데|에서|있어|궁금해)$/.test(tok)) return [tok];
+    // 공백이 이미 있는 문장 속 기관·제도 복합 고유명사(예: 반물질추진학과, 인공중력연구소인턴)나 동사 어미(신청하는지)는 쪼개지 않음
+    if (!forceAll) {
+      if (ENTITY_HEAD.test(tok) && !(dict.get(tok) || 0) && !/^(일반|학사|장학|행사)공지/.test(tok)) return [tok];
+      if (/(하는지|하려는데|하고싶은데|할수있는)$/.test(tok) && n <= 6) return [tok];
+    }
+
+    const dp = new Float64Array(n + 1).fill(-1e9);
+    const prev = new Int32Array(n + 1).fill(-1);
+    const known = new Uint8Array(n + 1);
+    dp[0] = 0;
+    const PENALTY = 4.2;
+
+    for (let i = 0; i < n; i++) {
+      if (dp[i] <= -1e8) continue;
+      // 1글자 이동 (조사 또는 미등록 글자)
+      const ch1 = tok.slice(i, i + 1);
+      const isJ1 = i > 0 && JOSA_SET.has(ch1);
+      const sc1 = dp[i] + (isJ1 ? 2.4 : 0.15) - PENALTY;
+      if (sc1 > dp[i + 1]) { dp[i + 1] = sc1; prev[i + 1] = i; known[i + 1] = isJ1 ? 1 : 0; }
+
+      // 영문 또는 숫자 연속 덩어리는 하나로 묶음
+      const mAscii = tok.slice(i).match(/^[a-z0-9]+/i);
+      if (mAscii && mAscii[0].length >= 2) {
+        const L = mAscii[0].length;
+        const scA = dp[i] + L * 2.8 - PENALTY;
+        if (scA > dp[i + L]) { dp[i + L] = scA; prev[i + L] = i; known[i + L] = 1; }
+      }
+
+      const maxL = Math.min(14, n - i);
+      for (let L = 2; L <= maxL; L++) {
+        const sub = tok.slice(i, i + L);
+        const freq = dict.get(sub) || 0;
+        if (!freq) continue;
+        const isJ = JOSA_SET.has(sub);
+        const wScore = isJ
+          ? (L * 2.1 + 1.0)
+          : (L * 2.6 + (L >= 3 ? 1.2 : 0) + Math.min(3.2, Math.log(1 + freq) * 0.5));
+        const cand = dp[i] + wScore - PENALTY;
+        if (cand > dp[i + L]) {
+          dp[i + L] = cand;
+          prev[i + L] = i;
+          known[i + L] = 1;
+        }
+      }
+    }
+
+    const rawSegs = [];
+    let cur = n;
+    let uncovChars = 0;
+    while (cur > 0) {
+      const p = prev[cur] >= 0 ? prev[cur] : cur - 1;
+      const piece = tok.slice(p, cur);
+      const k = known[cur] === 1;
+      if (!k) uncovChars += piece.length;
+      rawSegs.push({ piece, k });
+      cur = p;
+    }
+    rawSegs.reverse();
+
+    // 이미 띄어쓰기가 있는 질문 속 어절이거나 미등록 수식어+기관·제도명인데 미등록 글자 조각이 2글자 이상 남으면 쪼개지 않고 원형 보존
+    if ((!forceAll || (ENTITY_HEAD.test(tok) && !(dict.get(tok) || 0))) && uncovChars >= 2) return [tok];
+
+    // 인접한 미등록 1글자들은 하나의 미등록 토큰으로 병합하고, 조사는 앞 명사에 붙여 자연스러운 한국어 어절로 복원
+    const merged = [];
+    for (const s of rawSegs) {
+      if (!s.k && merged.length && !merged[merged.length - 1].k) {
+        merged[merged.length - 1].piece += s.piece;
+      } else {
+        merged.push({ piece: s.piece, k: s.k });
+      }
+    }
+    const eojeols = [];
+    for (const s of merged) {
+      if (eojeols.length && JOSA_SET.has(s.piece) && eojeols[eojeols.length - 1].length >= 2) {
+        eojeols[eojeols.length - 1] += s.piece;
+      } else {
+        eojeols.push(s.piece);
+      }
+    }
+    return eojeols;
+  }
+
+  function isGluedToken(body, dict) {
+    if (body.length >= 8) return true;
+    if (/^(일반|학사|장학|행사)공지(에서|중에서)?[가-힣]{2,}$/.test(body)) return true;
+    if (body.length >= 6 && !(dict.get(body) || 0) && /(알려줘|보여줘|찾아줘|언제까지야|언제까지|어떻게해|신청방법|신청기간|접수기간|지원자격)$/.test(body)) return true;
+    return false;
+  }
+
+  function segmentQuery(q, ix) {
+    if (!hasP1('a') || !ix || !ix.segDict) return String(q || '');
+    const raw = String(q || '').trim();
+    if (!raw) return raw;
+    const collapsed = collapseCharSpaces(raw);
+    const hasSpace = /\s/.test(collapsed);
+    const tokens = collapsed.split(/\s+/);
+    const out = [];
+    for (const t0 of tokens) {
+      const m = t0.match(/^([^가-힣a-zA-Z0-9]*)([가-힣a-zA-Z0-9]+)([^가-힣a-zA-Z0-9]*)$/);
+      if (!m) {
+        if (!hasSpace && t0.length >= 6) {
+          const parts = t0.split(/([^가-힣a-zA-Z0-9]+)/);
+          const rebuilt = parts.map(p => /^[가-힣a-zA-Z0-9]{4,}$/.test(p) ? viterbiToken(p.toLowerCase(), ix.segDict, true).join(' ') : p).join('');
+          out.push(rebuilt);
+        } else out.push(t0);
+        continue;
+      }
+      const [, pre, body, post] = m;
+      const bLow = body.toLowerCase();
+      if (!hasSpace ? bLow.length >= 4 : isGluedToken(bLow, ix.segDict)) {
+        const segs = viterbiToken(bLow, ix.segDict, !hasSpace);
+        if (segs.length > 1) {
+          segs[0] = pre + segs[0];
+          segs[segs.length - 1] = segs[segs.length - 1] + post;
+          out.push(...segs);
+          continue;
+        }
+      }
+      out.push(t0);
+    }
+    return out.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function hasSpacingAnomaly(q, ix) {
+    const raw = String(q || '').trim();
+    if (!raw) return false;
+    if (collapseCharSpaces(raw) !== raw) return true;
+    if (!/\s/.test(raw) && raw.length >= 4) return true;
+    if (ix && ix.segDict) {
+      for (const t0 of raw.split(/\s+/)) {
+        const b = t0.replace(/[^가-힣a-zA-Z0-9]/g, '').toLowerCase();
+        if (isGluedToken(b, ix.segDict)) return true;
+      }
+    }
+    return false;
+  }
 
   const INTENT_TAIL = /(하고\s*싶어요?|하고싶어요?|싶어요?|싶은데|싶다|하려면|하려고|하려는데|할\s*수\s*있어|할수있어|할래요?|해야\s*돼|해야돼|해야\s*하나요?|어떻게\s*(해|돼|하나요|하면\s*돼)?|알려\s*줘|알려줘|가르쳐\s*줘|언제(야|예요|인가요|까지야?|함)?|뭐\s*있어|뭐야|있어|있나요|있을까|궁금해|되나요?|가능해?|가능한가요|돼|해|함)\s*$/;
   const STOP = new Set('나 저 내 제 우리 학교 학교에서 거 것 수 좀 혹시 그 이거 저거 그거 하는 해 하고 하면 하면서 받고 받으려면 받을 가고 나가고 들고 듣고 만들고 다니고 해보고 살고 내고 벌고 들어가고 옮기고 가서 끌고 친구 관련 대한 때 뭐 어디 어디서 무슨 방법 언제 어떻게 있어 있는 되는 할 하기 되고 같은 정도 주는 해주는 도와주는 지원해주는 확인하고 인정받고 배우고 공부 공부하고 하나 더 따고 빠지면 새로 이번 다시 빨리 다른 거야 건가 가능 가능한가요 가능해 싶어 싶은데 하려면 처럼 일할 있는 한번에 힘들어 못 갔어 걸려서 잃어버렸어 사고 가보고 나가보고 싶다 받을 열려 안하면 조건 대학생 대상 필요 필요해 필요해요 같은거 같은 있나 있음 어케 어케해 어케함 하는거 받는거 뭐뭐 울학교 이번학기 신청하고싶어 신청하고싶음 있어요 있나요 해요 됨 되나 언제야 언제임 언제까지 언제까지임 어디서 어디에 어디로 뭐임 뭔 얘기 얘기야 알려주세요 알려줘요 하나요 할까 할수있어 들을수있어 들을 듣는 듣고싶은데 듣고싶음 하고싶은데 하고싶음 하고싶어 싶어요 싶음 거야 건데 근데 쪽 관련해서 오늘 지금 요즘 내일 어제 이번주 몇시 몇시까지 몇분 얼마 얼마야 얼마임 열어 열려 열려있어 나와 나와요 돼요 되나요'.split(' '));
@@ -192,6 +506,7 @@
       d._fresh = d.kind === 'menu' ? 0.9 : Math.exp(-Math.max(0, age) / 2.5);
       const al = [opt.alias ? opt.alias(d) : '', d.kind === 'menu' ? menuAlias(d.url) : ''].filter(Boolean).join(' / ');
       d._a = al ? sp(norm(al)) : ''; d._ag = al ? bigrams(d._a) : null;
+      d._bs = d.body ? sp(norm(d.body)) : '';
     }
     const vocab = new Map();
     for (const n of notices) for (let w of norm(n.title).split(' ')) { w = w.replace(JOSA, ''); if (w.length >= 2 && w.length <= 8 && /[가-힣]/.test(w)) vocab.set(w, (vocab.get(w) || 0) + 1); }
@@ -203,38 +518,47 @@
     const gidf = g => Math.log(1 + (N - (gdf.get(g) || 0) + 0.5) / ((gdf.get(g) || 0) + 0.5));
     const adfCache = new Map();
     const adf = t => { if (!adfCache.has(t)) { let c = 0; for (const d of docs) if (d._a && d._a.includes(t)) { c++; if (c > 2) break; } adfCache.set(t, c); } return adfCache.get(t); };
-    return { docs, vocab, idf, gidf, adf, now, post };
+    const segDict = buildSegDict(notices, menus, opt);
+    const choMap = buildChoMap(notices, menus, opt);
+    return { docs, vocab, idf, gidf, adf, now, post, segDict, choMap };
   }
 
   function segment(word, vocab) {
-    const out = []; let i = 0;
+    const out = []; let i = 0, uncov = '';
     while (i < word.length) {
       let hit = '';
       for (let L = Math.min(8, word.length - i); L >= 2; L--) { const s = word.slice(i, i + L); if (vocab.has(s) && vocab.get(s) >= 2) { hit = s; break; } }
-      if (hit) { out.push(hit); i += hit.length; } else i++;
+      if (hit) { if (uncov.length >= 2) out.push('!' + uncov); uncov = ''; out.push(hit); i += hit.length; } else { uncov += word[i]; i++; }
     }
+    if (uncov.length >= 2) out.push('!' + uncov);
     return out;
   }
 
+  const ENTITY_HEAD = /(공학과|공학|학과|학부|전공|대학원|캠퍼스|장학금|장학|기숙사|생활관|교환학생|학점교류|어학연수|졸업인증|마이크로디그리|캡스톤|전과제도|제도|예비군연대|연구소인턴|인턴|캠프|동아리지원금|지원금|셔틀)$/;
+  const ENTITY_GEN_MOD = /^(이번|다음|올해|작년|내년|겨울|여름|동계|하계|봄|가을|1학기|2학기|교내|교외|국가|학교|대학|대학생|신입생|재학생|학부생|신규|추가|특별|일반|정규|단기|장기|해외|국내|국제|글로벌)$/;
   const PRED_END = /(요|해|돼|야|지|까|나|니|음|임|함|데|고|면|서|게|며|죠|네|어|아|자|래|대|는|은|던|된|할|한|신|시|려|을|를|이|가|도|만|에|로|랑|든|쯤|건|거|걸|줘|봐|와|과)$/;
-  const NEG = /(\S+?)\s*(말고|빼고|아니고|말구|제외하고)(?=\s|$|[도는만요에])/g; // 단어 끝에서만('기말고사' 속 '말고'를 제외 표현으로 읽지 않게)
+  const NEG = /(\S+?)\s*(말고|빼고|아니고|말구|제외하고|제외한)(?=\s|$|[도는만요에])/g; // 단어 끝에서만('기말고사' 속 '말고'를 제외 표현으로 읽지 않게)
   const NEG_OLD = /(\S+?)\s*(말고|빼고|아니고|말구|제외하고)/g; // (origin C) 고치기 전 규칙. 평가용 스위치에서만 사용
   const GENERIC = /^(신청|모집|선발|안내|공지|정보|종류|목록|리스트|전체|모든|아무|무슨|어떤|추천|기간|일정|방법|현재|최근|올해|학기|학생|대학생|프로그램|지원|참가|참여|혜택|자격|대상|종류별|알려|뭐뭐|들)$/;
   const BROAD_DF = 300;
   const INTENT_W = /^(신청|모집|선발|접수|참가|참여|지원)$/;
   const SYN_BG = 0.3; // 질문에 안 쓴 동의어(대표 용어 제외)의 글자 2-gram 가중
   function understand(q, ix) {
-    let raw = expandAbbr(norm(q));
+    const qTrim = trimVerboseQuery(q);
+    const qPre = normalizeP2(qTrim);
+    const qSeg = ix && ix.segDict ? segmentQuery(qPre, ix) : qPre;
+    let raw = expandAbbr(norm(qSeg));
     const neg = []; raw = raw.replace(ruleOn('C') ? NEG : NEG_OLD, (m, w) => { neg.push(w.replace(JOSA, '')); return ' '; }).replace(/\s+/g, ' ').trim();
     let core = raw; for (let k = 0; k < 3; k++) core = core.replace(INTENT_TAIL, '').trim();
     const intents = INTENTS.filter(([, re]) => re.test(raw)).map(([k]) => k);
     const groups = []; // {terms:[[t,tw]], w, src, label}
     const words = [], preds = [];
     const rescue = w => { for (let L = w.length - 1; L >= 2; L--) { const p = w.slice(0, L); if ((ix.vocab.get(p) || 0) >= 2 && !STOP.has(p) && !isPred(p, ix.vocab)) return p; } return ''; };
+    const stripJosa = s => /[가-힣]학과$/.test(s) ? s : s.replace(JOSA, '');
     for (const w0 of core.split(' ')) {
-      let w = w0.replace(INTENT_TAIL, '').replace(JOSA, '');
+      let w = stripJosa(w0.replace(INTENT_TAIL, ''));
       if (!STOP.has(w) && w.length >= 3) w = w.replace(VERB_END, '');
-      w = w.replace(JOSA, '');
+      w = stripJosa(w);
       if (w.length < 2 || STOP.has(w)) continue;
       // 동사·어미 조각(내야, 가려는데, 받을까요 …)은 핵심어에서 빼고, 앞에 붙은 명사만 살림(휴학하려는데 → 휴학)
       if (isPred(w, ix.vocab) || (/요$/.test(w0) && w0.slice(0, -1) === w && isPred(w0, ix.vocab))) {
@@ -246,7 +570,8 @@
     // 개념 사전
     const lexHits = [];
     const rawS = sp(raw);
-    for (const [re, ts0, aux] of LEX_ALL) {
+    const activeLex = p2On() ? LEX_ALL.concat(EN_LEX_PAIRS) : LEX_ALL;
+    for (const [re, ts0, aux] of activeLex) {
       const m = raw.match(re) || rawS.match(re); if (!m) continue;
       const ts = ts0.concat((LEX_EXT[ts0[0]] || []).filter(e => ruleOn(e[1])).map(e => e[0]));
       lexHits.push(m[0]);
@@ -260,16 +585,41 @@
       groups.push({ terms, w: 1, src: 'lex', label: ts[0], show, said, cap, aux: !!aux, pos: raw.match(re) ? m.index : 99 });
     }
     const covered = w => lexHits.some(h => sp(h).includes(w) || w.includes(sp(h)));
+    const oovEntity = [];
     for (const w of words) {
+      // P2: 초성 토큰([ㄱ-ㅎ]{2,8})이 들어오면 말뭉치 자동 추출 초성 역색인(choMap)에서 상위 후보 용어 묶음으로 복원
+      if (p2On() && ix && ix.choMap && /^[ㄱ-ㅎ]{2,8}$/.test(w) && !/^(ㅋㅋ+|ㅎㅎ+)$/.test(w)) {
+        const hits = ix.choMap.get(w);
+        if (hits && hits.length) {
+          const terms = hits.map(([hw], idx) => [sp(hw), idx === 0 ? 0.95 : 0.78]);
+          const topHw = hits[0][0];
+          raw = raw.replace(w, topHw);
+          groups.push({ terms, w: 1, src: 'lex', label: topHw, show: topHw, said: [sp(topHw)], cap: 0, aux: false, pos: raw.indexOf(topHw) });
+          continue;
+        }
+      }
       const alts = [[w, 1]];
-      const seg = segment(w, ix.vocab);
+      const rawSeg = segment(w, ix.vocab);
+      const seg = rawSeg.filter(s => s[0] !== '!');
+      const uncov = rawSeg.filter(s => s[0] === '!').map(s => s.slice(1));
       if (seg.length > 1) for (const s of seg) if (!STOP.has(s)) alts.push([s, 0.6]);
+      // 고유명사형 복합어(<수식어>+<학과·장학금·기숙사·캠퍼스 등>)인데 전체 단어가 말뭉치에 없고 수식어 부분도 미등록이거나 조합이 말뭉치에 없는지 기록
+      const sw = sp(w);
+      if (sw.length >= 4 && ix.idf(sw) === 0 && ix.adf(sw) === 0) {
+        const em = sw.match(ENTITY_HEAD);
+        if (em) {
+          const mod = sw.slice(0, sw.length - em[0].length);
+          if (mod.length >= 2 && !ENTITY_GEN_MOD.test(mod)) oovEntity.push({ full: sw, mod, head: em[0], parts: seg });
+        } else if (uncov.some(u => u.length >= 2 && ix.idf(u) === 0 && ix.adf(u) === 0)) {
+          oovEntity.push({ full: sw, mod: uncov[0], head: '', parts: seg });
+        }
+      }
       // 이미 사전 묶음이 같은 뜻을 잡았으면 원문 단어는 가볍게
       const inLex = groups.some(g => g.src === 'lex' && g.terms.some(([t]) => t === sp(w)));
       if (inLex) continue; // 사전 묶음과 같은 단어면 중복 가산하지 않음
       const at = raw.indexOf(w);
       // '신청·모집' 같은 의도어는 무엇을 찾는지가 아니라 하려는 일이라 가볍게(기숙사 신청 → '신청'이 제목에 없는 생활관생 모집도 충분히 맞음)
-      groups.push({ terms: alts, w: covered(w) || INTENT_W.test(w) ? 0.4 : 1, src: 'word', label: w, show: w, pos: at < 0 ? 98 : at });
+      groups.push({ terms: alts, w: covered(w) || INTENT_W.test(w) ? 0.4 : 1, src: 'word', label: w, show: w, uncov, pos: at < 0 ? 98 : at });
     }
     // 띄어 쓴 두 단어를 붙인 복합어도 후보로 (창업 휴학 → 창업휴학)
     for (let i = 0; i + 1 < words.length; i++) { const c = words[i] + words[i + 1]; if (c.length <= 8 && ix.idf(c) > 0) groups.push({ terms: [[c, 1]], w: 0.8, src: 'join', label: c, bonus: true }); }
@@ -280,7 +630,8 @@
     for (const w of neg) { negTerms.push(sp(w)); for (const [re, ts] of LEX_ALL) if (re.test(w) && !re.test(raw)) ts.forEach(t => negTerms.push(sp(norm(t)))); }
     const G2 = negTerms.length ? groups.filter(g => !g.terms.some(([t]) => negTerms.includes(t))) : groups;
     const cue = { res: CUE_RES.test(raw), chg: CUE_CHG.test(raw), apply: CUE_APPLY.test(raw), board: Q_SCHOL.test(raw) ? '장학/대출공지' : Q_ACAD.test(raw) ? '학사공지' : '' };
-    return { q, raw, core, words, preds, intents, groups: G2, weak, neg: negTerms, cue };
+    const qFlat = sp(core.replace(/(신청|접수|모집|안내|공지|방법|기간|일정|자격|조건|대상|서류|혜택|내용|관련|이번학기|혹시|어디서|언제|어떻게|누구|뭐|필요)/g, ' '));
+    return { q, raw, core, qFlat, words, preds, intents, groups: G2, weak, neg: negTerms, cue, oovEntity };
   }
 
   function matchA(d, t) { return d._a && t.length >= 2 && d._a.includes(t) ? 0.55 : 0; }
@@ -296,12 +647,30 @@
     return best || 0.5;
   }
 
+  // P1(c): 공백 제거 제목·별칭에 대한 최장 연속 부분문자열·접두 일치 길이 계산 (4글자 이상일 때만)
+  function longestFlatMatch(qFlat, target) {
+    if (!qFlat || qFlat.length < 4 || !target || target.length < 4) return { len: 0, prefix: false };
+    if (target.includes(qFlat)) return { len: qFlat.length, prefix: target.startsWith(qFlat) };
+    let best = 0, pref = false;
+    const maxL = Math.min(qFlat.length, 16);
+    for (let i = 0; i <= qFlat.length - 4; i++) {
+      if (qFlat.length - i <= best) break;
+      if (!target.includes(qFlat.slice(i, i + 4))) continue;
+      for (let L = Math.min(maxL, qFlat.length - i); L >= Math.max(4, best + 1); L--) {
+        const sub = qFlat.slice(i, i + L);
+        if (target.includes(sub)) {
+          best = L;
+          if (target.startsWith(sub)) pref = true;
+          break;
+        }
+      }
+    }
+    return { len: best, prefix: pref };
+  }
+
   function scoreAll(U, ix, mode) {
     const G = U.groups.filter(g => mode !== 'core' || g.src !== 'intent');
-    const qg = new Map();
-    // 글자 2-gram은 질문에 쓴 말(없으면 대표 용어) 기준. 동의어를 모두 넣으면 동의어 여러 개를 가진 제목이 부풀려짐(예: 해커톤 → 올림피아드 대회)
-    // 글자 2-gram 유사도: 한 묶음 안의 용어(동의어)는 OR라서 공지마다 가장 잘 맞는 용어 하나만 셈(동의어 여러 개를 가진 제목이 부풀려지지 않게: 해커톤 → 올림피아드 대회)
-    //  질문에 쓰지도 않았고 대표 용어도 아닌 동의어는 글자 유사도를 낮춰 셈(긴 동의어가 글자 수로 앞서는 것 방지)
+    const useC = hasP1('c') && U.qFlat && U.qFlat.length >= 4;
     const GB = G.map(g => g.terms.map(([t, tw], i) => { const k = g.src === 'lex' && i > 0 && !(g.said || []).includes(t) ? SYN_BG : 1; return [...bigrams(t)].map(b => [b, k * tw * g.w]); }).filter(x => x.length));
     const totW = G.filter(g => !g.bonus).reduce((a, g) => a + g.w, 0);
     const res = [];
@@ -309,7 +678,8 @@
     let cand = null;
     if (ix.post && !ix.only) {
       const ts = []; for (const g of G) for (const [t] of g.terms) ts.push(t); if (mode === 'full') for (const t of U.weak) ts.push(t);
-      if (ts.every(t => t.length >= 2)) { cand = new Uint8Array(ix.docs.length); for (const t of ts) for (const b of bigrams(t)) { const L = ix.post.get(b); if (L) for (const i of L) cand[i] = 1; } }
+      if (useC) ts.push(U.qFlat);
+      if (ts.length && ts.every(t => t.length >= 2)) { cand = new Uint8Array(ix.docs.length); for (const t of ts) for (const b of bigrams(t)) { const L = ix.post.get(b); if (L) for (const i of L) cand[i] = 1; } }
     }
     for (const d of ix.docs) {
       if (cand && !cand[d._i]) continue;
@@ -322,9 +692,20 @@
       let gs = 0; const used = new Set();
       for (const gb of GB) { let best = 0, bestB = null; for (const tb of gb) { let v = 0; for (const [b, w] of tb) { if (used.has(b)) continue; if (d._g.has(b)) v += w * ix.gidf(b); else if (d._ag && d._ag.has(b)) v += 0.45 * w * ix.gidf(b); } if (v > best) { best = v; bestB = tb; } } if (bestB) { gs += best; for (const [b] of bestB) used.add(b); } }
       s += (mode === 'fuzzy' ? 1 : 0.2) * gs;
-      if (U.neg && U.neg.length && U.neg.some(t => d._t.includes(t))) s *= 0.3;
+      if (useC) {
+        const mT = longestFlatMatch(U.qFlat, d._main || d._t);
+        const mA = mT.len >= U.qFlat.length ? { len: 0, prefix: false } : longestFlatMatch(U.qFlat, d._a);
+        if (mT.len >= 4) {
+          s += mT.len * (mT.prefix ? 1.55 : 1.2);
+          if (totW > 0) hitW = Math.max(hitW, totW * Math.min(1, mT.len / U.qFlat.length));
+        } else if (mA.len >= 4) {
+          s += mA.len * 0.7;
+          if (totW > 0) hitW = Math.max(hitW, totW * 0.75 * Math.min(1, mA.len / U.qFlat.length));
+        }
+      }
+      if (U.neg && U.neg.length && U.neg.some(t => d._t.includes(t))) continue;
       if (s <= 0) continue;
-      const cov = totW ? Math.min(1, hitW / totW) : 0;
+      const cov = totW ? Math.min(1, hitW / totW) : (useC ? 0.65 : 0);
       s *= (0.5 + 0.9 * cov);
       s *= (0.45 + 0.55 * d._fresh);
       if (d.kind === 'menu' && (U.intents.includes('how') || U.intents.includes('apply'))) s *= 1.1;
@@ -406,8 +787,14 @@
     for (const g of U.groups) { if (g.bonus || g.src === 'join') continue; const v = Math.max(...g.terms.map(([t]) => ix.idf(t))); if (v > rareIdf) { rareIdf = v; rare = g; } }
     const top0 = out[0];
     const rareHit = !rare || !top0 ? true : rare.terms.some(([t]) => top0.d._t.includes(t) || (top0.d._a && top0.d._a.includes(t)));
-    // 공지 제목·학생 표현 어디에도 없는 말(예: 학식, 셔틀버스)이 있으면 '확신'하지 않음
-    const unknown = U.groups.filter(g => g.src === 'word' && !g.bonus && g.label.length >= 2 && !PRED_END.test(g.label) && !/어케|언제|어디|뭐|왜|어떻게|어떡|얼마|몇|아직|담번|이번|다음|요즘|저번|지난번|벌써|혹시|진짜|그냥|빨리|제일|가장|다시/.test(g.label) && g.terms.every(([t]) => ix.idf(t) === 0 && ix.adf(t) === 0)).map(g => g.label);
+    // 공지 제목·학생 표현 어디에도 없는 말(예: 학식, 셔틀버스, 미존재 학과·제도)이 있으면 '확신'하지 않음 (단, 개념 사전이 이미 덮은 한영 용어는 미등록어로 세지 않음)
+    const lexCovered = lbl => U.groups.some(lg => lg.src === 'lex' && lg.terms.some(([t]) => t === sp(lbl)));
+    const unknown = U.groups.filter(g => g.src === 'word' && !g.bonus && g.label.length >= 2 && !lexCovered(g.label) && !PRED_END.test(g.label) && !/어케|언제|어디|뭐|왜|어떻게|어떡|얼마|몇|아직|담번|이번|다음|요즘|저번|지난번|벌써|혹시|진짜|그냥|빨리|제일|가장|다시/.test(g.label) && (g.terms.every(([t]) => ix.idf(t) === 0 && ix.adf(t) === 0) || (g.uncov && g.uncov.some(u => u.length >= 2 && ix.idf(u) === 0 && ix.adf(u) === 0)))).map(g => g.label);
+    // 고유명사형 미존재 학과·제도·장학금 판정: <수식어>+<기관/제도 접미사>에서 수식어가 1위 문서의 제목·별칭·본문 어디에도 없으면 없는 제도임
+    const docHas = (d, t) => !!(d && t && (d._t.includes(t) || (d._a && d._a.includes(t)) || (d._bs && d._bs.includes(t))));
+    const modKnownInDoc = (d, mod) => docHas(d, mod) || LEX_ALL.some(([re, ts]) => re.test(mod) && ts.some(t => docHas(d, sp(norm(t)))));
+    const fakeEntity = (U.oovEntity || []).filter(e => e.head && (!top0 || (!docHas(top0.d, e.full) && !modKnownInDoc(top0.d, e.mod)))).map(e => e.full);
+    for (const fe of fakeEntity) if (!unknown.includes(fe)) unknown.push(fe);
     // 드문 핵심어(idf 높은 말)가 1위 결과에 몇 개나 빠졌는지
     const HI = +(opt.hiIdf || 6);
     const hitG = g => top0 && g.terms.some(([t]) => top0.d._t.includes(t) || (top0.d._a && top0.d._a.includes(t)));
@@ -422,17 +809,18 @@
     const kept = [];
     for (const c of cand.slice().sort((a, b) => b.k.length - a.k.length || a.pos - b.pos)) if (!kept.some(o => o.k.includes(c.k) || c.k.includes(o.k))) kept.push(c);
     const kw = kept.sort((a, b) => a.pos - b.pos).map(c => disp(c.k));
-    return { rare: rare ? rare.label : '', rareHit, unknown: unknown.map(disp), missHi: missHi.map(disp), broad, asksNum, U: { raw: U.raw, core: U.core, words: U.words, preds: U.preds, intents: U.intents, neg: U.neg, kw, groups: U.groups.map(g => disp(g.label) + (g.terms.length > 1 ? '(' + g.terms.map(t => t[0]).join('/') + ')' : '')), weak: U.weak }, steps, results: out.slice(0, k), confident };
+    return { rare: rare ? rare.label : '', rareHit, unknown: unknown.map(disp), fakeEntity, missHi: missHi.map(disp), broad, asksNum, U: { raw: U.raw, core: U.core, words: U.words, preds: U.preds, intents: U.intents, neg: U.neg, oovEntity: U.oovEntity, kw, groups: U.groups.map(g => disp(g.label) + (g.terms.length > 1 ? '(' + g.terms.map(t => t[0]).join('/') + ')' : '')), weak: U.weak }, steps, results: out.slice(0, k), confident };
   }
 
   // 등급: Q(찾음) / Q0(가까운 것·넓은 질문, 원문 확인) / Q1(못 찾음). o.s·o.c는 Q0 문턱(점수·덮은 비율)
   function grade(r, o = {}) {
     const TS = o.s == null ? 8 : +o.s, TC = o.c == null ? 0.34 : +o.c, t = r.results[0];
     if (!t) return 'Q1';
+    if (r.fakeEntity && r.fakeEntity.length) return 'Q1'; // 말뭉치에 없는 학과·제도·장학금 고유명사는 엉뚱한 공지로 대체하지 않고 기권
     if (r.broad) return 'Q0';
     if (r.confident) return 'Q';
     if (r.asksNum && t.cov <= 0.5) return 'Q1'; // 수치를 묻는데 질문의 절반 이하만 맞는 공지 → 못 찾음
-    return ((t.s >= TS || t.cov >= TC) && !(r.unknown.length && r.missHi.length) && !(r.missHi.length && t.cov <= 0.5 && t.s < 8) && !(r.unknown.length && t.cov <= 0.5 && t.s < 5)) ? 'Q0' : 'Q1';
+    return ((t.s >= TS || t.cov >= TC) && !(r.unknown.length && r.missHi.length) && !(r.unknown.length >= 2 && t.cov < 0.5) && !(r.missHi.length && t.cov <= 0.5 && t.s < 8) && !(r.unknown.length && t.cov <= 0.5 && t.s < 5)) ? 'Q0' : 'Q1';
   }
 
   // [2026-12-14 추가] 시리즈 묶기 없이 점수순 전체를 돌려줌. only(d)로 후보를 제한할 수 있음. 시간 조건 질문(현재 신청 가능한 …)에서 쓴다.
@@ -448,6 +836,6 @@
     } finally { ix.only = null; }
   }
 
-  const api = { build, search, grade, understand, norm, seriesKey, isPred, rank, bigrams };
+  const api = { build, search, grade, understand, norm, seriesKey, isPred, rank, bigrams, segmentQuery, collapseCharSpaces, hasSpacingAnomaly, longestFlatMatch, toChosung, normalizeP2, trimVerboseQuery };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauSearch = api;
 })(typeof window !== 'undefined' ? window : globalThis);

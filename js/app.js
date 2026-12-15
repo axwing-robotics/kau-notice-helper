@@ -20,7 +20,7 @@
     for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
     return el;
   }
-  const safeUrl = u => /^https:\/\/(www\.)?kau\.ac\.kr\//.test(u || '') ? u : '';
+  const safeUrl = u => /^https:\/\/(www\.)?kau\.ac\.kr\/[^\u0000-\u001f\u007f]*$/.test(u || '') ? u : '';
   const fmtDay = s => A.fmt(s, s);
   const nowInfo = () => OVERRIDE ? { date: OVERRIDE, hm: OVERRIDE_HM } : A.kstNow();
 
@@ -44,6 +44,14 @@
       if (hrs > 36) el.append(h('span', { class: 'stale', text: '마지막 수집이 ' + (hrs >= 48 ? Math.floor(hrs / 24) + '일' : Math.floor(hrs) + '시간') + ' 전이에요. 그 뒤에 올라온 공지는 빠졌을 수 있고, 신청 상태는 오늘 날짜로 다시 계산했어요.' }));
     }
     if (window.KauRefresh) window.KauRefresh.decorate(el);   // 자동 갱신의 '마지막 확인' 시각(서버가 되면)
+    syncBars();
+  }
+  function syncBars() {
+    const rootStyle = document.documentElement && document.documentElement.style;
+    if (!rootStyle || typeof rootStyle.setProperty !== 'function') return;
+    const topEl = $('.top'), askEl = $('#ask');
+    if (topEl && topEl.offsetHeight) rootStyle.setProperty('--top-h', (topEl.offsetHeight + 16) + 'px');
+    if (askEl && askEl.offsetHeight) rootStyle.setProperty('--ask-h', (askEl.offsetHeight + 16) + 'px');
   }
 
   // ───────── 시작 질문 ─────────
@@ -62,15 +70,20 @@
     const icsRaw = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, '');
     const day = c._endIso || null; if (!day) return null;
     const next = A.fromNum(A.dnum(day) + 1);
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//KAU Notice Helper//KO', 'BEGIN:VEVENT', 'UID:' + icsRaw(c.id) + '-' + dateStr(day) + '@kau-notice-helper',
+    const uid = String(c.id || '').replace(/[^A-Za-z0-9_-]/g, '') || 'item';
+    const cu = safeUrl(icsRaw(c.url));
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//KAU Notice Helper//KO', 'BEGIN:VEVENT', 'UID:' + uid + '-' + dateStr(day) + '@kau-notice-helper',
       'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', 'DTSTART;VALUE=DATE:' + dateStr(day), 'DTEND;VALUE=DATE:' + dateStr(next),
-      'SUMMARY:' + icsText('[신청 마감] ' + c.title).slice(0, 120), 'DESCRIPTION:' + icsText('신청기간 ' + p.text + ' 원문 ' + c.url), 'URL:' + icsRaw(c.url), 'END:VEVENT', 'END:VCALENDAR'];
+      'SUMMARY:' + icsText('[신청 마감] ' + c.title).slice(0, 120), 'DESCRIPTION:' + icsText('신청기간 ' + p.text + (cu ? ' 원문 ' + cu : '')), 'URL:' + (cu || 'https://kau.ac.kr/'), 'END:VEVENT', 'END:VCALENDAR'];
     return L.join('\r\n');
   }
   function downloadIcs(c) {
     const txt = icsFor(c); if (!txt) return;
-    const a = h('a', { href: URL.createObjectURL(new Blob([txt], { type: 'text/calendar' })), download: 'kau-deadline-' + c.id + '.ics' });
+    const fid = String(c.id || '').replace(/[^A-Za-z0-9_-]/g, '') || 'item';
+    const u = URL.createObjectURL(new Blob([txt], { type: 'text/calendar' }));
+    const a = h('a', { href: u, download: 'kau-deadline-' + fid + '.ics' });
     document.body.append(a); a.click(); a.remove();
+    if (typeof URL.revokeObjectURL === 'function') setTimeout(() => URL.revokeObjectURL(u), 1000);
   }
 
   // ───────── 카드 ─────────
@@ -113,8 +126,8 @@
     }
     const acts = h('div', { class: 'acts' });
     if (url) acts.append(h('a', { class: 'main', href: url, target: '_blank', rel: 'noopener noreferrer', text: '원문 열기' }));
-    const atts = (c.attachments || []).filter(a => /^https:\/\/(www\.)?kau\.ac\.kr\//.test(a.url || ''));
-    if (atts.length && o.att !== false) acts.append(h('a', { href: safeUrl(atts[0].url), target: '_blank', rel: 'noopener noreferrer', text: '첨부 ' + (atts[0].ext || '').toUpperCase() + (atts.length > 1 ? ' 외 ' + (atts.length - 1) : '') }));
+    const atts = (c.attachments || []).filter(a => a && safeUrl(a.url));
+    if (atts.length && o.att !== false) acts.append(h('a', { href: safeUrl(atts[0].url), target: '_blank', rel: 'noopener noreferrer', text: '첨부 ' + String(atts[0].ext || '').slice(0, 12).toUpperCase() + (atts.length > 1 ? ' 외 ' + (atts.length - 1) : '') }));
     if (c.period && (c.status.state === 'open' || c.status.state === 'upcoming')) {
       const end = c._endIso; if (end) acts.append(h('button', { type: 'button', text: '마감일 달력에 넣기', onclick: () => downloadIcs(c) }));
     }
@@ -128,7 +141,7 @@
     const P = r.intent || {};
     const where = P.board || '일반공지·학사공지';
     const topic = P.topic ? `‘${P.topic}’ 관련 ` : '';
-    const when = fmtDay(r.asOf);
+    const when = (r.window && r.window.text) ? String(r.window.text).replace(/\s*기준\s*$/, '') : fmtDay(r.asOf);
     if (r.kind === 'list') return `${when} 기준, ${where}에서 ${KIND_TIME[P.time]} ${topic}공지 ${r.cards.length + r.more}건을 찾았어요.`;
     if (r.kind === 'list0') return `${when} 기준, ${where}에서 ${KIND_TIME[P.time]} ${topic}공지를 찾지 못했어요.`;
     return '';
@@ -176,8 +189,11 @@
     if (r.kind === 'contact') {
       box.append(h('p', { class: 'head', text: `${r.dept}${r.org && r.org !== r.dept ? ' (' + r.org + ')' : ''} 연락처예요.` }),
         h('p', { class: 'lede', text: '학교 홈페이지 대학기구 안내에 공개된 부서 연락처예요. 수집한 시점 이후 바뀌었을 수 있어요.' }));
-      const tb = h('table', { class: 'tel' }, h('tr', null, h('th', { text: '담당' }), h('th', { text: '전화' }), h('th', { text: '업무' })));
-      for (const x of r.rows) tb.append(h('tr', null, h('td', { text: x.role }), h('td', null, h('a', { href: 'tel:' + String(x.tel).replace(/[^0-9]/g, ''), text: x.tel })), h('td', { text: x.work })));
+      const tb = h('table', { class: 'tel' }, h('tr', null, h('th', { scope: 'col', text: '담당' }), h('th', { scope: 'col', text: '전화' }), h('th', { scope: 'col', text: '업무' })));
+      for (const x of r.rows) {
+        const digits = String(x.tel || '').replace(/[^0-9]/g, '');
+        tb.append(h('tr', null, h('td', { text: x.role }), h('td', null, digits ? h('a', { href: 'tel:' + digits, text: x.tel }) : String(x.tel || '')), h('td', { text: x.work })));
+      }
       box.append(tb, h('p', { class: 'contact' }, '출처: ', h('a', { href: 'https://kau.ac.kr/', target: '_blank', rel: 'noopener noreferrer', text: 'kau.ac.kr 대학기구 안내' })));
       return box;
     }
@@ -217,7 +233,10 @@
         box.append(h('p', { class: 'lede', text: s }));
       }
       box.append(h('ol', { class: 'items' }, r.cards.map((c, i) => i === 0 ? cardEl(top, { showSrc: true }) : cardEl(withEnd(c, r), { showSrc: false, att: false }))));
-      if (top.newer) box.append(h('div', { class: 'callout' }, '같은 이름의 더 최근 공지가 있어요: ', h('a', { href: safeUrl(top.newer.url), target: '_blank', rel: 'noopener noreferrer', text: top.newer.date + ' ' + top.newer.title })));
+      if (top.newer) {
+        const u = safeUrl(top.newer.url), nt = (top.newer.date || '') + ' ' + (top.newer.title || '');
+        box.append(h('div', { class: 'callout' }, '같은 이름의 더 최근 공지가 있어요: ', u ? h('a', { href: u, target: '_blank', rel: 'noopener noreferrer', text: nt }) : nt));
+      }
       add(covEl(r)); add(traceEl(r));
       return box;
     }
@@ -268,7 +287,7 @@
     body.append(h('h2', { id: 'dlgT', text: '수집 현황과 한계' }));
     const lc = m.last_crawl ? new Date(m.last_crawl).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기록 없음';
     body.append(h('p', { text: '마지막 수집: ' + lc + ' · 갱신 방식: ' + (m.refresh_mode || (window.KauRefresh && window.KauRefresh.modeText()) || '자동 갱신 상태를 불러오지 못했어요(수집기를 실행할 때마다 갱신)') }));
-    const tb = h('table', null, h('tr', null, h('th', { text: '게시판' }), h('th', { text: '본문까지 읽은 글' }), h('th', { text: '게시 범위' })));
+    const tb = h('table', null, h('tr', null, h('th', { scope: 'col', text: '게시판' }), h('th', { scope: 'col', text: '본문까지 읽은 글' }), h('th', { scope: 'col', text: '게시 범위' })));
     for (const c of agent.cover ? Object.entries(agent.cover) : []) tb.append(h('tr', null, h('td', { text: c[0] }), h('td', { text: c[1].n.toLocaleString('ko-KR') + '건' }), h('td', { text: c[1].min + ' ~ ' + c[1].max })));
     const read = agent.docs.filter(d => d.hb).length, pins = agent.docs.filter(d => d.hb && d.pin).length, titleOnly = agent.docs.length - read;
     if (pins) tb.append(h('tr', null, h('td', { text: '학사공지 고정공지' }), h('td', { text: pins.toLocaleString('ko-KR') + '건' }), h('td', { text: '게시일과 관계없이 항상 위에 있는 글' })));
@@ -289,12 +308,27 @@
   async function init() {
     renderStarters();
     const ta = $('#q');
-    $('#ask').addEventListener('submit', e => { e.preventDefault(); const v = ta.value; ta.value = ''; ta.style.height = ''; submit(v); });
+    $('#ask').addEventListener('submit', e => { e.preventDefault(); const v = ta.value; ta.value = ''; ta.style.height = ''; syncBars(); submit(v); });
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#ask').requestSubmit(); } });
-    ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 128) + 'px'; });
+    ta.addEventListener('input', () => { const maxH = typeof getComputedStyle === 'function' ? Math.round((parseFloat(getComputedStyle(document.documentElement).fontSize) || 17) * 8) : 136; ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, maxH) + 'px'; syncBars(); });
     $('#btnStatus').addEventListener('click', () => agent && statusDialog());
     let big = false;
-    $('#btnSize').addEventListener('click', () => { big = !big; document.documentElement.style.setProperty('--fs', big ? '20px' : '17px'); $('#btnSize').setAttribute('aria-pressed', big); });
+    $('#btnSize').addEventListener('click', () => { big = !big; document.documentElement.style.setProperty('--fs', big ? '20px' : '17px'); $('#btnSize').setAttribute('aria-pressed', big); syncBars(); });
+    $('#thread').addEventListener('focusin', e => {
+      const t = e && e.target; if (!t || typeof t.getBoundingClientRect !== 'function' || typeof scrollBy !== 'function') return;
+      const adjust = () => {
+        if (document.activeElement !== t) return;
+        const r = t.getBoundingClientRect(), askEl = $('#ask'), topEl = $('.top');
+        const askTop = askEl && askEl.getBoundingClientRect ? askEl.getBoundingClientRect().top : 0;
+        if (askTop > 0 && r.bottom > askTop - 8) scrollBy(0, r.bottom - askTop + 16);
+        else if (topEl && typeof getComputedStyle === 'function' && getComputedStyle(topEl).position === 'sticky') {
+          const tb = topEl.getBoundingClientRect().bottom; if (r.top < tb + 8) scrollBy(0, r.top - tb - 16);
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(adjust); else setTimeout(adjust, 0);
+    });
+    if (typeof addEventListener === 'function') addEventListener('resize', syncBars);
+    syncBars();
     let presetDone = false;
     const setBusyUi = on => { $('#send').disabled = on; ta.disabled = on; $('#starters').querySelectorAll('button').forEach(b => { b.disabled = on; }); };
     // 자료 불러오기. 실패하면 안내와 "다시 불러오기" 버튼을 보여 주고, 누르면 페이지를 새로 열지 않고 같은 과정을 다시 한다.

@@ -357,6 +357,18 @@ def _role(label, line):
     return "other"
 
 
+LABEL_PREFIX_RE = re.compile(
+    r"^(?:"
+    r"[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ▫▪☞①-⑳]+"
+    r"|\(\s*(?:\d{1,2}|[가나다라마바사아자차카타파하])\s*\)"
+    r"|(?:\d{1,2}|[가나다라마바사아자차카타파하])\s*[.)]"
+    r"|(?!(?:20\d{2}(?:\s*(?:학년도|년)|-[12]학기|\s+[가-힣])|2[2-9]-[12]학기|[1-9]\d?\s*(?:차|회|기|순위|단계|조|군|지망|학년|학기|번째)(?!\s*[.)])))\d+"
+    r"|[.)]+(?=\s|$|[가-힣\d])"
+    r"|\((?=[^)]*$)"
+    r")+"
+)
+
+
 def _label_of(line, pos):
     pre = line[:pos]
     m = re.search(r"([^:：\n]{1,24})[:：]\s*[^:：]*$", pre)
@@ -364,7 +376,9 @@ def _label_of(line, pos):
         lab = m.group(1)
     else:
         lab = pre[-24:]
-    lab = re.sub(r"^(?:(?!마감)[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ▫▪☞\d\.\)\(가나다라마바사아자차카타파하])+", "", lab).strip()
+    lab = LABEL_PREFIX_RE.sub("", lab).strip()
+    if lab.startswith("(") and lab.endswith(")") and len(lab) > 2 and "(" not in lab[1:-1]:
+        lab = LABEL_PREFIX_RE.sub("", lab[1:-1]).strip()
     return lab
 
 
@@ -599,7 +613,7 @@ def extract(body, base_date, title=""):
                     _c0 = pc.split(" | ")[0].strip()
                     if _ci in colhdr and 2 <= len(_c0) <= 24 and _role(re.sub(r"\s+", "", _c0), _c0) == "apply":
                         label, lab_ns, role, rel, via = _c0, re.sub(r"\s+", "", _c0), "apply", colhdr[_ci], "cols"
-                if role in ("other", "event") and head_line and GENERIC_LABEL.match(lab_ns) and it["form"] in ("range", "deadline"):
+                if (role == "other" or (role == "event" and not ("(" in lab_ns and EVENT_RE.search(lab_ns)))) and head_line and GENERIC_LABEL.match(lab_ns) and it["form"] in ("range", "deadline"):
                     # '□ 2026 비전캐프 참여자 수요조사' 다음 줄의 '▫ 기 간 : ...', '8. 서류제출 마감' 다음 줄의 '□ 2025.09.07(일) 자정까지'처럼
                     # 이름표가 없거나 '기간'만 있는 날짜 줄은 바로 위의 짧은 소제목이 신청·접수·제출 계열이면 그 소제목을 이름표로 물려받는다
                     hd = _heading_label(head_line)
@@ -627,7 +641,7 @@ def extract(body, base_date, title=""):
                     role, rel = "apply", "old"
                 elif NEW_RE.search(lab_ns) and title_apply and re.search(r"(일정|기간|기한|마감)", lab_ns):
                     role, rel = "apply", "new"
-                elif role in ("other", "event") and GENERIC_LABEL.match(lab_ns) and title_apply:
+                elif (role == "other" or (role == "event" and not ("(" in lab_ns and EVENT_RE.search(lab_ns)))) and GENERIC_LABEL.match(lab_ns) and title_apply:
                     # 이름표가 없는 표 칸: 앞쪽 줄들에서 이름표를 찾고, 없으면 제목을 따른다(낮은 확신)
                     hit = None
                     for c in reversed(ctx):

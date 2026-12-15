@@ -36,7 +36,7 @@ FETCH_LOG = OCR_DIR / "fetch_log.jsonl"
 REUSE_DIRS = [ROOT.parents[2] / "artifacts/09_작업_v1/attach/assets", ROOT / "attach/assets"]
 IMAGE_READS = [ROOT / "data/image_reads.json", ROOT.parents[2] / "artifacts/09_작업_v1/data/image_reads.json"]
 
-UA = "KAU-AIBuilders-NoticeBot/0.2 (student team Xwing; contact: jinzu5940@naver.com)"
+UA = "KAU-AIBuilders-NoticeBot/0.2 (student team Xwing; https://github.com/axwing-robotics/kau-notice-helper)"
 GAP_K = 10.0           # 줄 조립 기본값: 같은 줄이라도 이웃 상자와의 가로 간격이 글자 높이의 10배를 넘으면 줄을 나눈다(표의 이름표|값은 붙이고 2단 글만 나눔). 41장 날짜 평가는 none/0/1.5/3/6/10 모두 같고, 카드 근거 줄이 본문에 없는 건수는 gap 0:60 3:20 6:12 10:4 none:10 이라 10으로 정함
 MIN_GAP = 2.5          # 요청 끝난 뒤 다음 요청까지 최소 간격(초). 규칙은 2초 이상
 MAX_BYTES = 40 * 1024 * 1024
