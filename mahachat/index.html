@@ -2630,6 +2630,7 @@
             <div class="brand-title-line">
               <span class="brand-wordmark">마하챗</span>
               <span class="brand-kau-pill">KOREA AEROSPACE UNIV · AI 마하</span>
+              <span class="brand-kau-pill" id="headerSyncPill" style="background:rgba(16,185,129,0.22);border-color:rgba(110,231,183,0.45);color:#A7F3D0;">12.16 동기화 완료</span>
             </div>
             <p class="brand-sub-strip">한국항공대 공지 7,880건 · 신청 마감일 자동 계산 · 캘린더 저장 · 행정실 33곳 안내</p>
           </div>
@@ -2980,7 +2981,7 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="./kau-bridge.js"></script>
+  <script src="./kau-bridge.js?v=6"></script>
   <script>
     (function () {
       'use strict';
@@ -3941,7 +3942,7 @@
 
         const perKey = (stState === 'event')
           ? '행사일시'
-          : ((card.period && card.period.label) ? card.period.label.replace(/[\s:：]+$/, '').slice(0, 8) || '신청기간' : '신청기간');
+          : ((card.period && card.period.label) ? card.period.label.replace(/[\s:：]+$/, '').slice(0, 24) || '신청기간' : '신청기간');
         const perText = menuCard
           ? ('메뉴 경로: ' + (card.path || 'kau.ac.kr 공식 바로가기'))
           : ((card.period && card.period.text && stState !== 'result')
@@ -4144,7 +4145,7 @@
         const openCount = primaryCards.filter(c => c && c.status && (c.status.state === 'open' || c.status.state === 'rolling')).length;
         const countParts = [];
         if (totalMatched > 0) {
-          countParts.push(totalMatched > primaryCards.length ? ('전체 ' + totalMatched + '건 중 ' + primaryCards.length + '건 표시') : ('관련 안내 ' + totalMatched + '건'));
+          countParts.push(totalMatched > primaryCards.length ? ('조건 일치 총 ' + totalMatched + '건 (우선 ' + primaryCards.length + '건 표시)') : ('관련 안내 ' + totalMatched + '건'));
         }
         if (openCount > 0) {
           countParts.push('신청 가능 ' + openCount + '건');
@@ -4267,7 +4268,15 @@
         const proseText = topIsMenuOnly
           ? '관련 학교 홈페이지 공식 메뉴와 최근 안내 공지를 함께 찾았어요.'
           : polishAnswerProse(res.answer, firstNoticeCard, queryText, res);
-        const clauseParts = String(proseText || '').split(/\s*(?=\[[가-힣a-zA-Z0-9·\s()/+-]{2,28}\])/g).map(s => s.trim()).filter(Boolean);
+        if (citePool.length > 1) {
+          wrap.setAttribute('data-total-matched', String(
+            (Array.isArray(res.allMatchedCards) && res.allMatchedCards.length > primaryCards.length)
+              ? res.allMatchedCards.length
+              : primaryCards.length
+          ));
+        }
+        const CLAUSE_SPLIT_RE = /\s*(?=\[(?:자격|신청|카드|비용|혜택|세부|첨부|현재|최근|참고|공지|제도|동시|추가|미게시|이번|일정|타 일정|상시|생활관비)[^\]]{0,26}\])/g;
+        const clauseParts = String(proseText || '').split(CLAUSE_SPLIT_RE).map(s => s.trim()).filter(Boolean);
         if (briefNode) {
           wrap.appendChild(briefNode);
         } else if (clauseParts.length >= 2) {
@@ -4944,7 +4953,10 @@
         const hasHiddenCardBelow = lastCardRect.bottom > (areaRect.bottom - 4);
         const lblSpan = scrollMoreBtn.querySelector('span');
         if (lblSpan) {
-          lblSpan.textContent = '↓ 아래로 스크롤해 관련 안내 더 보기 (총 ' + cardsInTurn.length + '건)';
+          const totalMat = Number(lastTurn.getAttribute('data-total-matched') || 0) || cardsInTurn.length;
+          lblSpan.textContent = totalMat > cardsInTurn.length
+            ? ('↓ 아래로 스크롤해 관련 안내 더 보기 (표시 ' + cardsInTurn.length + '건 / 조건 일치 총 ' + totalMat + '건)')
+            : ('↓ 아래로 스크롤해 관련 안내 더 보기 (표시 ' + cardsInTurn.length + '건)');
         }
         scrollMoreBtn.classList.toggle('visible', Boolean(hasHiddenCardBelow));
       }
@@ -5183,6 +5195,8 @@
               syncEl.textContent = mmdd + ' 동기화 완료';
               const dockSyncEl = document.getElementById('dockSyncPill');
               if (dockSyncEl) dockSyncEl.textContent = mmdd + ' 동기화';
+              const hdrSyncEl = document.getElementById('headerSyncPill');
+              if (hdrSyncEl) hdrSyncEl.textContent = mmdd + ' 동기화 완료';
             }
           }
 

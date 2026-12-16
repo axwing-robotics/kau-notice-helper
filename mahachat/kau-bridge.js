@@ -374,6 +374,9 @@
       .toLowerCase()
       .replace(/[^가-힣a-z0-9\s]/g, ' ')
       .split(/\s+/)
+      .filter(function (rawW) {
+        return rawW.length >= 2 && !GENERIC_QUERY_STOPWORDS.has(rawW);
+      })
       .map(function (w) {
         if (/^(수강지도|중복지원|조기졸업|분할납부|대원신고|직무코칭|취업특강|학점교류|창업동아리|마이크로디그리|재학증명서|국가장학금|국가근로|교내근로|학자금대출|학기재수|재수강|생활관비)$/.test(w)) {
           return w;
@@ -393,6 +396,9 @@
     for (let i = 0; i < toks.length; i++) {
       const w = toks[i];
       if (GENERIC_QUERY_STOPWORDS.has(w)) continue;
+      if (/^(마감|종료|끝나|신청|접수|제출|지원|등록|모집|열리|개최|진행|운영|실시|시작)(되|하|된|한|할|될)?$/.test(w)) continue;
+      if (/^(오늘|금일|당일|내일|익일|모레|글피|이번|다음|차주|금주|이달|금월|내달|주말|평일|연말|연초)(에|까지|부터|안|이내|내)?$/.test(w)) continue;
+      if (/^(보여|알려|찾아|골라|모아|뽑아)(줘|주세|주시|달라)?/.test(w)) continue;
       if (/^\d{2,4}(년|학년|학년도|학번|학번인데)?$/.test(w)) continue;
       if (/^[12]학기(에|에도)?$|^(동계|하계|겨울|여름)(방학|학기)?$/.test(w)) continue;
       if (/^[1-4]학년/.test(w)) continue;
@@ -524,18 +530,36 @@
       }
     }
 
+    const bestRuleUser = new Map();
+    const bestRuleCtx = new Map();
     for (let i = 0; i < ADVISOR_TOPIC_RULES.length; i++) {
       const rule = ADVISOR_TOPIC_RULES[i];
       if (userQOnly && rule.re.test(userQOnly)) {
-        bump(rule.dept, 34 - Math.min(8, i * 0.3), rule.hint);
+        const pts = 34 - Math.min(6, i * 0.2);
+        if (!bestRuleUser.has(rule.dept) || pts > bestRuleUser.get(rule.dept).pts) {
+          bestRuleUser.set(rule.dept, { pts: pts, hint: rule.hint });
+        }
       } else if (rule.re.test(lower)) {
-        bump(rule.dept, 12 - Math.min(6, i * 0.2), rule.hint);
+        const ptsC = 11 - Math.min(5, i * 0.15);
+        if (!bestRuleCtx.has(rule.dept) || ptsC > bestRuleCtx.get(rule.dept).pts) {
+          bestRuleCtx.set(rule.dept, { pts: ptsC, hint: rule.hint });
+        }
       }
     }
+    bestRuleUser.forEach(function (v, dept) { bump(dept, v.pts, v.hint); });
+    bestRuleCtx.forEach(function (v, dept) {
+      if (!bestRuleUser.has(dept)) bump(dept, v.pts, v.hint);
+    });
 
-    const ranked = Array.from(scores.entries())
+    const sortedPairs = Array.from(scores.entries())
       .sort(function (a, b) { return b[1] - a[1]; })
-      .filter(function (pair) { return pair[1] >= 8; })
+      .filter(function (pair) { return pair[1] >= 8; });
+    const topPairScore = sortedPairs[0] ? sortedPairs[0][1] : 0;
+    const ranked = sortedPairs
+      .filter(function (pair, idx) {
+        if (idx === 0) return true;
+        return pair[1] >= Math.max(28, topPairScore * 0.72);
+      })
       .map(function (pair) {
         const k = pair[0];
         return buildContactRecord(k, contacts[k], tokens, hints.get(k) || '', directDeptAsk);
@@ -1873,9 +1897,13 @@
         }
       }
 
-      // 6. Universal Relative-Date & Calendar Interval Deadline Filter (오늘/내일/모레/이번 주말/주말까지/N일 이내/이번 주/다음 주/이번 달/다음 달/MM월 DD일 + 마감 or ~까지 신청해야)
+      // 6. Universal Relative-Date & Calendar Interval Filter (Deadlines + Held Events: 오늘/내일/모레/이번 주말/다음 주/이번 달/다음 달)
       const isRemainingHoursAsk = /(몇\s*시간|몇\s*분|얼마나)\s*남았/.test(rawQ);
-      const hasDeadlinePredicate = /마감|종료|끝나|(?:까지|안에|이내에)\s*(?:신청|접수|제출|지원)/.test(rawQ);
+      const asksHeldEventInWindow = !/마감/.test(rawQ) && (
+        /(?:열리는|개최(?:되는|하는)?|진행(?:되는|하는)?)\s*(?:행사|특강|세미나|공연|설명회|캠프|프로그램)/.test(rawQ) ||
+        (/(?:오늘|금일|내일|모레|이번\s*주말|주말|이번\s*주|금주|다음\s*주|차주|이번\s*달|이달)/.test(rawQ) && /(?:행사|특강|세미나|공연|설명회)\s*(?:있어|있나|뭐|알려)/.test(rawQ))
+      );
+      const hasDeadlinePredicate = /마감|종료|끝나|(?:까지|안에|이내에)\s*(?:신청|접수|제출|지원)/.test(rawQ) || asksHeldEventInWindow;
       let deadlineWin = null;
       if (!isRemainingHoursAsk && hasDeadlinePredicate && !/대관/.test(rawQ)) {
         const todayNum = A.dnum(today);
@@ -1883,27 +1911,26 @@
         const dow = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=Sun..6=Sat
         const daysToSat = dow === 0 ? 0 : (6 - dow);
         const daysToSun = dow === 0 ? 0 : (7 - dow);
+        const isCumulativeUntil = /까지\s*(?:신청|접수|제출|지원|마감|해야)/.test(rawQ);
         const nDayMatch = rawQ.match(/(\d{1,2})\s*일\s*(?:안|이내|내)/);
-        const expDateMatch = rawQ.match(/(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?(?:에|까지)?\s*(?:마감|신청|접수|제출)/);
+        const expDateMatch = rawQ.match(/(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?(?:에|까지)?\s*(?:마감|신청|접수|제출|행사|열리)/);
 
-        if (/(오늘|금일|당일)\s*(?:까지\s*)?(?:마감|신청|접수|제출)|마감.*(오늘|금일)/.test(rawQ)) {
+        if (/(오늘|금일|당일)/.test(rawQ)) {
           deadlineWin = { startNum: todayNum, endNum: todayNum, label: '오늘(' + fmtMd(today) + ')', singleDay: true };
-        } else if (/(내일(?!\s*배움)|익일)\s*(?:까지\s*)?(?:마감|신청|접수|제출)|마감.*(내일(?!\s*배움)|익일)/.test(rawQ)) {
+        } else if (/(내일(?!\s*배움)|익일)/.test(rawQ)) {
           const tmrIso = A.fromNum(todayNum + 1);
           deadlineWin = { startNum: todayNum + 1, endNum: todayNum + 1, label: '내일(' + fmtMd(tmrIso) + ')', singleDay: true };
-        } else if (/모레\s*(?:까지\s*)?(?:마감|신청|접수|제출)|마감.*모레/.test(rawQ)) {
+        } else if (/모레/.test(rawQ)) {
           const d2Iso = A.fromNum(todayNum + 2);
           deadlineWin = { startNum: todayNum + 2, endNum: todayNum + 2, label: '모레(' + fmtMd(d2Iso) + ')', singleDay: true };
-        } else if (/글피\s*(?:까지\s*)?(?:마감|신청|접수|제출)|마감.*글피/.test(rawQ)) {
+        } else if (/글피/.test(rawQ)) {
           const d3Iso = A.fromNum(todayNum + 3);
           deadlineWin = { startNum: todayNum + 3, endNum: todayNum + 3, label: '글피(' + fmtMd(d3Iso) + ')', singleDay: true };
-        } else if (/(?:이번\s*)?주말\s*까지/.test(rawQ)) {
-          const sunIso = A.fromNum(todayNum + daysToSun);
-          deadlineWin = { startNum: todayNum, endNum: todayNum + daysToSun, label: '이번 주말까지(' + fmtMd(today) + '~' + fmtMd(sunIso) + ')', singleDay: false };
         } else if (/(?:이번\s*)?주말/.test(rawQ)) {
-          const satNum = todayNum + daysToSat;
-          const sunNum = todayNum + daysToSun;
-          deadlineWin = { startNum: satNum, endNum: sunNum, label: '이번 주말(' + fmtMd(A.fromNum(satNum)) + '~' + fmtMd(A.fromNum(sunNum)) + ')', singleDay: false };
+          const wStart = isCumulativeUntil ? todayNum : (todayNum + daysToSat);
+          const wEnd = todayNum + daysToSun;
+          const lblPrefix = isCumulativeUntil ? '이번 주말까지' : '이번 주말';
+          deadlineWin = { startNum: wStart, endNum: wEnd, label: lblPrefix + '(' + fmtMd(A.fromNum(wStart)) + '~' + fmtMd(A.fromNum(wEnd)) + ')', singleDay: false };
         } else if (expDateMatch) {
           const yrPrefix = String(today).slice(0, 4);
           const mm = String(expDateMatch[1]).padStart(2, '0');
@@ -1921,9 +1948,10 @@
           deadlineWin = { startNum: todayNum, endNum: A.dnum(winEndIso), label: fmtMd(today) + '~' + fmtMd(winEndIso), singleDay: false, isThisWeek: true };
         } else if (/(다음\s*주|차주)/.test(rawQ)) {
           const daysToNextMon = ((8 - (dow || 7)) % 7) || 7;
-          const nStart = todayNum + daysToNextMon;
-          const nEnd = nStart + 6;
-          deadlineWin = { startNum: nStart, endNum: nEnd, label: '다음 주(' + fmtMd(A.fromNum(nStart)) + '~' + fmtMd(A.fromNum(nEnd)) + ')', singleDay: false };
+          const nStart = isCumulativeUntil ? todayNum : (todayNum + daysToNextMon);
+          const nEnd = todayNum + daysToNextMon + 6;
+          const lblNextW = isCumulativeUntil ? '다음 주까지' : '다음 주';
+          deadlineWin = { startNum: nStart, endNum: nEnd, label: lblNextW + '(' + fmtMd(A.fromNum(nStart)) + '~' + fmtMd(A.fromNum(nEnd)) + ')', singleDay: false };
         } else if (/(이번\s*달|이달|금월)/.test(rawQ)) {
           const ym = String(today).slice(0, 7);
           const yr = Number(today.slice(0, 4));
@@ -1937,29 +1965,36 @@
           if (mo > 12) { yr += 1; mo = 1; }
           const ymNext = yr + '-' + String(mo).padStart(2, '0');
           const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
-          const nStart = A.dnum(ymNext + '-01');
+          const nStart = isCumulativeUntil ? todayNum : A.dnum(ymNext + '-01');
           const nEnd = A.dnum(ymNext + '-' + String(lastDay).padStart(2, '0'));
-          deadlineWin = { startNum: nStart, endNum: nEnd, label: '다음 달(' + fmtMd(A.fromNum(nStart)) + '~' + fmtMd(A.fromNum(nEnd)) + ')', singleDay: false };
+          const lblNextM = isCumulativeUntil ? '다음 달까지' : '다음 달';
+          deadlineWin = { startNum: nStart, endNum: nEnd, label: lblNextM + '(' + fmtMd(A.fromNum(nStart)) + '~' + fmtMd(A.fromNum(nEnd)) + ')', singleDay: false };
         }
       }
 
       if (deadlineWin) {
+        const todayNum = A.dnum(today);
         const boardMatch = normQ.match(/(일반공지|학사공지|장학\/대출공지|행사공지)/);
         const reqBoard = boardMatch ? boardMatch[1] : '';
         const wantsScholarship = /장학|국장|학자금/.test(normQ);
         const wantsContest = /공모전|경진대회|대외활동/.test(normQ);
         const extraTopicTokens = getSpecificSubjectTokens(subjectTokens).filter(function (tk) {
-          return !/^(장학|장학금|국가장학금|학자금|학자금대출|공모전|경진대회|대외활동|챌린지)$/.test(tk);
+          return !/^(장학|장학금|국가장학금|학자금|학자금대출|공모전|경진대회|대외활동|챌린지|행사)$/.test(tk);
         });
 
         const matchedDocs = [];
         const otherOpenDocs = [];
+        const seenMatchedTitle = new Set();
+        const seenOtherTitle = new Set();
         const allDocs = loadedCtx.agent.docs;
         for (let i = 0; i < allDocs.length; i++) {
           const d = allDocs[i];
           if (!d) continue;
           if (reqBoard && d.board !== reqBoard) continue;
-          if (wantsScholarship && !wantsContest) {
+          if (asksHeldEventInWindow) {
+            if (d.board !== '행사공지' && !/행사|특강|세미나|공연|설명회|캠프|대회|페스티벌|박람회/.test(d.title || '') && !/대관/.test(rawQ)) continue;
+            if (/주말대관|시설.*대관/.test(d.title || '')) continue;
+          } else if (wantsScholarship && !wantsContest) {
             if (d.board !== '장학/대출공지' && !/장학|학자금|국장|근로/.test(d.title || '')) continue;
           } else if (wantsScholarship && wantsContest) {
             if (d.board !== '장학/대출공지' && !/장학|학자금|공모전|경진대회|챌린지|challenge|모집/i.test(d.title || '')) continue;
@@ -1971,12 +2006,63 @@
           }
 
           const st = A.statusAt(d, today, hm);
-          if (!st || st.state !== 'open' || !st.period || !st.period.end) continue;
-          const endNum = A.dnum(st.period.end);
-          if (endNum >= deadlineWin.startNum && endNum <= deadlineWin.endNum) {
-            matchedDocs.push({ d: d, end: st.period.end, endTime: st.period.end_time || '23:59' });
-          } else if (wantsScholarship || wantsContest || extraTopicTokens.length > 0 || deadlineWin.singleDay) {
-            otherOpenDocs.push({ d: d, end: st.period.end, endTime: st.period.end_time || '23:59' });
+
+          if (asksHeldEventInWindow) {
+            const perList = Array.isArray(d.per) ? d.per : [];
+            const eventPers = perList.filter(function (p) {
+              return p && p.end && (p.role === 'event' || (d.board === '행사공지' && p.role !== 'apply'));
+            });
+            if (!eventPers.length && st && st.state === 'event' && st.period && st.period.end) {
+              eventPers.push(st.period);
+            }
+            if (!eventPers.length) continue;
+
+            let hitEv = null;
+            let futureEv = null;
+            for (let ep = 0; ep < eventPers.length; ep++) {
+              const p = eventPers[ep];
+              const pStartNum = A.dnum(p.start || p.end);
+              const pEndNum = A.dnum(p.end);
+              if (pStartNum <= deadlineWin.endNum && pEndNum >= deadlineWin.startNum) {
+                if (!hitEv || String(p.start || p.end) < String(hitEv.start || hitEv.end)) hitEv = p;
+              } else if (pEndNum >= todayNum) {
+                if (!futureEv || String(p.start || p.end) < String(futureEv.start || futureEv.end)) futureEv = p;
+              }
+            }
+            const tk = normTitleKey(d.title);
+            if (hitEv) {
+              if (!reqBoard && tk && seenMatchedTitle.has(tk)) continue;
+              if (tk) seenMatchedTitle.add(tk);
+              matchedDocs.push({
+                d: d,
+                end: hitEv.start || hitEv.end,
+                endTime: hitEv.start_time || hitEv.end_time || '23:59',
+                evPer: hitEv,
+              });
+            } else if (futureEv) {
+              if (!reqBoard && tk && seenOtherTitle.has(tk)) continue;
+              if (tk) seenOtherTitle.add(tk);
+              otherOpenDocs.push({
+                d: d,
+                end: futureEv.start || futureEv.end,
+                endTime: futureEv.start_time || futureEv.end_time || '23:59',
+                evPer: futureEv,
+              });
+            }
+          } else {
+            if (!st || !st.period || !st.period.end) continue;
+            if (st.state !== 'open') continue;
+            const endNum = A.dnum(st.period.end);
+            const tk = normTitleKey(d.title);
+            if (endNum >= deadlineWin.startNum && endNum <= deadlineWin.endNum) {
+              if (!reqBoard && tk && seenMatchedTitle.has(tk)) continue;
+              if (tk) seenMatchedTitle.add(tk);
+              matchedDocs.push({ d: d, end: st.period.end, endTime: st.period.end_time || '23:59' });
+            } else if (wantsScholarship || wantsContest || extraTopicTokens.length > 0 || deadlineWin.singleDay) {
+              if (!reqBoard && tk && seenOtherTitle.has(tk)) continue;
+              if (tk) seenOtherTitle.add(tk);
+              otherOpenDocs.push({ d: d, end: st.period.end, endTime: st.period.end_time || '23:59' });
+            }
           }
         }
 
@@ -1987,18 +2073,53 @@
           return (a.end + ' ' + a.endTime).localeCompare(b.end + ' ' + b.endTime);
         });
 
-        const fullWeekCards = await hydrateDocsAndBuildCards(matchedDocs.map(function (x) { return x.d; }), today, hm, normQ);
+        const annotateHeldEventCards = function (cardsArr, docEntries) {
+          if (!asksHeldEventInWindow) return cardsArr;
+          for (let ci = 0; ci < cardsArr.length; ci++) {
+            const c = cardsArr[ci];
+            const ent = docEntries[ci];
+            if (!c || !ent || !ent.evPer) continue;
+            const ep = ent.evPer;
+            const evStart = ep.start || ep.end;
+            const evEnd = ep.end;
+            const evTimeStr = ep.start_time ? (' ' + ep.start_time + (ep.end_time ? '~' + ep.end_time : '')) : (ep.end_time ? (' ~' + ep.end_time) : '');
+            const evRangeTxt = (evStart === evEnd ? evStart : (evStart + ' ~ ' + evEnd)) + evTimeStr;
+            if (!c.period || (c.period.endISO !== evEnd && c.period.startISO !== evStart)) {
+              const prevPerTxt = c.period && c.period.text ? (' · 신청: ' + c.period.text) : '';
+              c.period = {
+                startISO: evStart,
+                endISO: evEnd,
+                endTime: ep.end_time || '',
+                label: ep.label || '행사 일시',
+                text: evRangeTxt + prevPerTxt,
+                src: ep.text || (c.period && c.period.src) || '',
+              };
+            }
+          }
+          return cardsArr;
+        };
+
+        const fullWeekCards = annotateHeldEventCards(
+          await hydrateDocsAndBuildCards(matchedDocs.map(function (x) { return x.d; }), today, hm, normQ),
+          matchedDocs
+        );
         const showExtraRef = (fullWeekCards.length === 0 || (wantsScholarship && !wantsContest)) && otherOpenDocs.length > 0;
         const extraOpenCards = showExtraRef
-          ? await hydrateDocsAndBuildCards(otherOpenDocs.slice(0, 5).map(function (x) { return x.d; }), today, hm, normQ)
+          ? annotateHeldEventCards(
+              await hydrateDocsAndBuildCards(otherOpenDocs.slice(0, 5).map(function (x) { return x.d; }), today, hm, normQ),
+              otherOpenDocs.slice(0, 5)
+            )
           : [];
 
-        const scopeName = reqBoard || (wantsScholarship && !wantsContest ? '전체 게시판 장학 분야' : (wantsContest && !wantsScholarship ? '공모전·경진대회 분야' : (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '전체 공지')));
+        const scopeName = asksHeldEventInWindow
+          ? (reqBoard || '행사·특강 분야')
+          : (reqBoard || (wantsScholarship && !wantsContest ? '전체 게시판 장학 분야' : (wantsContest && !wantsScholarship ? '공모전·경진대회 분야' : (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '전체 공지'))));
+        const actionNoun = asksHeldEventInWindow ? '개최·진행 일정이 걸친' : '마감되는';
 
         if (fullWeekCards.length === 0) {
-          let zeroAns = deadlineWin.label + '에 마감되는 ' + scopeName + ' 공지는 0건입니다.';
+          let zeroAns = '[일정 조회 결과] ' + deadlineWin.label + ' 구간에 ' + actionNoun + ' ' + scopeName + ' 공지는 0건입니다.';
           if (extraOpenCards.length) {
-            zeroAns += ' (혼동 방지: 오늘이나 다른 날짜에 마감되는 공지는 ' + deadlineWin.label + ' 마감 건수에 포함하지 않았으며, 다른 날짜에 마감되는 현재 신청 가능 관련 공지 ' + extraOpenCards.length + '건은 아래 별도 참고 목록에서 마감일을 구분해 확인할 수 있습니다.)';
+            zeroAns += ' [타 일정 참고] 요청하신 날짜 구간 외 현재 열려 있는 관련 공지 ' + extraOpenCards.length + '건은 아래 별도 참고 목록에서 날짜를 구분해 확인할 수 있습니다.';
           }
           return {
             kind: 'list0',
@@ -2009,7 +2130,7 @@
             cards: [],
             allMatchedCards: [],
             extraOpenCards: extraOpenCards,
-            extraOpenHeading: deadlineWin.label + ' 외 다른 날짜에 마감되는 신청 가능 관련 공지 (' + extraOpenCards.length + '건 · 마감일 구분 참고)',
+            extraOpenHeading: '참고: ' + deadlineWin.label + ' 외 다른 날짜의 진행·신청 가능 관련 공지 (' + extraOpenCards.length + '건 · 날짜 구분 참고)',
             more: 0,
             near: [],
             unknown: [],
@@ -2021,12 +2142,12 @@
           };
         }
 
-        let listAns = deadlineWin.label + ' 마감 기준, ' + scopeName + '에서 현재 신청 가능한 마감 공지 총 ' + fullWeekCards.length + '건을 마감일 순으로 찾았어요.';
+        let listAns = '[일정 조회 결과] ' + deadlineWin.label + (asksHeldEventInWindow ? ' 개최·진행 기준, ' : ' 마감 기준, ') + scopeName + '에서 총 ' + fullWeekCards.length + '건을 일정 순으로 찾았어요(동일 제목 중복 공지 통합).';
         if (fullWeekCards.length > 8) {
           listAns += ' (상위 8건 우선 표시 · 아래 전체 보기 버튼으로 ' + fullWeekCards.length + '건 모두 확인 가능)';
         }
         if (extraOpenCards.length) {
-          listAns += ' 또한 해당 기간 이후까지 신청이 열려 있는 장학 공지 ' + extraOpenCards.length + '건도 아래에 별도로 안내해 드려요.';
+          listAns += ' [타 일정 참고] 요청하신 구간(' + deadlineWin.label + ') 외 다른 날짜에 마감되는 신청 가능 장학 공지 ' + extraOpenCards.length + '건도 아래 참고 목록에 분리해 안내해 드려요.';
         }
 
         const initialCards = fullWeekCards.slice(0, 8);
@@ -2039,7 +2160,7 @@
           cards: initialCards,
           allMatchedCards: fullWeekCards,
           extraOpenCards: extraOpenCards,
-          extraOpenHeading: '해당 마감 구간 이후까지 현재 신청 열려 있는 관련 공지 (' + extraOpenCards.length + '건)',
+          extraOpenHeading: '참고: 요청 구간(' + deadlineWin.label + ') 외 다른 날짜에 마감되는 신청 가능 관련 공지 (' + extraOpenCards.length + '건)',
           more: Math.max(0, fullWeekCards.length - initialCards.length),
           near: [],
           unknown: [],
@@ -2283,7 +2404,10 @@
           : '';
         answer = '[미게시 안내] 현재 한국항공대 공지 게시판에 ‘' + unpostedTarget.label + ' ' + unpostedTarget.topic + '’ 공지는 아직 올라오지 않았습니다.' + pastPeriodHint + (facetInsight ? (' ' + facetInsight) : '') + (cards.length ? ' 아래 공식 메뉴 및 지난 학기 참고 공지를 확인해 주세요.' : '');
       } else if (/생활관비/.test(cleanTopicLabel) && !noticeOnlyCards.length) {
-        answer = '학교 공개 공지에서 ‘생활관비 분할납부·근로장학 납부’ 관련 별도 공지는 확인되지 않습니다(등록금 분할납부 제도와 별개이며 없는 규정을 추측하지 않습니다). 아래 생활관(은익관) 공식 메뉴 또는 ' + officeCiteMain + '으로 직접 확인해 주세요.';
+        const dormFeeSub = /카드/.test(rawQ)
+          ? (/분할|근로/.test(rawQ) ? '생활관비 카드·분할·근로장학 납부' : '생활관비 신용카드 납부')
+          : (/분할/.test(rawQ) ? '생활관비 분할납부' : '생활관비 납부 세부 방식');
+        answer = '[생활관비 납부 확인] 학교 공개 공지에서 ‘' + dormFeeSub + '’ 관련 별도 공지는 확인되지 않습니다(등록금 납부·분할납부 제도와 별개이며 없는 규정을 추측하지 않습니다). 아래 생활관(은익관) 공식 메뉴 또는 ' + officeCiteMain + '으로 직접 확인해 주세요.';
       } else if (!noticeOnlyCards.length && asksThisMonth) {
         const totalThisMonthAnyState = loadedCtx.agent.docs.filter(function (d) {
           return d && docMatchesSubjectVariants(d, expandedVariants) && String(d.date || '').slice(0, 7) === curYmPrefix;
@@ -2305,11 +2429,11 @@
         }
         answer = (facetInsight ? (facetInsight + ' ') : '') + '[현재 신청 현황] 현재 신청 진행 중이거나 예정된 ‘' + cleanTopicLabel + '’ 공지는 없습니다.' + refSchedNote;
       } else if (facetInsight) {
-        const pLblTop = (topNotice && topNotice.period && topNotice.period.label) ? topNotice.period.label.replace(/[\s:：]+$/, '') : '일정';
+        const pLblTop = (topNotice && topNotice.period && topNotice.period.label) ? topNotice.period.label.replace(/[\s:：]+$/, '').slice(0, 24) : '일정';
         const schedTail = (topNotice && topNotice.period && topNotice.period.text && topNotice.status && topNotice.status.state !== 'result')
-          ? (' [공지 ' + pLblTop + '(‘' + topNotice.title + '’)] ' + topNotice.period.text + ' · 오늘(' + dayLabel + ') 기준 “' + topNotice.status.label + '”')
+          ? (' [공지 일정] ‘' + topNotice.title + '’ (' + pLblTop + '): ' + topNotice.period.text + ' · 오늘(' + dayLabel + ') 기준 “' + topNotice.status.label + '”')
           : (datedRefNotice && datedRefNotice.period && datedRefNotice.period.text
-              ? (' [참고 일정(‘' + datedRefNotice.title + '’)] ' + datedRefNotice.period.text)
+              ? (' [참고 일정] ‘' + datedRefNotice.title + '’: ' + datedRefNotice.period.text)
               : (topNotice ? (' [관련 공지] ‘' + topNotice.title + '’') : ''));
         answer = facetInsight + schedTail;
       } else if (topNotice) {
