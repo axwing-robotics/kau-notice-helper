@@ -3017,6 +3017,7 @@
       let lastTopNotice = null;
       let lastTopNoticeCard = null;
       let lastTopNoticeCards = [];
+      let sessionPersonaHints = [];
       let lastInspectedCard = null;
       let lastInspectedQuery = '';
       let emptyToastTimer = null;
@@ -4423,7 +4424,10 @@
         const t0 = performance.now();
 
         try {
-          const askOpts = { today: currentDate, hm: currentHm };
+          if (/군휴학|입영|전역/.test(finalQ) && !sessionPersonaHints.includes('military_leave')) {
+            sessionPersonaHints.push('military_leave');
+          }
+          const askOpts = { today: currentDate, hm: currentHm, sessionHints: sessionPersonaHints.slice() };
           if (!opts.ignorePrev && lastTopNotice && lastTopNotice.id) {
             askOpts.prev = lastTopNotice;
             askOpts.prevCard = lastTopNoticeCard;
@@ -4741,6 +4745,7 @@
         lastTopNotice = null;
         lastTopNoticeCard = null;
         lastTopNoticeCards = [];
+        sessionPersonaHints = [];
         lastInspectedCard = null;
         lastInspectedQuery = '';
         activeCatId = '';
@@ -4890,8 +4895,10 @@
             statMenus.textContent = '공식메뉴 ' + Number(info.meta.menus || 209).toLocaleString('ko-KR') + '개';
             const syncEl = document.getElementById('statSyncFreshness');
             if (syncEl) {
-              const rawSync = String(info.meta.lastCrawl || info.meta.latestPostDate || currentDate);
-              const mmdd = rawSync.length >= 10 ? rawSync.slice(5, 10).replace('-', '.') : currentDate.slice(5).replace('-', '.');
+              const latestIso = String(info.meta.latestPostDate || '');
+              const crawlIso = String(info.meta.lastCrawl || '');
+              const bestIso = (crawlIso >= latestIso ? crawlIso : latestIso) || currentDate;
+              const mmdd = bestIso.length >= 10 ? bestIso.slice(5, 10).replace('-', '.') : currentDate.slice(5).replace('-', '.');
               syncEl.textContent = mmdd + ' 동기화 완료';
             }
           }
