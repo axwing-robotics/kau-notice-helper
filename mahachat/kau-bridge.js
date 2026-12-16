@@ -2123,7 +2123,6 @@
           const st = A.statusAt(d, today, hm);
 
           if (deadlineWin.isBreakWindow) {
-            if (st && st.state === 'closed') continue;
             const perList = Array.isArray(d.per) ? d.per : [];
             const eventPers = perList.filter(function (p) {
               return p && p.end && (p.role === 'event' || (d.board === '행사공지' && p.role !== 'apply'));
@@ -2133,7 +2132,7 @@
               const p = eventPers[ep];
               const pStartNum = A.dnum(p.start || p.end);
               const pEndNum = A.dnum(p.end);
-              if (pStartNum <= deadlineWin.endNum && pEndNum >= deadlineWin.startNum) {
+              if (pEndNum >= todayNum && pStartNum <= deadlineWin.endNum && pEndNum >= deadlineWin.startNum) {
                 if (!hitEv || String(p.start || p.end) < String(hitEv.start || hitEv.end)) hitEv = p;
               }
             }
@@ -2142,7 +2141,8 @@
               seasonTagRe.test(d.title || '') || (A.dnum(st.period.end) >= deadlineWin.startNum && A.dnum(st.period.start || st.period.end) <= deadlineWin.endNum)
             );
             const tk = normTitleKey(d.title);
-            if (hitEv) {
+            const isLongClosedReg = st && st.state === 'closed' && (Number(st.days || 0) > 7 || /\(\s*(?:모집|접수)\s*마감\s*\)/.test(d.title || ''));
+            if (hitEv && !(extraTopicTokens.length === 0 && isLongClosedReg)) {
               if (!reqBoard && tk && seenMatchedTitle.has(tk)) continue;
               if (tk) seenMatchedTitle.add(tk);
               matchedDocs.push({
@@ -2204,18 +2204,41 @@
               });
             }
           } else {
-            if (!st || !st.period || !st.period.end) continue;
-            if (st.state !== 'open') continue;
-            const endNum = A.dnum(st.period.end);
+            if (!st || st.state !== 'open' || !st.period || !st.period.end) continue;
+            const perList = Array.isArray(d.per) ? d.per : [];
+            const openApplyPers = [st.period];
+            for (let ap = 0; ap < perList.length; ap++) {
+              const p = perList[ap];
+              if (!p || !p.end || p.role !== 'apply') continue;
+              const pEndN = A.dnum(p.end);
+              const pStartN = p.start ? A.dnum(p.start) : todayNum;
+              const pEndHm = p.end_time || '23:59';
+              const isOpenNow = pStartN <= todayNum && (pEndN > todayNum || (pEndN === todayNum && pEndHm >= hm));
+              if (isOpenNow && !openApplyPers.some(function (x) { return x.end === p.end && x.label === p.label; })) {
+                openApplyPers.push(p);
+              }
+            }
+
+            let hitApply = null;
+            let otherApply = null;
+            for (let oa = 0; oa < openApplyPers.length; oa++) {
+              const p = openApplyPers[oa];
+              const endN = A.dnum(p.end);
+              if (endN >= deadlineWin.startNum && endN <= deadlineWin.endNum) {
+                if (!hitApply || String(p.end) < String(hitApply.end)) hitApply = p;
+              } else {
+                if (!otherApply || String(p.end) < String(otherApply.end)) otherApply = p;
+              }
+            }
             const tk = normTitleKey(d.title);
-            if (endNum >= deadlineWin.startNum && endNum <= deadlineWin.endNum) {
+            if (hitApply) {
               if (!reqBoard && tk && seenMatchedTitle.has(tk)) continue;
               if (tk) seenMatchedTitle.add(tk);
-              matchedDocs.push({ d: d, end: st.period.end, endTime: st.period.end_time || '23:59' });
-            } else if (wantsScholarship || wantsContest || extraTopicTokens.length > 0 || deadlineWin.singleDay) {
+              matchedDocs.push({ d: d, end: hitApply.end, endTime: hitApply.end_time || '23:59', applyPer: hitApply });
+            } else if (otherApply && (wantsScholarship || wantsContest || extraTopicTokens.length > 0 || deadlineWin.singleDay)) {
               if (!reqBoard && tk && seenOtherTitle.has(tk)) continue;
               if (tk) seenOtherTitle.add(tk);
-              otherOpenDocs.push({ d: d, end: st.period.end, endTime: st.period.end_time || '23:59' });
+              otherOpenDocs.push({ d: d, end: otherApply.end, endTime: otherApply.end_time || '23:59', applyPer: otherApply });
             }
           }
         }
@@ -2227,40 +2250,64 @@
           return (a.end + ' ' + a.endTime).localeCompare(b.end + ' ' + b.endTime);
         });
 
-        const annotateHeldEventCards = function (cardsArr, docEntries) {
-          if (!asksHeldEventInWindow && !deadlineWin.isBreakWindow) return cardsArr;
+        const annotateWindowCards = function (cardsArr, docEntries) {
           for (let ci = 0; ci < cardsArr.length; ci++) {
             const c = cardsArr[ci];
             const ent = docEntries[ci];
-            if (!c || !ent || !ent.evPer) continue;
-            const ep = ent.evPer;
-            const evStart = ep.start || ep.end;
-            const evEnd = ep.end;
-            const evTimeStr = ep.start_time ? (' ' + ep.start_time + (ep.end_time ? '~' + ep.end_time : '')) : (ep.end_time ? (' ~' + ep.end_time) : '');
-            const evRangeTxt = (evStart === evEnd ? evStart : (evStart + ' ~ ' + evEnd)) + evTimeStr;
-            if (!c.period || (c.period.endISO !== evEnd && c.period.startISO !== evStart)) {
-              const prevPerTxt = c.period && c.period.text ? (' · 신청: ' + c.period.text) : '';
-              c.period = {
-                startISO: evStart,
-                endISO: evEnd,
-                endTime: ep.end_time || '',
-                label: ep.label || '행사 일시',
-                text: evRangeTxt + prevPerTxt,
-                src: ep.text || (c.period && c.period.src) || '',
-              };
+            if (!c || !ent) continue;
+            if ((asksHeldEventInWindow || deadlineWin.isBreakWindow) && ent.evPer) {
+              const ep = ent.evPer;
+              const evStart = ep.start || ep.end;
+              const evEnd = ep.end;
+              const evTimeStr = ep.start_time ? (' ' + ep.start_time + (ep.end_time ? '~' + ep.end_time : '')) : (ep.end_time ? (' ~' + ep.end_time) : '');
+              const evRangeTxt = (evStart === evEnd ? evStart : (evStart + ' ~ ' + evEnd)) + evTimeStr;
+              if (!c.period || (c.period.endISO !== evEnd && c.period.startISO !== evStart)) {
+                const prevPerTxt = c.period && c.period.text ? (' · 신청: ' + c.period.text) : '';
+                c.period = {
+                  startISO: evStart,
+                  endISO: evEnd,
+                  endTime: ep.end_time || '',
+                  label: ep.label || '행사 일시',
+                  text: evRangeTxt + prevPerTxt,
+                  src: ep.text || (c.period && c.period.src) || '',
+                };
+              }
+            } else if (!asksHeldEventInWindow && !deadlineWin.isBreakWindow && ent.applyPer) {
+              const ap = ent.applyPer;
+              if (!c.period || c.period.endISO !== ap.end) {
+                const dLeft = Math.max(0, A.dnum(ap.end) - todayNum);
+                const apStartTxt = ap.start ? A.fmt(ap.start, today) : '';
+                const apEndTxt = A.fmt(ap.end, today) + (ap.end_time ? (' ' + ap.end_time) : '');
+                c.period = {
+                  startISO: ap.start || null,
+                  endISO: ap.end,
+                  endTime: ap.end_time || '',
+                  label: ap.label || '신청기간',
+                  text: apStartTxt ? (apStartTxt + ' ~ ' + apEndTxt) : (apEndTxt + '까지'),
+                  src: ap.text || (c.period && c.period.src) || '',
+                };
+                c.status = {
+                  state: 'open',
+                  label: dLeft === 0 ? '오늘 마감' : ('신청 중 · D-' + dLeft),
+                  days: dLeft,
+                  uncertain: false,
+                  why: '',
+                };
+              }
             }
           }
           return cardsArr;
         };
 
-        const fullWeekCards = annotateHeldEventCards(
-          await hydrateDocsAndBuildCards(matchedDocs.map(function (x) { return x.d; }), today, hm, normQ),
+        const hydrateQueryHint = (!asksHeldEventInWindow && !deadlineWin.isBreakWindow) ? '' : normQ;
+        const fullWeekCards = annotateWindowCards(
+          await hydrateDocsAndBuildCards(matchedDocs.map(function (x) { return x.d; }), today, hm, hydrateQueryHint),
           matchedDocs
         );
         const showExtraRef = (fullWeekCards.length === 0 || (wantsScholarship && !wantsContest)) && otherOpenDocs.length > 0;
         const extraOpenCards = showExtraRef
-          ? annotateHeldEventCards(
-              await hydrateDocsAndBuildCards(otherOpenDocs.slice(0, 5).map(function (x) { return x.d; }), today, hm, normQ),
+          ? annotateWindowCards(
+              await hydrateDocsAndBuildCards(otherOpenDocs.slice(0, 5).map(function (x) { return x.d; }), today, hm, hydrateQueryHint),
               otherOpenDocs.slice(0, 5)
             )
           : [];
@@ -2272,15 +2319,18 @@
               : (reqBoard || (wantsScholarship && !wantsContest ? '전체 게시판 장학 분야' : (wantsContest && !wantsScholarship ? '공모전·경진대회 분야' : (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '전체 공지')))));
         const actionNoun = deadlineWin.isBreakWindow ? '개최 예정이거나 현재 모집 중인' : (asksHeldEventInWindow ? '개최·진행 일정이 걸친' : '마감되는');
         const breakCriterionPrefix = deadlineWin.isBreakWindow
-          ? ('[학사력 구간 기준] ‘방학’은 한국항공대 학사력 기준 ' + deadlineWin.breakSeason + '(' + deadlineWin.breakRawSpan + ', 종강 후~개강 전) 구간으로 해석해 조회했어요(다른 계절 방학을 찾으시면 ‘여름방학’ 또는 ‘동계방학’으로 지정해 주세요). ')
+          ? ('[학사력 구간 기준] 한국항공대 학사력 기준 ' + deadlineWin.breakSeason + '(' + deadlineWin.breakRawSpan + ', 종강 후~개강 전) 구간으로 조회했어요. ')
           : '';
 
         if (fullWeekCards.length === 0) {
-          let zeroAns = breakCriterionPrefix + '[일정 조회 결과] ' + deadlineWin.label + ' 구간에 ' + actionNoun + ' ' + scopeName + ' 공지는 0건입니다.';
+          const isFarFutureBreak = Boolean(deadlineWin.isBreakWindow && deadlineWin.startNum > todayNum + 60);
+          let zeroAns = isFarFutureBreak
+            ? (breakCriterionPrefix + '[미게시·조기 조회] 요청하신 ' + deadlineWin.label + '은 시작 시점까지 기간이 많이 남아 아직 모집 공고가 올라오지 않은 상태입니다(현재 등록 0건 · 보통 방학 시작 1~2개월 전부터 공지가 게시됩니다).')
+            : (breakCriterionPrefix + '[일정 조회 결과] ' + deadlineWin.label + ' 구간에 ' + actionNoun + ' ' + scopeName + ' 공지는 0건입니다.');
           if (extraOpenCards.length) {
             zeroAns += asksHeldEventInWindow
-              ? (' [타 일정 참고] 요청하신 구간 외 다른 날짜에 개최 일정이 잡힌 관련 행사·특강 ' + extraOpenCards.length + '건은 아래 참고 목록에 분리해 두었습니다(사전 신청 마감 여부는 각 카드 상태 배지를 확인해 주세요).')
-              : (' [타 일정 참고] 요청하신 날짜 구간 외 현재 신청 가능한 관련 공지 ' + extraOpenCards.length + '건은 아래 별도 참고 목록에서 마감일을 구분해 확인할 수 있습니다.');
+              ? (' [타 일정 참고] 구간 외 다른 날짜에 개최 예정인 행사·특강 ' + extraOpenCards.length + '건을 아래에 분리했습니다(신청 마감 여부는 각 카드 배지 확인).')
+              : (' [타 일정 참고] 구간 외 현재 신청 가능한 관련 공지 ' + extraOpenCards.length + '건을 아래 참고 목록에 분리했습니다.');
           }
           return {
             kind: 'list0',
@@ -2305,12 +2355,12 @@
           };
         }
 
-        let listAns = breakCriterionPrefix + '[일정 조회 결과] ' + deadlineWin.label + (deadlineWin.isBreakWindow ? ' 진행·모집 기준, ' : (asksHeldEventInWindow ? ' 개최·진행 기준, ' : ' 마감 기준, ')) + scopeName + '에서 총 ' + fullWeekCards.length + '건을 일정 순으로 찾았어요(동일 제목 중복 공지 통합).';
+        let listAns = breakCriterionPrefix + '[일정 조회 결과] ' + deadlineWin.label + (deadlineWin.isBreakWindow ? ' 진행·모집 ' : (asksHeldEventInWindow ? ' 개최·진행 ' : ' 마감 ')) + scopeName + ' 총 ' + fullWeekCards.length + '건(중복 통합)';
         if (fullWeekCards.length > 8) {
-          listAns += ' (상위 8건 우선 표시 · 아래 전체 보기 버튼으로 ' + fullWeekCards.length + '건 모두 확인 가능)';
+          listAns += ' [표시 범위] 상위 8건 우선 표시 · 하단 전체 보기로 총 ' + fullWeekCards.length + '건 열람 가능';
         }
         if (extraOpenCards.length) {
-          listAns += ' [타 일정 참고] 요청하신 구간(' + deadlineWin.label + ') 외 다른 날짜에 마감되는 신청 가능 장학 공지 ' + extraOpenCards.length + '건도 아래 참고 목록에 분리해 안내해 드려요.';
+          listAns += ' [타 일정 참고] 구간 외 다른 날짜 마감 신청 가능 공지 ' + extraOpenCards.length + '건은 아래 참고 목록에 분리';
         }
 
         const initialCards = fullWeekCards.slice(0, 8);

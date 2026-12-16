@@ -2981,7 +2981,7 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="./kau-bridge.js?v=7"></script>
+  <script src="./kau-bridge.js?v=8"></script>
   <script>
     (function () {
       'use strict';
@@ -4278,11 +4278,11 @@
               : primaryCards.length
           ));
         }
-        const CLAUSE_SPLIT_RE = /\s*(?=\[(?:자격|신청|카드|비용|혜택|세부|첨부|현재|최근|참고|공지|제도|동시|추가|미게시|이번|일정|타 일정|상시|생활관비)[^\]]{0,26}\])/g;
+        const CLAUSE_SPLIT_RE = /\s*(?=\[(?:자격|신청|카드|비용|혜택|세부|첨부|현재|최근|참고|공지|제도|동시|추가|미게시|이번|일정|타 일정|상시|생활관비|표시|학사력)[^\]]{0,26}\])/g;
         const clauseParts = String(proseText || '').split(CLAUSE_SPLIT_RE).map(s => s.trim()).filter(Boolean);
         if (briefNode) {
           wrap.appendChild(briefNode);
-        } else if (clauseParts.length >= 2) {
+        } else if (clauseParts.length >= 2 || (clauseParts.length === 1 && /^\[[^\]]+\]/.test(clauseParts[0]))) {
           const listBox = el('div', { class: 'editorial-clause-list editorial-prose' });
           clauseParts.forEach(seg => {
             const mSeg = seg.match(/^\[([^\]]+)\]\s*:?\s*(.*)$/);
