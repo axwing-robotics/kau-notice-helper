@@ -44,6 +44,7 @@
 
   const DEFAULT_CONTACT = {
     dept: '한국항공대학교 대표안내',
+    displayDept: '한국항공대(대표안내)',
     org: '한국항공대학교',
     phone: '02-300-0114',
     tel: '02-300-0114',
@@ -174,10 +175,14 @@
     { re: /수강|계절학기|수업|폐강|재수강|복수전공|부전공|복전|다전공|전과|학점/, dept: '교무팀', hint: '수업' },
     { re: /성적|시험|강의평가/, dept: '교무팀', hint: '성적' },
     { re: /교무팀/, dept: '교무팀', hint: '' },
-    { re: /장학|국가장학|국장|학자금|대출|근로|동아리|학생회|봉사|학생증|학생지원팀/, dept: '학생지원팀', hint: '장학' },
+    { re: /국가장학|국장|은익장학/, dept: '학생지원팀', hint: '국가장학' },
+    { re: /근로|학자금|대출|중복지원/, dept: '학생지원팀', hint: '국가근로장학' },
+    { re: /동아리|학생회|봉사|학생증|학생지원팀/, dept: '학생지원팀', hint: '동아리' },
+    { re: /장학/, dept: '학생지원팀', hint: '교내장학' },
     { re: /어학연수|교환학생|유학|국제|해외|산동|외국인|아웃바운드|단기과정|국제교류/, dept: '국제교류팀', hint: '아웃바운드' },
     { re: /공모전|경진대회|빌더스|비교과|학습|튜터링|멘토링|스피치|미래교육|교수학습/, dept: '미래교육혁신원', hint: '프로그램' },
-    { re: /취업|창업|진로|채용|인턴|리크루팅|일자리/, dept: '대학일자리플러스센터', hint: '취·창업' },
+    { re: /창업/, dept: '대학일자리플러스센터', hint: '창업' },
+    { re: /취업|진로|채용|인턴|리크루팅|일자리|직무코칭/, dept: '대학일자리플러스센터', hint: '취업 지원' },
     { re: /현장실습/, dept: '현장실습지원센터', hint: '현장실습' },
     { re: /드론|마이크로디그리|마디|혁신융합/, dept: '항공드론사업단', hint: '교과운영' },
     { re: /등록금|분할|납부|환불|재무팀/, dept: '재무팀', hint: '등록금' },
@@ -345,14 +350,14 @@
     '어디', '어디서', '어디로', '어디가', '어디가야', '방법', '절차', '어떻게', '어떡해', '어떡해요', '어떡함',
     '알려줘', '알려주세요', '보여줘', '골라줘', '모아줘', '찾아줘', '확인', '확인해', '확인함',
     '뭐야', '뭔가요', '뭐뭐', '뭐있어', '뭐있어요', '있어', '있나', '있나요', '가능', '가능해', '가능한', '가능한가',
-    '해도', '돼', '돼요', '되나', '되나요', '될까', '할수', '있는', '열려', '열린',
-    '지금', '현재', '오늘', '금일', '당일', '내일', '익일', '모레', '글피', '이번', '이번주', '금주', '다음주', '차주', '이번달', '이달', '금월', '다음달', '내년', '올해', '작년', '일주일', '안에', '이내', '내에',
+    '해도', '돼', '돼요', '되나', '되나요', '될까', '할수', '있는', '열려', '열린', '하는', '되는',
+    '지금', '현재', '오늘', '금일', '당일', '내일', '익일', '모레', '글피', '주말', '주말까지', '이번주말', '이번', '다음', '달', '주', '이번주', '금주', '다음주', '차주', '이번달', '이달', '금월', '다음달', '내달', '내년', '올해', '작년', '일주일', '안에', '이내', '내에',
     '한국항공대', '한국항공대학교', '항공대', '학교', '일반공지', '학사공지', '행사공지', '타대학',
     '장학대출공지', '전체', '전부', '모두', '중에', '중에서', '관련', '대한',
     '얼마', '얼마나', '남았어', '남았나', '시간', '차이', '같아', '같은지', '비교', '달라', '달라요',
     '자격', '대상', '대상자', '비용', '참가비', '교육비', '수강료', '변경', '취소', '취소하려면',
     '추가', '놓치면', '놓쳤는데', '학년', '학년인데', '가능한지', '어디가야', '가야', '동계', '하계', '겨울', '여름',
-    '뽑아', '뽑아요', '봐요', '들어야', '해요', '해야', '해야됨', '해야돼', '해야돼요', '신청해야됨', '신청해야돼요',
+    '뽑아', '뽑아요', '봐요', '들어야', '해요', '해야', '해야됨', '해야돼', '해야돼요', '신청해야', '접수해야', '제출해야', '지원해야', '신청해야됨', '신청해야돼요',
     '새내기', '신입생', '재학생', '휴학생', '편입생', '수료생', '졸업예정자', '초과학기생', '대학원생',
     '휴학중', '휴학중에', '휴학중인데', '군휴학중', '군휴학중인데', '재학중', '재학중인데', '복학예정', '복학예정인데', '졸업예정', '졸업예정인데', '초과학기', '초과학기인데',
     '전역', '전역일', '전역하고', '입영통지서', '동시', '동시에', '함께',
@@ -482,10 +487,12 @@
     }
 
     const raw = normalizeColloquialQuery(extractQueryText(queryOrBoard));
+    const userQOnly = normalizeColloquialQuery(typeof queryOrBoard === 'object' && queryOrBoard ? (queryOrBoard.q || queryOrBoard.query || '') : raw).toLowerCase();
+    const userQCompact = userQOnly.replace(/\s+/g, '');
     const lower = raw.toLowerCase();
     const compact = lower.replace(/\s+/g, '');
-    const tokens = extractSubjectTokens(raw);
-    const directDeptAsk = /(전화|번호|연락처|직통)/.test(lower) && !/(휴학|복학|수강|졸업|장학|어학)/.test(lower);
+    const tokens = extractSubjectTokens(userQOnly || raw);
+    const directDeptAsk = /(전화|번호|연락처|직통)/.test(userQOnly || lower) && !/(휴학|복학|수강|졸업|장학|어학)/.test(userQOnly || lower);
 
     const scores = new Map();
     const hints = new Map();
@@ -499,8 +506,10 @@
     for (let i = 0; i < allKeys.length; i++) {
       const k = allKeys[i];
       const kc = k.toLowerCase().replace(/\s+/g, '');
-      if (kc && compact.indexOf(kc) >= 0) {
-        bump(k, 35, '');
+      if (kc && userQCompact.indexOf(kc) >= 0) {
+        bump(k, 45, '');
+      } else if (kc && compact.indexOf(kc) >= 0) {
+        bump(k, 14, '');
       }
       const entry = contacts[k];
       if (entry && Array.isArray(entry.rows) && tokens.length) {
@@ -517,8 +526,10 @@
 
     for (let i = 0; i < ADVISOR_TOPIC_RULES.length; i++) {
       const rule = ADVISOR_TOPIC_RULES[i];
-      if (rule.re.test(lower)) {
-        bump(rule.dept, 20 - Math.min(8, i * 0.3), rule.hint);
+      if (userQOnly && rule.re.test(userQOnly)) {
+        bump(rule.dept, 34 - Math.min(8, i * 0.3), rule.hint);
+      } else if (rule.re.test(lower)) {
+        bump(rule.dept, 12 - Math.min(6, i * 0.2), rule.hint);
       }
     }
 
@@ -1119,17 +1130,26 @@
     return conds;
   }
 
+  function formatAdvisorCite(advisorContacts, fallbackLabel) {
+    const list = Array.isArray(advisorContacts) ? advisorContacts : [];
+    if (list[0] && list[0].phone) {
+      return (list[0].displayDept || list[0].dept || '담당 부서') + '(' + list[0].phone + ')';
+    }
+    return fallbackLabel || '담당 행정부서';
+  }
+
   /* Non-mutually-exclusive Multi-Facet Checklist Extractor:
    * Evaluates every sub-question (caller status/eligibility, where/how/online/card, cost, benefits/credits, policy/rules/penalties, attachments)
-   * using ONLY verbatim corpus excerpts, official portal menus, and structured 1:1 clause tags.
+   * using ONLY verbatim corpus excerpts, official portal menus, and Single-Source-of-Truth advisorContacts phone numbers.
    */
-  function synthesizeFacetInsightWithMeta(rawQ, targetCards, today, portalMenus, sessionHints) {
+  function synthesizeFacetInsightWithMeta(rawQ, targetCards, today, portalMenus, sessionHints, advisorContacts) {
     const q = String(rawQ || '');
     const notices = (targetCards || []).filter(function (c) { return c && c.kind !== 'menu'; });
     const menus = Array.isArray(portalMenus) ? portalMenus : [];
     const top = notices[0] || null;
     const hints = Array.isArray(sessionHints) ? sessionHints : [];
     const callerConds = extractCallerConditions(q);
+    const officeCite = formatAdvisorCite(advisorContacts, '담당 행정부서');
 
     const meta = {
       text: '',
@@ -1243,11 +1263,11 @@
           } else {
             meta.statusConditionUnconfirmed = true;
             if (cc.key === 'leave' && /복학생|복학\s*예정/.test(titleAndJoined)) {
-              parts.push('[휴학 신분 주의 · 확인 필수] 발췌문에는 ‘복학생(복학예정자)’이 명시되어 있으나 해당 학기 미복학(계속 휴학 중) 상태에서의 신청·수혜 허용 여부는 확정되어 있지 않습니다. 신청 가능으로 단정하지 마시고 원문 공지 및 한국장학재단(1599-2000)·학생지원팀(02-300-0023)에 반드시 확인해 주세요.');
+              parts.push('[휴학 신분 주의 · 확인 필수] 발췌문에는 ‘복학생(복학예정자)’이 명시되어 있으나 해당 학기 미복학(계속 휴학 중) 상태에서의 신청·수혜 허용 여부는 확정되어 있지 않습니다. 신청 가능으로 단정하지 마시고 원문 공지 및 ' + (/국가장학|학자금/.test(q) ? ('한국장학재단(1599-2000) · ' + officeCite) : officeCite) + '에 반드시 확인해 주세요.');
             } else if (cc.key === 'freshman' && /학부생|재학생/.test(titleAndJoined)) {
-              parts.push('[신입생(새내기) 자격 확인 필요] 공지는 학부생·재학생 기준으로 안내되어 있으나, 입학 전 예비 신입생 또는 1학년 신규 지원 허용 여부는 발췌문(360자)에 별도 명시가 없으므로 첨부 모집요강 및 담당 부서에서 확인이 필요합니다.');
+              parts.push('[신입생(새내기) 자격 확인 필요] 공지는 학부생·재학생 기준으로 안내되어 있으나, 입학 전 예비 신입생 또는 1학년 신규 지원 허용 여부는 발췌문(360자)에 별도 명시가 없으므로 첨부 모집요강 및 ' + officeCite + '에서 확인이 필요합니다.');
             } else {
-              parts.push('[신분·자격 확인 필요] 문의하신 ‘' + cc.label + '’ 신분의 신청 가능 여부는 공지 요약 발췌문(360자)에 명시되어 있지 않아 단정할 수 없습니다. 원문·첨부 모집요강 또는 담당 행정실에서 반드시 확인해 주세요.');
+              parts.push('[신분·자격 확인 필요] 문의하신 ‘' + cc.label + '’ 신분의 신청 가능 여부는 공지 요약 발췌문(360자)에 명시되어 있지 않아 단정할 수 없습니다. 원문·첨부 모집요강 또는 ' + officeCite + '에서 반드시 확인해 주세요.');
             }
           }
         });
@@ -1295,10 +1315,10 @@
         parts.push('[신청·절차 확인] 세부 신청 경로·장소는 본문 발췌(360자)에 모두 담기지 않았으니 아래 원문 보기에서 확인해 주세요.');
       }
       if (/인터넷으로|온라인으로/.test(q) && !/인터넷|온라인|포털|시스템|구글폼|이메일/.test(fallbackHow.join(' '))) {
-        parts.push('[인터넷·온라인 발급 가부] 공개 공지 요약 발췌문에는 온라인 발급 시스템 세부 문구가 별도 수록되어 있지 않아 임의 단정하지 않으며, 아래 ‘' + (menus[0] ? menus[0].title : '증명서·학사 안내') + '’ 공식 메뉴 바로가기에서 인터넷·무인발급 절차를 즉시 확인하거나 교무팀(학적·증명서 02-300-0457)으로 문의할 수 있습니다.');
+        parts.push('[인터넷·온라인 발급 가부] 공개 공지 요약 발췌문에는 온라인 발급 시스템 세부 문구가 별도 수록되어 있지 않아 임의 단정하지 않으며, 아래 ‘' + (menus[0] ? menus[0].title : '증명서·학사 안내') + '’ 공식 메뉴 바로가기에서 발급 절차를 확인하거나 ' + officeCite + '으로 문의할 수 있습니다.');
       }
       if (/카드로/.test(q) && !/카드/.test(fallbackHow.join(' '))) {
-        parts.push('[카드 납부 가부] 공지 발췌문에는 계좌·뱅킹 수납 방식만 기재되어 있고 신용카드 납부 가능 여부는 명시되어 있지 않습니다(카드 수납 허용 여부는 ‘' + (menus[0] ? menus[0].title : '등록 안내') + '’ 공식 메뉴 또는 재무팀 02-300-0033에서 확인 필요).');
+        parts.push('[카드 납부 가부] 공지 발췌문에는 계좌·뱅킹 수납 방식만 기재되어 있고 신용카드 납부 가능 여부는 명시되어 있지 않습니다(카드 수납 허용 여부는 ‘' + (menus[0] ? menus[0].title : '등록 안내') + '’ 공식 메뉴 또는 ' + officeCite + '에서 확인 필요).');
       }
     }
 
@@ -1330,17 +1350,17 @@
         parts.push('[규정·대처 발췌] “' + ruleLines.join(' / ') + '”.');
       }
       if (/중복지원/.test(q) && /반환|상환/.test(ruleLines.join(' '))) {
-        parts.push('[대처 안내] 동일 학기 등록금 범위를 초과한 학자금(대출·장학) 초과분은 반환(상환)하여 해소해야 향후 장학·대출 제한을 피할 수 있으니, 원문 링크 및 한국장학재단(1599-2000)·학생지원팀(02-300-0023)에서 본인 중복지원 내역을 확인해 주세요.');
+        parts.push('[대처 안내] 동일 학기 등록금 범위를 초과한 학자금(대출·장학) 초과분은 반환(상환)하여 해소해야 향후 장학·대출 제한을 피할 수 있으니, 원문 링크 및 한국장학재단(1599-2000) · ' + officeCite + '에서 본인 중복지원 내역을 확인해 주세요.');
       } else if (/휴학\s*중.*수강|전역하고\s*바로|전역일.*안\s*맞/.test(q) || (hints.indexOf('military_leave') >= 0 && /수강|계절학기/.test(q))) {
-        parts.push('[군휴학·수강 학칙 확인] 군휴학 중·전역 예정자의 사전 수강신청·계절학기 이수 및 전역일 불일치 예외 허용 여부는 복학 승인 시점과 학칙에 따라 달라지므로 발췌문만으로 단정하지 않습니다. 교무팀(학적 02-300-0457 · 수업 02-300-0364) 및 ‘휴복학’ 공식 메뉴에서 확인해 주세요.');
+        parts.push('[군휴학·수강 학칙 확인] 군휴학 중·전역 예정자의 사전 수강신청·계절학기 이수 및 전역일 불일치 예외 허용 여부는 복학 승인 시점과 학칙에 따라 달라지므로 발췌문만으로 단정하지 않습니다. ' + officeCite + ' 및 ‘휴복학’ 공식 메뉴에서 확인해 주세요.');
       } else if (/2학기에도\s*새로|새로\s*뽑아/.test(q) && notices.some(function (c) { return /2학기.*모집|동계.*모집/.test(c.title || ''); })) {
-        parts.push('[학기별 모집 확인] 한국항공대 공지 이력상 1학기·하계방학·2학기(‘2026학년도 2학기 생활관생 모집(재학생)’ 등)·동계방학마다 생활관생 모집 공지가 별도로 게시되어 선발하며, 세부 선발 기준은 생활관 공식 메뉴 및 행정실(02-300-0434)에서 확인해 주세요.');
+        parts.push('[학기별 모집 확인] 한국항공대 공지 이력상 1학기·하계방학·2학기(‘2026학년도 2학기 생활관생 모집(재학생)’ 등)·동계방학마다 생활관생 모집 공지가 별도로 게시되어 선발하며, 세부 선발 기준은 생활관 공식 메뉴 및 ' + officeCite + '에서 확인해 주세요.');
       } else if (/안\s*하면\s*어떻|불이익/.test(q) && !/불이익|과태료|처벌|제외/.test(ruleLines.join(' '))) {
-        parts.push('[미신고·미이행 시 영향 확인] 기한 내 미신고·미이행 시 세부 불이익(편성 제외·훈련 부과 등)은 공지 요약 발췌문(360자)에 수록되어 있지 않아 임의 단정하지 않으므로, 원문 첨부 안내문 또는 담당 부서(예비군대대 학생회관 209호 · 02-300-0267 등)에 확인해 주세요.');
+        parts.push('[미신고·미이행 시 영향 확인] 기한 내 미신고·미이행 시 세부 불이익은 공지 요약 발췌문(360자)에 수록되어 있지 않아 임의 단정하지 않으므로, 원문 첨부 안내문 또는 ' + officeCite + '에 확인해 주세요.');
       } else if (/신청\s*안\s*하면\s*못/.test(q) && !/현장\s*접수/.test(ruleLines.join(' '))) {
-        parts.push('[사전 미신청 참석 가부] 교내 특강·비교과는 구글폼·역량관리시스템 사전 신청 필수 행사와 현장 접수 병행 행사가 프로그램별로 다르므로, 개별 특강 공지 원문 또는 대학일자리플러스센터(02-300-0027)에서 현장 참석 허용 여부를 확인해야 합니다.');
+        parts.push('[사전 미신청 참석 가부] 공개 공지 요약 발췌문에는 사전 미신청자 현장 참석 허용 여부에 관한 공통 규정이 수록되어 있지 않아 임의 추정하지 않으므로, 개별 행사 공지 원문 또는 ' + officeCite + '에서 확인해 주세요.');
       } else if (!ruleLines.length) {
-        parts.push('[세부 규정 확인] 문의하신 세부 학칙·예외 조건은 공지 요약 발췌문(360자)에 명시되어 있지 않아 단정하지 않습니다. 아래 공식 메뉴 또는 담당 행정실 직통 번호로 확인해 주세요.');
+        parts.push('[세부 규정 확인] 문의하신 세부 학칙·예외 조건은 공지 요약 발췌문(360자)에 명시되어 있지 않아 단정하지 않습니다. 아래 공식 메뉴 또는 ' + officeCite + '로 확인해 주세요.');
       }
     }
 
@@ -1653,7 +1673,8 @@
         const topH = hydrated[0] || prevCard;
         const seedForHelpers = rawQ + ' ' + (topH ? (topH.title || '') : '');
         const followMenus = matchPortalMenus(seedForHelpers);
-        const facetMeta = synthesizeFacetInsightWithMeta(rawQ, hydrated, today, followMenus, opt.sessionHints);
+        const followAdvisors = matchAdvisorContacts({ q: seedForHelpers, cards: hydrated });
+        const facetMeta = synthesizeFacetInsightWithMeta(rawQ, hydrated, today, followMenus, opt.sessionHints, followAdvisors);
         const facetAns = facetMeta.text;
         const fallbackAns = topH
           ? ('직전 질문 공지(‘' + (topH.title || '') + '’) 기준 안내입니다. 세부 사항은 아래 원문 보기와 발췌·부서 패널에서 확인해 주세요.')
@@ -1673,7 +1694,7 @@
           external: [],
           bestOther: null,
           rows: [],
-          advisorContacts: matchAdvisorContacts({ q: seedForHelpers, cards: hydrated }),
+          advisorContacts: followAdvisors,
           portalMenus: followMenus,
         };
       }
@@ -1682,8 +1703,8 @@
       const normQ = normalizeColloquialQuery(rawQ);
       const subjectTokens = extractSubjectTokens(normQ);
       const asksOpenAll = (
-        /(지금|현재|오늘|금일|내일|익일|모레|글피|\d{1,2}\s*일|이번\s*주|금주|일주일|다음\s*주|차주|이번\s*달|이달|\d{1,2}\s*(?:월|\/)\s*\d{1,2}).*(신청|접수|마감|열려|가능)/.test(normQ) &&
-        /(공지|일반공지|학사공지|장학|행사공지|것|거|전체|다|모두|뭐)/.test(normQ)
+        /(지금|현재|오늘|금일|내일|익일|모레|글피|이번\s*주말|주말|\d{1,2}\s*일|이번\s*주|금주|일주일|다음\s*주|차주|이번\s*달|이달|다음\s*달|내달|\d{1,2}\s*(?:월|\/)\s*\d{1,2}).*(신청|접수|마감|열려|가능|해야)/.test(normQ) &&
+        /(공지|일반공지|학사공지|장학|행사공지|것|거|전체|다|모두|뭐|있어|있나)/.test(normQ)
       );
       if (!subjectTokens.length && !asksOpenAll && !/(전화|번호|연락처|직통)/.test(normQ)) {
         return {
@@ -1737,6 +1758,7 @@
         const topB = cardsB[0] || null;
 
         if (topA && topB) {
+          const cutoff5yCmp = String((Number(String(today).slice(0, 4)) || 2026) - 5) + String(today).slice(4, 10);
           const mergedCards = [];
           const seenIds = new Set();
           [
@@ -1748,8 +1770,13 @@
             cardsA[1],
             cardsB[1]
           ].forEach(function (c) {
-            if (c && !seenIds.has(c.id)) { seenIds.add(c.id); mergedCards.push(c); }
+            if (!c || seenIds.has(c.id)) return;
+            if (c.kind !== 'menu' && String(c.date || '') < cutoff5yCmp && mergedCards.length >= 2) return;
+            seenIds.add(c.id);
+            mergedCards.push(c);
           });
+          const cmpAdvisors = matchAdvisorContacts({ q: normQ, cards: mergedCards });
+          const cmpOfficeCite = formatAdvisorCite(cmpAdvisors, '교무팀(02-300-0011)');
 
           let cmpAns = '';
           if (topA.id === topB.id && !cmp.wantsOverlapCheck) {
@@ -1809,16 +1836,16 @@
               }
 
               if (overlapPool.length) {
-                cmpAns += ' [병행·중복 학점인정 근거] ‘' + overlapPool[0].title + '’ 발췌문상 “' + overlapPool[0].ln + '”으로 안내되어 있습니다. ' + schedRelation + '단, 사업단·세부 과정별 예외 인정 범위는 원문 요강 및 담당 부서에서 최종 확인해 주세요.';
+                cmpAns += ' [병행·중복 학점인정 근거] ‘' + overlapPool[0].title + '’ 발췌문상 “' + overlapPool[0].ln + '”으로 안내되어 있습니다. ' + schedRelation + '단, 사업단·세부 과정별 예외 인정 범위는 원문 요강 및 ' + cmpOfficeCite + '에서 최종 확인해 주세요.';
               } else {
-                cmpAns += ' [동시 신청·병행 가부] ' + schedRelation + '두 제도의 동시 신청 가능 여부나 학적 처리 선후 제한은 공지 요약 발췌문(360자)에 명시되어 있지 않아 임의 단정하지 않으므로, 공식 메뉴(‘' + ((menusA[0] && menusA[0].title) || (menusB[0] && menusB[0].title) || '다전공 및 전과') + '’) 및 교무팀(수업·다전공 02-300-0364)에서 반드시 확인해 주세요.';
+                cmpAns += ' [동시 신청·병행 가부] ' + schedRelation + '두 제도의 동시 신청 가능 여부나 학적 처리 선후 제한은 공지 요약 발췌문(360자)에 명시되어 있지 않아 임의 단정하지 않으므로, 공식 메뉴(‘' + ((menusA[0] && menusA[0].title) || (menusB[0] && menusB[0].title) || '다전공 및 전과') + '’) 및 ' + cmpOfficeCite + '에서 반드시 확인해 주세요.';
               }
             } else if (cmp.wantsProcedure) {
               if (menusA[0] && menusB[0] && menusA[0].url !== menusB[0].url) {
                 cmpAns += ' [제도 구분 요약] 한국항공대 공식 학사 안내 기준 ‘' + cmp.labelA + '’은 ‘' + (menusA[0].path || menusA[0].title) + '’(개별 교과목 단위)이고, ‘' + cmp.labelB + '’은 ‘' + (menusB[0].path || menusB[0].title) + '’(학기 단위 학적 제도)로 구분됩니다.';
               }
               if (/성적|반영/.test(rawQ)) {
-                cmpAns += ' [성적 반영 상한 확인] 과목 재수강 시 최고 성적 상한 및 성적표 표기 세칙은 공지 요약 발췌문(360자)에 수록되어 있지 않으므로 아래 ‘' + ((menusA[0] && menusA[0].title) || '재수강') + '’ 공식 메뉴 또는 교무팀(시험·성적 02-300-0014)에서 확인해 주세요.';
+                cmpAns += ' [성적 반영 상한 확인] 과목 재수강 시 최고 성적 상한 및 성적표 표기 세칙은 공지 요약 발췌문(360자)에 수록되어 있지 않으므로 아래 ‘' + ((menusA[0] && menusA[0].title) || '재수강') + '’ 공식 메뉴 또는 ' + cmpOfficeCite + '에서 확인해 주세요.';
               }
             }
           }
@@ -1840,32 +1867,43 @@
             external: [],
             bestOther: null,
             rows: [],
-            advisorContacts: matchAdvisorContacts({ q: normQ, cards: mergedCards }),
+            advisorContacts: cmpAdvisors,
             portalMenus: mergedMenus.slice(0, 2),
           };
         }
       }
 
-      // 6. Universal Relative-Date & Calendar Deadline Window Filter (오늘/내일/모레/N일 이내/이번 주/다음 주/이번 달/MM월 DD일 마감)
+      // 6. Universal Relative-Date & Calendar Interval Deadline Filter (오늘/내일/모레/이번 주말/주말까지/N일 이내/이번 주/다음 주/이번 달/다음 달/MM월 DD일 + 마감 or ~까지 신청해야)
       const isRemainingHoursAsk = /(몇\s*시간|몇\s*분|얼마나)\s*남았/.test(rawQ);
+      const hasDeadlinePredicate = /마감|종료|끝나|(?:까지|안에|이내에)\s*(?:신청|접수|제출|지원)/.test(rawQ);
       let deadlineWin = null;
-      if (!isRemainingHoursAsk && /마감/.test(normQ)) {
+      if (!isRemainingHoursAsk && hasDeadlinePredicate && !/대관/.test(rawQ)) {
         const todayNum = A.dnum(today);
         const fmtMd = function (iso) { return String(iso).slice(5).replace('-', '/'); };
+        const dow = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=Sun..6=Sat
+        const daysToSat = dow === 0 ? 0 : (6 - dow);
+        const daysToSun = dow === 0 ? 0 : (7 - dow);
         const nDayMatch = rawQ.match(/(\d{1,2})\s*일\s*(?:안|이내|내)/);
-        const expDateMatch = rawQ.match(/(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?(?:에|까지)?\s*마감/);
+        const expDateMatch = rawQ.match(/(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?(?:에|까지)?\s*(?:마감|신청|접수|제출)/);
 
-        if (/(오늘|금일|당일)\s*마감|마감.*(오늘|금일)/.test(rawQ)) {
+        if (/(오늘|금일|당일)\s*(?:까지\s*)?(?:마감|신청|접수|제출)|마감.*(오늘|금일)/.test(rawQ)) {
           deadlineWin = { startNum: todayNum, endNum: todayNum, label: '오늘(' + fmtMd(today) + ')', singleDay: true };
-        } else if (/(내일(?!\s*배움)|익일)\s*마감|마감.*(내일(?!\s*배움)|익일)/.test(rawQ)) {
+        } else if (/(내일(?!\s*배움)|익일)\s*(?:까지\s*)?(?:마감|신청|접수|제출)|마감.*(내일(?!\s*배움)|익일)/.test(rawQ)) {
           const tmrIso = A.fromNum(todayNum + 1);
           deadlineWin = { startNum: todayNum + 1, endNum: todayNum + 1, label: '내일(' + fmtMd(tmrIso) + ')', singleDay: true };
-        } else if (/모레\s*마감|마감.*모레/.test(rawQ)) {
+        } else if (/모레\s*(?:까지\s*)?(?:마감|신청|접수|제출)|마감.*모레/.test(rawQ)) {
           const d2Iso = A.fromNum(todayNum + 2);
           deadlineWin = { startNum: todayNum + 2, endNum: todayNum + 2, label: '모레(' + fmtMd(d2Iso) + ')', singleDay: true };
-        } else if (/글피\s*마감|마감.*글피/.test(rawQ)) {
+        } else if (/글피\s*(?:까지\s*)?(?:마감|신청|접수|제출)|마감.*글피/.test(rawQ)) {
           const d3Iso = A.fromNum(todayNum + 3);
           deadlineWin = { startNum: todayNum + 3, endNum: todayNum + 3, label: '글피(' + fmtMd(d3Iso) + ')', singleDay: true };
+        } else if (/(?:이번\s*)?주말\s*까지/.test(rawQ)) {
+          const sunIso = A.fromNum(todayNum + daysToSun);
+          deadlineWin = { startNum: todayNum, endNum: todayNum + daysToSun, label: '이번 주말까지(' + fmtMd(today) + '~' + fmtMd(sunIso) + ')', singleDay: false };
+        } else if (/(?:이번\s*)?주말/.test(rawQ)) {
+          const satNum = todayNum + daysToSat;
+          const sunNum = todayNum + daysToSun;
+          deadlineWin = { startNum: satNum, endNum: sunNum, label: '이번 주말(' + fmtMd(A.fromNum(satNum)) + '~' + fmtMd(A.fromNum(sunNum)) + ')', singleDay: false };
         } else if (expDateMatch) {
           const yrPrefix = String(today).slice(0, 4);
           const mm = String(expDateMatch[1]).padStart(2, '0');
@@ -1877,23 +1915,31 @@
           const spanDays = Math.min(60, Math.max(0, Number(nDayMatch[1]) || 7));
           const endIso = A.fromNum(todayNum + spanDays);
           deadlineWin = { startNum: todayNum, endNum: todayNum + spanDays, label: spanDays + '일 이내(' + fmtMd(today) + '~' + fmtMd(endIso) + ')', singleDay: false };
-        } else if (/(이번\s*주|일주일(?:\s*안|\s*이내)?|금주).*마감/.test(normQ)) {
+        } else if (/(이번\s*주|일주일(?:\s*안|\s*이내)?|금주)/.test(normQ)) {
           const baseWeekRes = await loadedCtx.agent.askLazy(normQ, { today: today, hm: hm });
-          const winEndIso = (baseWeekRes && baseWeekRes.window && baseWeekRes.window.end) || A.fromNum(todayNum + 6);
+          const winEndIso = (baseWeekRes && baseWeekRes.window && baseWeekRes.window.end) || A.fromNum(todayNum + daysToSun);
           deadlineWin = { startNum: todayNum, endNum: A.dnum(winEndIso), label: fmtMd(today) + '~' + fmtMd(winEndIso), singleDay: false, isThisWeek: true };
-        } else if (/(다음\s*주|차주).*마감/.test(rawQ)) {
-          const dow = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=Sun..6=Sat
+        } else if (/(다음\s*주|차주)/.test(rawQ)) {
           const daysToNextMon = ((8 - (dow || 7)) % 7) || 7;
           const nStart = todayNum + daysToNextMon;
           const nEnd = nStart + 6;
           deadlineWin = { startNum: nStart, endNum: nEnd, label: '다음 주(' + fmtMd(A.fromNum(nStart)) + '~' + fmtMd(A.fromNum(nEnd)) + ')', singleDay: false };
-        } else if (/(이번\s*달|이달|금월).*마감/.test(rawQ)) {
+        } else if (/(이번\s*달|이달|금월)/.test(rawQ)) {
           const ym = String(today).slice(0, 7);
           const yr = Number(today.slice(0, 4));
           const mo = Number(today.slice(5, 7));
           const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
           const mEndIso = ym + '-' + String(lastDay).padStart(2, '0');
           deadlineWin = { startNum: todayNum, endNum: A.dnum(mEndIso), label: '이번 달(' + fmtMd(today) + '~' + fmtMd(mEndIso) + ')', singleDay: false };
+        } else if (/(다음\s*달|내달)/.test(rawQ)) {
+          let yr = Number(today.slice(0, 4));
+          let mo = Number(today.slice(5, 7)) + 1;
+          if (mo > 12) { yr += 1; mo = 1; }
+          const ymNext = yr + '-' + String(mo).padStart(2, '0');
+          const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+          const nStart = A.dnum(ymNext + '-01');
+          const nEnd = A.dnum(ymNext + '-' + String(lastDay).padStart(2, '0'));
+          deadlineWin = { startNum: nStart, endNum: nEnd, label: '다음 달(' + fmtMd(A.fromNum(nStart)) + '~' + fmtMd(A.fromNum(nEnd)) + ')', singleDay: false };
         }
       }
 
@@ -2156,23 +2202,33 @@
           return String(b.date || '').localeCompare(String(a.date || ''));
         });
 
-        // Prune noisy or unrelated secondary cards so low-relevance tail notices never clutter answers
+        // Prune noisy or unrelated secondary cards so low-relevance/old tail notices never clutter answers
         const leadNotice = pool.find(function (x) { return x && x.kind !== 'menu'; }) || null;
         if (leadNotice) {
           const leadTier = rankTier(leadNotice);
           const leadSpecHits = countExactSubjectHits(leadNotice.title, specTokens);
+          const has2026Notice = pool.some(function (x) { return x && x.kind !== 'menu' && String(x.date || '') >= cutoffCurYear; });
+          let closedKeepCnt = 0;
           const pruned = pool.filter(function (c) {
             if (!c) return false;
-            if (c.kind === 'menu' || c === leadNotice) return true;
-            if (!wantsCulturalEvent && /공연|음악회|콘서트|마술/.test(c.title || '')) return false;
-            if (preferNonExchange && !isPartnerUnivExchangeDoc(leadNotice.title || '') && isPartnerUnivExchangeDoc(c.title || '')) return false;
-            if (leadSpecHits >= 2 && countExactSubjectHits(c.title, specTokens) < leadSpecHits) return false;
-            if (rankTier(c) > leadTier + 2.45) return false;
+            if (c.kind === 'menu') return true;
+            if (c !== leadNotice) {
+              if (!wantsCulturalEvent && /공연|음악회|콘서트|마술/.test(c.title || '')) return false;
+              if (preferNonExchange && !isPartnerUnivExchangeDoc(leadNotice.title || '') && isPartnerUnivExchangeDoc(c.title || '')) return false;
+              if (leadSpecHits >= 2 && countExactSubjectHits(c.title, specTokens) < leadSpecHits) return false;
+              if (rankTier(c) > leadTier + 2.45) return false;
+              if (has2026Notice && String(c.date || '') < String(curYearNum - 1) + '-01-01') return false;
+            }
+            const stC = (c.status && c.status.state) || 'unknown';
+            if (stC === 'closed') {
+              closedKeepCnt += 1;
+              if (closedKeepCnt > 2) return false;
+            }
             return true;
           });
-          cards = pruned.slice(0, 5);
+          cards = pruned.slice(0, 4);
         } else {
-          cards = pool.slice(0, 5);
+          cards = pool.slice(0, 4);
         }
       }
 
@@ -2188,16 +2244,18 @@
           if (matchedMenus.length) {
             const menuCards = matchedMenus.map(buildMenuCardObject);
             const nonDup = cards.filter(function (c) { return !menuCards.some(function (mc) { return mc.id === c.id; }); });
-            cards = menuCards.concat(nonDup).slice(0, 5);
+            cards = menuCards.concat(nonDup).slice(0, 4);
           }
         } else {
           const rest = cards.filter(function (c) { return exactYSNotices.indexOf(c) < 0; });
-          cards = exactYSNotices.concat(rest).slice(0, 5);
+          cards = exactYSNotices.concat(rest).slice(0, 4);
         }
       }
 
-      // 9. Past-Only / Missing-Specific-Topic Detection & Multi-Facet Summary Construction
+      // 9. Past-Only / Missing-Specific-Topic Detection & Multi-Facet Summary Construction (Single-Source-of-Truth Office Phones)
       const portalMenus = matchPortalMenus(normQ);
+      const advisorContacts = matchAdvisorContacts({ q: normQ, cards: cards });
+      const officeCiteMain = formatAdvisorCite(advisorContacts, '담당 행정부서');
       const noticeOnlyCards = cards.filter(function (c) { return c && c.kind !== 'menu'; });
       const hasActiveOrUpcoming = noticeOnlyCards.some(function (c) {
         const st = c.status && c.status.state;
@@ -2210,7 +2268,7 @@
       const allClosedOnly = !unpostedTarget && r.kind !== 'list' && noticeOnlyCards.length > 0 && !hasActiveOrUpcoming && !hasInfoNotice;
       const cleanTopicLabel = specTokens.join(' ') || subjectTokens.join(' ') || '해당 주제';
 
-      const facetMeta = synthesizeFacetInsightWithMeta(rawQ, cards, asOf, portalMenus, opt.sessionHints);
+      const facetMeta = synthesizeFacetInsightWithMeta(rawQ, cards, asOf, portalMenus, opt.sessionHints, advisorContacts);
       const facetInsight = facetMeta.text;
       let answer = r.answer || '';
       const topNotice = noticeOnlyCards[0] || null;
@@ -2221,36 +2279,44 @@
         answer = facetInsight + (topNotice ? (' (참고로 현재 신청 열려 있는 공지: ‘' + topNotice.title + '’ · ' + (topNotice.status ? topNotice.status.label : '') + ')') : '');
       } else if (unpostedTarget) {
         const pastPeriodHint = (datedRefNotice && datedRefNotice.period)
-          ? (' (직전 참고 공지 ‘' + datedRefNotice.title + '’ 기간: ' + datedRefNotice.period.text + ')')
+          ? (' (직전 참고 공지 ‘' + datedRefNotice.title + '’ ' + ((datedRefNotice.period.label || '신청기간').replace(/[\s:：]+$/, '')) + ': ' + datedRefNotice.period.text + ')')
           : '';
         answer = '[미게시 안내] 현재 한국항공대 공지 게시판에 ‘' + unpostedTarget.label + ' ' + unpostedTarget.topic + '’ 공지는 아직 올라오지 않았습니다.' + pastPeriodHint + (facetInsight ? (' ' + facetInsight) : '') + (cards.length ? ' 아래 공식 메뉴 및 지난 학기 참고 공지를 확인해 주세요.' : '');
       } else if (/생활관비/.test(cleanTopicLabel) && !noticeOnlyCards.length) {
-        answer = '학교 공개 공지에서 ‘생활관비 분할납부·근로장학 납부’ 관련 별도 공지는 확인되지 않습니다(등록금 분할납부 제도와 별개이며 없는 규정을 추측하지 않습니다). 아래 생활관(은익관) 공식 메뉴 또는 생활관 행정실 직통 번호(02-300-0434)로 직접 확인해 주세요.';
+        answer = '학교 공개 공지에서 ‘생활관비 분할납부·근로장학 납부’ 관련 별도 공지는 확인되지 않습니다(등록금 분할납부 제도와 별개이며 없는 규정을 추측하지 않습니다). 아래 생활관(은익관) 공식 메뉴 또는 ' + officeCiteMain + '으로 직접 확인해 주세요.';
       } else if (!noticeOnlyCards.length && asksThisMonth) {
-        answer = '[이번 달(' + Number(String(asOf).slice(5, 7)) + '월) 현황] 현재 신청 열려 있는 ‘' + cleanTopicLabel + '’ 공지는 0건입니다.' + (facetInsight ? (' ' + facetInsight) : '') + ' 최신 진로·취업 프로그램은 아래 대학일자리플러스센터(career.kau.ac.kr) 공식 메뉴를 확인해 주세요.';
+        const totalThisMonthAnyState = loadedCtx.agent.docs.filter(function (d) {
+          return d && docMatchesSubjectVariants(d, expandedVariants) && String(d.date || '').slice(0, 7) === curYmPrefix;
+        }).length;
+        answer = '[이번 달(' + Number(String(asOf).slice(5, 7)) + '월) 공지 현황] 이번 달 공개 게시판에 게시·진행된 ‘' + cleanTopicLabel + '’ 공지는 마감 건을 포함해 총 ' + totalThisMonthAnyState + '건(현재 신청 가능 0건)입니다.' + (facetInsight ? (' ' + facetInsight) : '') + ' [공식 안내처] 최신 프로그램 일정은 아래 공식 메뉴 및 ' + officeCiteMain + '에서 확인해 주세요.';
       } else if (!noticeOnlyCards.length && cards.length > 0 && cards[0].kind === 'menu') {
-        answer = (facetInsight ? (facetInsight + ' ') : '') + '[상시 안내] 현재 별도 모집 중인 ‘' + cleanTopicLabel + '’ 공지는 없으며, 아래 한국항공대 공식 홈페이지 메뉴(‘' + cards[0].title + '’)와 담당 행정실에서 상시 절차를 확인할 수 있습니다.';
+        answer = (facetInsight ? (facetInsight + ' ') : '') + '[상시 안내] 현재 별도 모집 중인 ‘' + cleanTopicLabel + '’ 공지는 없으며, 아래 한국항공대 공식 홈페이지 메뉴(‘' + cards[0].title + '’) 및 ' + officeCiteMain + '에서 상시 절차를 확인할 수 있습니다.';
       } else if (allClosedOnly) {
         let refSchedNote = '';
         if (topNotice && topNotice.period && topNotice.period.text) {
-          refSchedNote = ' [최근 마감·참고 기간] ‘' + topNotice.title + '’: ' + topNotice.period.text + ' (' + (topNotice.status ? topNotice.status.label : '마감') + ').';
+          const pLbl = (topNotice.period.label ? topNotice.period.label.replace(/[\s:：]+$/, '') : '신청기간');
+          const isChangeWindow = /변경|추가|폐강|취소/.test(pLbl) && !/변경|취소|폐강/.test(rawQ);
+          refSchedNote = ' [최근 마감·참고 일정] ‘' + topNotice.title + '’: ' + (isChangeWindow ? ('본 신청은 마감되었으며 본문 표기 ‘' + pLbl + '’ 구간은 ') : (pLbl + ' ')) + topNotice.period.text + ' (' + (topNotice.status ? topNotice.status.label : '마감') + (isChangeWindow ? ' · 본 신청 세부 일정은 원문 참조' : '') + ').';
         } else if (datedRefNotice && datedRefNotice.period && datedRefNotice.period.text) {
-          refSchedNote = ' [최근 공지·참고 기간] 최신 공지(‘' + (topNotice ? topNotice.title : '') + '’)는 본문 정형 기간이 표기되지 않았으며, 직전 학기 공지(‘' + datedRefNotice.title + '’) 신청기간은 ' + datedRefNotice.period.text + '이었습니다.';
+          const dLbl = (datedRefNotice.period.label ? datedRefNotice.period.label.replace(/[\s:：]+$/, '') : '신청기간');
+          refSchedNote = ' [최근 공지·참고 기간] 최신 공지(‘' + (topNotice ? topNotice.title : '') + '’)는 본문 정형 기간이 표기되지 않았으며, 직전 학기 공지(‘' + datedRefNotice.title + '’) ' + dLbl + '은 ' + datedRefNotice.period.text + '이었습니다.';
         } else if (topNotice) {
           refSchedNote = ' (가장 최근 공지: ‘' + topNotice.title + '’ · ' + (topNotice.status ? topNotice.status.label : '마감') + ')';
         }
         answer = (facetInsight ? (facetInsight + ' ') : '') + '[현재 신청 현황] 현재 신청 진행 중이거나 예정된 ‘' + cleanTopicLabel + '’ 공지는 없습니다.' + refSchedNote;
       } else if (facetInsight) {
+        const pLblTop = (topNotice && topNotice.period && topNotice.period.label) ? topNotice.period.label.replace(/[\s:：]+$/, '') : '일정';
         const schedTail = (topNotice && topNotice.period && topNotice.period.text && topNotice.status && topNotice.status.state !== 'result')
-          ? (' [공지 일정(‘' + topNotice.title + '’): ' + topNotice.period.text + ' · 오늘(' + dayLabel + ') 기준 “' + topNotice.status.label + '”]')
+          ? (' [공지 ' + pLblTop + '(‘' + topNotice.title + '’)] ' + topNotice.period.text + ' · 오늘(' + dayLabel + ') 기준 “' + topNotice.status.label + '”')
           : (datedRefNotice && datedRefNotice.period && datedRefNotice.period.text
-              ? (' [참고 일정(‘' + datedRefNotice.title + '’): ' + datedRefNotice.period.text + ']')
-              : (topNotice ? (' [관련 공지: ‘' + topNotice.title + '’]') : ''));
+              ? (' [참고 일정(‘' + datedRefNotice.title + '’)] ' + datedRefNotice.period.text)
+              : (topNotice ? (' [관련 공지] ‘' + topNotice.title + '’') : ''));
         answer = facetInsight + schedTail;
       } else if (topNotice) {
         const cleanLead = '‘' + topNotice.title + '’ 공지를 확인했어요.';
         if (topNotice.period && topNotice.period.text && topNotice.status && topNotice.status.state !== 'result') {
-          answer = cleanLead + ' 신청기간: ' + topNotice.period.text + '. 오늘(' + dayLabel + ') 기준 “' + topNotice.status.label + '”이에요.';
+          const pKeyClean = (topNotice.period.label ? topNotice.period.label.replace(/[\s:：]+$/, '') : '신청기간');
+          answer = cleanLead + ' ' + pKeyClean + ': ' + topNotice.period.text + '. 오늘(' + dayLabel + ') 기준 “' + topNotice.status.label + '”이에요.';
           const secondActive = noticeOnlyCards[1];
           if (secondActive && secondActive.status && (secondActive.status.state === 'open' || secondActive.status.state === 'upcoming') && secondActive.period) {
             answer += ' (함께 확인: ‘' + secondActive.title + '’은 ' + secondActive.period.text + ' · ' + secondActive.status.label + ')';
@@ -2261,8 +2327,6 @@
           answer = cleanLead + ' 세부 내용은 아래 본문 발췌와 원문 보기에서 확인해 주세요.';
         }
       }
-
-      const advisorContacts = matchAdvisorContacts({ q: normQ, cards: cards });
 
       return Object.assign({}, r, {
         kind: (unpostedTarget || allClosedOnly) ? 'near' : (cards.length ? 'found' : 'none'),

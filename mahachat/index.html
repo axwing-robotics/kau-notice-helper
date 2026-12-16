@@ -1519,11 +1519,42 @@
     }
 
     .editorial-prose {
-      font-size: 0.97rem;
-      font-weight: 800;
-      line-height: 1.58;
+      font-size: 0.94rem;
+      font-weight: 700;
+      line-height: 1.56;
       color: var(--ink-900);
       letter-spacing: -0.015em;
+    }
+
+    .editorial-clause-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .editorial-clause-item {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      font-size: 0.86rem;
+      line-height: 1.52;
+      color: var(--ink-900);
+      font-weight: 600;
+    }
+    .ec-tag {
+      display: inline-block;
+      padding: 1.5px 7.5px;
+      border-radius: 5px;
+      background: var(--kau-tint);
+      border: 1px solid var(--kau-tint-border);
+      color: var(--kau-royal);
+      font-size: 0.72rem;
+      font-weight: 800;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .ec-body {
+      min-width: 0;
+      color: var(--ink-900);
     }
 
     /* Compact Reference Index Chips (Wraps cleanly so right border never slices mid-chip) */
@@ -1990,34 +2021,37 @@
       text-decoration: none;
     }
 
-    /* In-Flow Scroll-More Affordance Pill (Never overlaps cards or filter chips) */
+    /* Dedicated Flat Non-Overlay Scroll Strip Between Scroll Viewport & Composer Footer (Zero floating overlay over cards!) */
     .scroll-more-pill {
       display: none;
-      align-self: center;
+      width: 100%;
       align-items: center;
+      justify-content: center;
       gap: 6px;
-      padding: 4.5px 13px;
-      margin-bottom: 1px;
-      border-radius: 999px;
-      border: 1px solid var(--kau-royal);
-      background: var(--kau-navy);
-      color: #FFFFFF;
-      font-size: 0.72rem;
+      padding: 5px 14px;
+      border: none;
+      border-top: 1px solid var(--kau-tint-border);
+      background: var(--kau-tint);
+      color: var(--kau-royal);
+      font-size: 0.73rem;
       font-weight: 800;
       white-space: nowrap;
-      box-shadow: 0 4px 12px rgba(0, 32, 91, 0.18);
+      box-shadow: none;
+      border-radius: 0;
       cursor: pointer;
-      transition: background-color 0.15s ease, transform 0.15s ease;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, color 0.15s ease;
     }
     .scroll-more-pill.visible {
-      display: inline-flex;
+      display: flex;
     }
     .scroll-more-pill:hover {
       background: var(--kau-royal);
+      color: #FFFFFF;
     }
     body[data-view="dock"] .scroll-more-pill {
-      font-size: 0.7rem;
-      padding: 4px 11px;
+      font-size: 0.71rem;
+      padding: 4.5px 10px;
     }
 
     /* ───────────────── 5. Sticky Bottom Composer & Scope Filter Bar ───────────────── */
@@ -2709,7 +2743,10 @@
       <!-- Main Single-Canvas Chat Area -->
       <main class="chat-canvas-pane">
         <div class="dock-expand-bar">
-          <strong>마하챗 · KAU 학사 상담</strong>
+          <strong style="display:inline-flex;align-items:center;gap:6px;">
+            <span>마하챗 · KAU 학사 상담</span>
+            <span id="dockSyncPill" style="font-size:0.66rem;font-weight:700;padding:1.5px 6.5px;border-radius:999px;background:rgba(56,189,248,0.22);border:1px solid rgba(125,211,252,0.4);color:#E0F2FE;">12.16 동기화</span>
+          </strong>
           <div class="dock-head-actions">
             <button type="button" class="btn-expand-fullscreen" id="btnDockNewChat" title="대화 초기화 및 첫 화면으로">
               새 대화
@@ -2781,12 +2818,14 @@
           </div>
         </div>
 
+        <!-- Dedicated Non-Overlay Scroll Strip (Physically outside .chat-scroll-area and above .composer-dock so it NEVER covers cards!) -->
+        <button type="button" class="scroll-more-pill" id="scrollMoreBtn" aria-label="아래로 스크롤하여 추가 공지 카드 보기">
+          <span>↓ 아래로 스크롤해 관련 안내 더 보기</span>
+        </button>
+
         <!-- Sticky Bottom Composer -->
         <footer class="composer-dock">
           <div class="composer-max">
-            <button type="button" class="scroll-more-pill" id="scrollMoreBtn" aria-label="아래로 스크롤하여 추가 공지 카드 보기">
-              <span>↓ 아래에 관련 안내 더 보기</span>
-            </button>
             <div class="empty-input-toast" id="emptyInputToast" role="alert">
               궁금한 학사 일정이나 키워드(예: 국가장학금, 복수전공, 휴학)를 입력해 주세요.
             </div>
@@ -2836,7 +2875,7 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="./kau-bridge.js"></script>
+  <script src="./kau-bridge.js?v=5"></script>
   <script>
     (function () {
       'use strict';
@@ -4046,15 +4085,34 @@
           );
         }
 
-        // 2. Full, Un-Truncated Answer Summary (Never ellipsis-cut!)
+        // 2. Structured Scannable Answer Summary (Splits [절 라벨] blocks into clean rows — zero bold wall-of-text!)
         const firstNoticeCard = primaryCards.find(c => c && !isMenuCard(c)) || primaryCards[0] || null;
         const topIsMenuOnly = primaryCards[0] && isMenuCard(primaryCards[0]) && !primaryCards.some(c => c && !isMenuCard(c)) && res.answer === '가장 맞는 공지를 찾았어요.';
         const proseText = topIsMenuOnly
           ? '관련 학교 홈페이지 공식 메뉴와 최근 안내 공지를 함께 찾았어요.'
           : polishAnswerProse(res.answer, firstNoticeCard, queryText, res);
-        wrap.appendChild(
-          el('p', { class: 'editorial-prose', text: proseText })
-        );
+        const clauseParts = String(proseText || '').split(/\s*(?=\[[가-힣a-zA-Z0-9·\s()/+-]{2,28}\])/g).map(s => s.trim()).filter(Boolean);
+        if (clauseParts.length >= 2) {
+          const listBox = el('div', { class: 'editorial-clause-list editorial-prose' });
+          clauseParts.forEach(seg => {
+            const mSeg = seg.match(/^\[([^\]]+)\]\s*:?\s*(.*)$/);
+            if (mSeg && mSeg[2]) {
+              listBox.appendChild(
+                el('div', { class: 'editorial-clause-item' },
+                  el('span', { class: 'ec-tag', text: mSeg[1].trim() }),
+                  el('span', { class: 'ec-body', text: mSeg[2].trim() })
+                )
+              );
+            } else {
+              listBox.appendChild(el('p', { style: 'font-size:0.87rem;font-weight:700;line-height:1.5;', text: seg }));
+            }
+          });
+          wrap.appendChild(listBox);
+        } else {
+          wrap.appendChild(
+            el('p', { class: 'editorial-prose', text: proseText })
+          );
+        }
 
         // 2b. Interactive Clarification Topic Choices when query was topicless
         if (res.kind === 'clarify' && Array.isArray(res.clarifyChoices) && res.clarifyChoices.length) {
@@ -4479,7 +4537,8 @@
           loadingFlightCard.replaceWith(assistantNode);
           turnRecords.push({ node: assistantNode, queryText: finalQ, res: res });
 
-          const primaryCnt = Array.isArray(res.cards) ? (res.cards.length + Number(res.more || 0)) : 0;
+          const visibleCardsCnt = assistantNode.querySelectorAll('.kau-ref-card').length;
+          const primaryCnt = visibleCardsCnt + Number(res.more || 0);
           const statusSummary = (res.kind === 'found' || res.kind === 'near' || res.kind === 'list') && primaryCnt > 0
             ? ('검색 완료 · 관련 안내 ' + primaryCnt + '건과 원문 발췌·담당 행정실 연락처를 연결했어요')
             : ('검색 완료 · ‘' + finalQ.slice(0, 28) + '’ 안내 결과를 확인해 주세요');
@@ -4929,6 +4988,8 @@
               const bestIso = (crawlIso >= latestIso ? crawlIso : latestIso) || currentDate;
               const mmdd = bestIso.length >= 10 ? bestIso.slice(5, 10).replace('-', '.') : currentDate.slice(5).replace('-', '.');
               syncEl.textContent = mmdd + ' 동기화 완료';
+              const dockSyncEl = document.getElementById('dockSyncPill');
+              if (dockSyncEl) dockSyncEl.textContent = mmdd + ' 동기화';
             }
           }
 
