@@ -86,18 +86,22 @@
 
   async function buildQuestionPack(q) {
     const now = kstNow();
-    const r = await ctx.agent.askLazy(q, { today: now.date, hm: now.hm });
-    const cards = (Array.isArray(r.cards) ? r.cards : []).slice(0, 3);
+    const r = await window.KauLab.ask(q, { today: now.date, hm: now.hm });
+    const primary = (Array.isArray(r.cards) ? r.cards : []);
+    const cards = (primary.length ? primary : (Array.isArray(r.near) ? r.near : [])).filter(c => c && c.kind !== 'menu').slice(0, 3);
     const lines = [];
     lines.push(RULES);
     lines.push('');
     lines.push('# KAU 공지 도우미 검색 결과 · 기준 시각 ' + now.date + ' ' + now.hm + ' KST (데이터 빌드 ' + dataBuiltText() + ')');
     lines.push('학생 질문: ' + q);
+    const ans = clean(r.answer);
+    if (ans) lines.push('마하챗 답: ' + ans);
+    if (r.allClosedOnly) lines.push('주의: 지금 신청 중이거나 예정인 공지가 없어 지난 공지를 참고로 보여 줌');
     lines.push('');
-    if (!cards.length || r.kind === 'none') {
-      lines.push('검색 결과: 일치하는 공지를 찾지 못함. 지어내지 말고, 담당 부서 확인이나 표현을 바꿔 다시 물어보도록 안내해 줘.');
+    if (!cards.length || ['none', 'list0', 'refuse', 'hello', 'clarify'].includes(String(r.kind))) {
+      lines.push('검색 결과: 근거로 쓸 공지가 없음. 지어내지 말고, 담당 부서 확인이나 표현을 바꿔 다시 물어보도록 안내해 줘.');
     } else {
-      lines.push('관련 공지 ' + cards.length + '건 (관련도 순):');
+      lines.push('관련 공지 ' + cards.length + '건 (마하챗 순위):');
       cards.forEach((c, i) => lines.push(...cardLines(c, i)));
     }
     lines.push('');
@@ -236,7 +240,8 @@
     checkMcp();
     try {
       const now = kstNow();
-      ctx = await window.KauData.init({ A: window.KauAgent, base: '../data/', now: now.date });
+      await window.KauLab.init({ base: '../data/', defaultAsof: now.date, defaultHm: now.hm });
+      ctx = { agent: window.KauLab.getAgent(), DATA: window.KauLab.getData() };
       $('dataBuilt').textContent = dataBuiltText() + ' (서버가 30분마다 새 공지 반영)';
       refreshPack();
     } catch (e) {

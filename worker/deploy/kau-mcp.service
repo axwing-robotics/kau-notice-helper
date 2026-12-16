@@ -7,6 +7,7 @@ Wants=network-online.target
 User=kaumcp
 Group=kaumcp
 Environment=KAU_DATA=/opt/kau-refresh/repo/data
+Environment=KAU_CODE_DIR=/opt/kau-refresh/repo
 Environment=KAU_MCP_HOST=127.0.0.1
 Environment=KAU_MCP_RATE_PER_MIN=60
 ExecStart=/opt/node22/bin/node --max-old-space-size=220 /opt/kau-mcp/mcp/server.js --http 8795

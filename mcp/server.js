@@ -82,7 +82,7 @@ const TOOLS = [
 ];
 
 const RESOURCES = [
-  { uri: 'kau://guide', name: 'guide', title: '에이전트 사용 안내', mimeType: 'text/markdown', description: '도구 사용 규칙과 답변 원칙', read: () => core.GUIDE_MD },
+  { uri: 'kau://guide', name: 'guide', title: '에이전트 사용 안내', mimeType: 'text/markdown', description: '도구 사용 규칙과 답변 원칙', read: async () => core.GUIDE_MD },
   { uri: 'kau://briefing/this-week', name: 'briefing-this-week', title: '이번 주 마감 브리핑', mimeType: 'text/markdown', description: '앞으로 7일 안에 마감되는 신청 공지(실시간 계산)', read: () => core.briefingMarkdown({ within_days: 7 }) },
 ];
 
@@ -117,7 +117,7 @@ function toolText(obj) {
 }
 
 /* JSON-RPC 한 건 처리. 알림(id 없음)이면 null을 돌려준다. */
-function handle(msg) {
+async function handle(msg) {
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
     return rpcError(msg && msg.id, -32600, 'Invalid Request');
   }
@@ -146,7 +146,7 @@ function handle(msg) {
         const tool = TOOLS.find(t => t.name === p.name);
         if (!tool) return rpcError(msg.id, -32602, 'Unknown tool: ' + String(p.name).slice(0, 60));
         try {
-          const out = tool.run(p.arguments || {});
+          const out = await tool.run(p.arguments || {});
           return rpcResult(msg.id, { content: [{ type: 'text', text: toolText(out) }], structuredContent: out, isError: false });
         } catch (e) {
           return rpcResult(msg.id, { content: [{ type: 'text', text: '도구 오류: ' + String(e && e.message || e).slice(0, 200) }], isError: true });
@@ -159,7 +159,7 @@ function handle(msg) {
       case 'resources/read': {
         const r = RESOURCES.find(x => x.uri === p.uri);
         if (!r) return rpcError(msg.id, -32002, 'Resource not found');
-        return rpcResult(msg.id, { contents: [{ uri: r.uri, mimeType: r.mimeType, text: r.read() }] });
+        return rpcResult(msg.id, { contents: [{ uri: r.uri, mimeType: r.mimeType, text: await r.read() }] });
       }
       case 'prompts/list':
         return rpcResult(msg.id, { prompts: PROMPTS.map(({ get, ...x }) => x) });
@@ -177,9 +177,16 @@ function handle(msg) {
   }
 }
 
-/* ───────── stdio: 줄 단위 JSON-RPC ───────── */
+/* ───────── stdio: 줄 단위 JSON-RPC(요청 순서대로 응답) ───────── */
 function runStdio() {
   let buf = '';
+  let chain = Promise.resolve();
+  const processLine = async (line) => {
+    let msg;
+    try { msg = JSON.parse(line); } catch (_) { process.stdout.write(JSON.stringify(rpcError(null, -32700, 'Parse error')) + '\n'); return; }
+    const res = await handle(msg);
+    if (res) process.stdout.write(JSON.stringify(res) + '\n');
+  };
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => {
     buf += chunk;
@@ -188,14 +195,11 @@ function runStdio() {
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
       if (!line) continue;
-      let msg;
-      try { msg = JSON.parse(line); } catch (_) { process.stdout.write(JSON.stringify(rpcError(null, -32700, 'Parse error')) + '\n'); continue; }
-      const res = handle(msg);
-      if (res) process.stdout.write(JSON.stringify(res) + '\n');
+      chain = chain.then(() => processLine(line));
     }
   });
-  process.stdin.on('end', () => process.exit(0));
-  try { core.ensureLoaded(); } catch (e) { process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'); }
+  process.stdin.on('end', () => { chain.then(() => process.exit(0)); });
+  core.ensureLoaded().catch(e => process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'));
 }
 
 /* ───────── Streamable HTTP(무상태): POST /mcp → application/json ───────── */
@@ -216,12 +220,16 @@ function runHttp(port, host) {
     res.end(body == null ? '' : (typeof body === 'string' ? body : JSON.stringify(body)));
   };
 
-  const srv = http.createServer((req, res) => {
+  const srv = http.createServer(async (req, res) => {
     const url = (req.url || '/').split('?')[0];
     if (req.method === 'OPTIONS') return send(res, 204, null);
     if (url === '/mcp/health' || url === '/health') {
-      const st = core.ensureLoaded();
-      return send(res, 200, { ok: true, server: SERVER_INFO, notices: st.agent.docs.length, data_built: (st.data.corpus.meta || {}).built || null });
+      try {
+        const h = await core.healthInfo();
+        return send(res, 200, Object.assign({ ok: true, server: SERVER_INFO }, h));
+      } catch (_) {
+        return send(res, 503, { ok: false, server: SERVER_INFO });
+      }
     }
     if (url !== '/mcp' && url !== '/mcp/') return send(res, 404, { error: 'not found' });
     if (req.method === 'GET') return send(res, 405, { error: 'SSE stream not offered; use POST' }, { Allow: 'POST, OPTIONS' });
@@ -237,15 +245,15 @@ function runHttp(port, host) {
     let tooBig = false;
     req.setEncoding('utf8');
     req.on('data', c => { body += c; if (body.length > 64 * 1024) { tooBig = true; req.destroy(); } });
-    req.on('end', () => {
+    req.on('end', async () => {
       if (tooBig) return;
       let msg;
       try { msg = JSON.parse(body); } catch (_) { return send(res, 400, rpcError(null, -32700, 'Parse error')); }
       if (Array.isArray(msg)) {
-        const out = msg.map(handle).filter(Boolean);
+        const out = (await Promise.all(msg.slice(0, 20).map(handle))).filter(Boolean);
         return out.length ? send(res, 200, out) : send(res, 202, null);
       }
-      const out = handle(msg);
+      const out = await handle(msg);
       if (!out) return send(res, 202, null);
       return send(res, 200, out);
     });
@@ -253,7 +261,7 @@ function runHttp(port, host) {
   srv.listen(port, host, () => {
     process.stderr.write('[kau-mcp] Streamable HTTP on http://' + host + ':' + port + '/mcp\n');
   });
-  try { core.ensureLoaded(); } catch (e) { process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'); }
+  core.ensureLoaded().catch(e => process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'));
   return srv;
 }
 
