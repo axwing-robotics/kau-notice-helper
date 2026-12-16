@@ -1,0 +1,23 @@
+[Unit]
+Description=KAU notice helper MCP server (team Xwing, read-only, no LLM calls)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kaumcp
+Group=kaumcp
+Environment=KAU_DATA=/opt/kau-refresh/repo/data
+Environment=KAU_MCP_HOST=127.0.0.1
+Environment=KAU_MCP_RATE_PER_MIN=60
+ExecStart=/opt/node22/bin/node --max-old-space-size=220 /opt/kau-mcp/mcp/server.js --http 8795
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+MemoryMax=320M
+CPUQuota=40%
+
+[Install]
+WantedBy=multi-user.target

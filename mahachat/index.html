@@ -1469,9 +1469,10 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      font-weight: 800;
+      font-family: var(--font-sans);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
       color: var(--kau-royal);
     }
     .ans-verified-dot {
@@ -1519,11 +1520,90 @@
     }
 
     .editorial-prose {
-      font-size: 0.94rem;
-      font-weight: 700;
-      line-height: 1.56;
+      font-size: 0.93rem;
+      font-weight: 500;
+      line-height: 1.72;
       color: var(--ink-900);
-      letter-spacing: -0.015em;
+      letter-spacing: -0.01em;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      margin: 0;
+    }
+
+    /* Structured Answer Brief: verdict headline + scannable key/value rows */
+    .ans-brief { display: flex; flex-direction: column; gap: 10px; }
+    .ans-verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+    .ans-verdict-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      white-space: nowrap;
+      background: var(--st-closed-bg);
+      color: var(--st-closed-fg);
+    }
+    .ans-verdict-chip.st-open { background: var(--st-open-bg); color: var(--st-open-fg); }
+    .ans-verdict-chip.st-soon { background: var(--st-soon-bg); color: var(--st-soon-fg); }
+    .ans-verdict-chip.st-upcoming { background: var(--st-upc-bg); color: var(--st-upc-fg); }
+    .ans-verdict-chip.st-unknown { background: var(--st-unk-bg); color: var(--st-unk-fg); }
+    .ans-verdict-text {
+      font-size: 1.02rem;
+      font-weight: 800;
+      line-height: 1.4;
+      color: var(--ink-900);
+      letter-spacing: -0.02em;
+      word-break: keep-all;
+    }
+    .ans-kv {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px 12px;
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--kau-tint-soft, #F6F8FB);
+      border: 1px solid var(--border-line);
+    }
+    .ans-kv dt {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--ink-500);
+      line-height: 1.6;
+      white-space: nowrap;
+    }
+    .ans-kv dd {
+      margin: 0;
+      font-size: 0.88rem;
+      font-weight: 600;
+      line-height: 1.6;
+      color: var(--ink-900);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    .ans-kv dd .kv-sub {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--st-unk-fg);
+    }
+    .ans-note {
+      font-size: 0.85rem;
+      font-weight: 500;
+      line-height: 1.65;
+      color: var(--ink-700);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      margin: 0;
+    }
+    .ans-note.tone-warn {
+      padding: 8px 11px;
+      border-radius: 9px;
+      background: var(--st-unk-bg);
+      color: var(--st-unk-fg);
+      font-weight: 700;
     }
 
     .editorial-clause-list {
@@ -1536,9 +1616,11 @@
       align-items: baseline;
       gap: 7px;
       font-size: 0.86rem;
-      line-height: 1.52;
+      line-height: 1.6;
       color: var(--ink-900);
-      font-weight: 600;
+      font-weight: 500;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
     }
     .ec-tag {
       display: inline-block;
@@ -1958,6 +2040,22 @@
     }
 
     /* Follow-Up Pills */
+    .agent-handoff-row { display: flex; }
+    .agent-handoff-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--kau-royal);
+      text-decoration: none;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px dashed var(--kau-tint-border);
+      background: var(--bg-surface);
+      word-break: keep-all;
+    }
+    .agent-handoff-link:hover { background: var(--kau-tint); }
     .followup-row {
       display: flex;
       flex-wrap: wrap;
@@ -2489,6 +2587,10 @@
       }
     }
 
+    @media (max-width: 440px) {
+      #dockSyncPill { display: none; }
+    }
+
     /* Low-Height Viewport Protection (e.g. 811x570) - Guarantees starters, keywords, sync badge & answer summary stay visible! */
     @media (max-height: 680px) {
       .kau-aero-header { padding: 6px 14px; gap: 4px; }
@@ -2550,6 +2652,9 @@
           </button>
           <a class="util-pill-link" href="../index.html" title="KAU 공지 도우미 기본 화면 열기">
             기본 화면 ↗
+          </a>
+          <a class="util-pill-link util-pill-agent" href="../agent/" title="Gemini·Claude·ChatGPT 같은 내 AI 에이전트에 마하챗 연결(MCP·프롬프트)">
+            내 AI 에이전트 연결 ↗
           </a>
         </div>
       </div>
@@ -2875,7 +2980,7 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="./kau-bridge.js?v=5"></script>
+  <script src="./kau-bridge.js"></script>
   <script>
     (function () {
       'use strict';
@@ -3386,6 +3491,75 @@
       }
 
       /* Removes debug '기준일' wording and clarifies ambiguous daily time windows */
+      /* Generic verdict sentence derived from card status state (works for every notice) */
+      function verdictForCard(card) {
+        const st = card && card.status ? String(card.status.state || '') : '';
+        const days = card && card.status && card.status.days != null ? Number(card.status.days) : null;
+        if (st === 'open') {
+          if (days === 0) return { cls: 'st-soon', text: '오늘 마감이에요. 지금 신청할 수 있어요' };
+          if (days != null && days <= 3) return { cls: 'st-soon', text: '곧 마감돼요. 지금 신청할 수 있어요' };
+          return { cls: 'st-open', text: '지금 신청할 수 있어요' };
+        }
+        if (st === 'rolling') return { cls: 'st-open', text: '상시 접수 중이에요' };
+        if (st === 'upcoming') return { cls: 'st-upcoming', text: '아직 신청 시작 전이에요' };
+        if (st === 'closed') return { cls: '', text: '신청이 마감됐어요' };
+        return { cls: 'st-unknown', text: '신청 기간은 원문 확인이 필요해요' };
+      }
+
+      /* Converts the engine's run-on "notice + 신청기간 + 오늘 기준 상태" sentence into a scannable brief
+       * (verdict headline + 공지/기간/담당 rows + secondary notes). Falls back to prose for every other answer shape. */
+      function buildStructuredAnswerBrief(res, card, queryText) {
+        if (!res || !card || isMenuCard(card)) return null;
+        if (!['found', 'near'].includes(String(res.kind || ''))) return null;
+        if (res.unpostedTarget || res.allClosedOnly || res.statusConditionUnconfirmed) return null;
+        const raw = String(res.answer || '');
+        const p = card.period;
+        if (!p || !p.text || !card.status || !card.status.label) return null;
+        if (!card.title || raw.indexOf(card.title) < 0 || raw.indexOf(p.text) < 0 || !/기간|기한/.test(raw)) return null;
+        if (/^공지 본문 발췌/.test(raw) || /\[[^\]]{2,28}\]/.test(raw.replace(/\[기준 공지 일정:[^\]]*\]/, ''))) return null;
+
+        const v = verdictForCard(card);
+        const statusLabel = String(card.status.label || '').trim();
+        const brief = el('div', { class: 'ans-brief' });
+        brief.appendChild(
+          el('div', { class: 'ans-verdict' },
+            el('span', { class: 'ans-verdict-chip ' + v.cls, text: statusLabel }),
+            el('span', { class: 'ans-verdict-text', text: v.text })
+          )
+        );
+
+        const refD = res.asOf || currentDate;
+        const refT = res.asOfTime || currentHm;
+        const insight = buildGeneralTimeInsight(queryText, card, refD, refT);
+        if (insight) {
+          const warnTone = /닫혀|불가|종료|마감되었|지났/.test(insight);
+          brief.appendChild(el('p', { class: 'ans-note' + (warnTone ? ' tone-warn' : ''), text: insight }));
+        }
+
+        const win = detectTrailingTimeWindow(card);
+        const periodMain = win ? stripEndpointTimesFromPeriodText(p.text, win) : String(p.text);
+        const kv = el('dl', { class: 'ans-kv' },
+          el('dt', { text: '공지' }),
+          el('dd', { text: card.title }),
+          el('dt', { text: (p.label && String(p.label).length <= 6) ? String(p.label) : '기간' }),
+          el('dd', null,
+            document.createTextNode(periodMain),
+            win ? el('span', { class: 'kv-sub', text: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 받는지 원문 확인' }) : null
+          )
+        );
+        if (card.dept) {
+          kv.appendChild(el('dt', { text: '담당' }));
+          kv.appendChild(el('dd', { text: String(card.dept) }));
+        }
+        brief.appendChild(kv);
+
+        const alsoM = raw.match(/\(함께 확인:\s*(.+)\)\s*$/);
+        if (alsoM) {
+          brief.appendChild(el('p', { class: 'ans-note', text: '함께 확인 · ' + alsoM[1].trim() }));
+        }
+        return brief;
+      }
+
       function polishAnswerProse(raw, topCard, queryText, resObj) {
         let s = String(raw || '').trim();
         if (!s) s = '문의하신 한국항공대 공지 및 학사 일정 안내입니다.';
@@ -3400,7 +3574,8 @@
         s = s
           .replace(/기준일\((.+?)\)\s*로 계산하면/g, '오늘($1) 기준')
           .replace(/기준일\s*\((.+?)\)/g, '$1')
-          .replace(/기준일/g, '오늘 날짜');
+          .replace(/기준일/g, '오늘 날짜')
+          .replace(/오늘\((\d{1,2}월\s*\d{1,2}일\s*\([월화수목금토일]\))\)/g, '오늘 $1');
         const refD = (resObj && resObj.asOf) || currentDate;
         const refT = (resObj && resObj.asOfTime) || currentHm;
         const insight = buildGeneralTimeInsight(queryText, topCard, refD, refT);
@@ -4088,11 +4263,14 @@
         // 2. Structured Scannable Answer Summary (Splits [절 라벨] blocks into clean rows — zero bold wall-of-text!)
         const firstNoticeCard = primaryCards.find(c => c && !isMenuCard(c)) || primaryCards[0] || null;
         const topIsMenuOnly = primaryCards[0] && isMenuCard(primaryCards[0]) && !primaryCards.some(c => c && !isMenuCard(c)) && res.answer === '가장 맞는 공지를 찾았어요.';
+        const briefNode = topIsMenuOnly ? null : buildStructuredAnswerBrief(res, firstNoticeCard, queryText);
         const proseText = topIsMenuOnly
           ? '관련 학교 홈페이지 공식 메뉴와 최근 안내 공지를 함께 찾았어요.'
           : polishAnswerProse(res.answer, firstNoticeCard, queryText, res);
         const clauseParts = String(proseText || '').split(/\s*(?=\[[가-힣a-zA-Z0-9·\s()/+-]{2,28}\])/g).map(s => s.trim()).filter(Boolean);
-        if (clauseParts.length >= 2) {
+        if (briefNode) {
+          wrap.appendChild(briefNode);
+        } else if (clauseParts.length >= 2) {
           const listBox = el('div', { class: 'editorial-clause-list editorial-prose' });
           clauseParts.forEach(seg => {
             const mSeg = seg.match(/^\[([^\]]+)\]\s*:?\s*(.*)$/);
@@ -4104,7 +4282,7 @@
                 )
               );
             } else {
-              listBox.appendChild(el('p', { style: 'font-size:0.87rem;font-weight:700;line-height:1.5;', text: seg }));
+              listBox.appendChild(el('p', { style: 'font-size:0.87rem;font-weight:500;line-height:1.65;word-break:keep-all;margin:0;', text: seg }));
             }
           });
           wrap.appendChild(listBox);
@@ -4391,6 +4569,21 @@
           );
         }
 
+        // 7b. Hand-off to the student's own AI agent (prompt pack with sources; MCP guide on the same page)
+        if (['found', 'near', 'list'].includes(String(res.kind || '')) && primaryCards.length) {
+          wrap.appendChild(
+            el('div', { class: 'agent-handoff-row' },
+              el('a', {
+                class: 'agent-handoff-link',
+                href: '../agent/?q=' + encodeURIComponent(String(queryText || '').slice(0, 300)),
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                text: '내 AI 에이전트(Gemini·Claude·ChatGPT)로 이어서 물어보기 ↗'
+              })
+            )
+          );
+        }
+
         const preferredTopCard = primaryCards[0] || visibleBestOther || nearCards[0] || hiddenOldCards[0] || null;
         if (inspectorDrawer.classList.contains('open')) {
           openInspectorFor(preferredTopCard, queryText, res);
@@ -4547,7 +4740,7 @@
           // Scroll using viewport-relative bounding rects (immune to offsetParent!) so answer conclusion & warnings are 100% visible without top clipping or bottom occlusion!
           const snapAnswerIntoView = () => {
             const areaRect = chatScrollArea.getBoundingClientRect();
-            const proseEl = assistantNode.querySelector('.editorial-prose') || assistantNode;
+            const proseEl = assistantNode.querySelector('.ans-brief, .editorial-prose') || assistantNode;
             const userRect = userBubble.getBoundingClientRect();
             const asstRect = assistantNode.getBoundingClientRect();
             const proseRect = proseEl.getBoundingClientRect();

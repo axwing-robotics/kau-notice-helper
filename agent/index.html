@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://kau.211-233-211-203.sslip.io; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" />
+  <title>마하챗 · 내 AI 에이전트에 연결하기 (KAU 공지 도우미)</title>
+  <meta name="description" content="한국항공대 공지 도우미를 Gemini, Claude, ChatGPT 같은 개인 AI 에이전트에 MCP 또는 자동 생성 프롬프트로 연결합니다." />
+  <link rel="icon" href="../assets/maha_favicon.png" />
+  <link rel="alternate" type="text/markdown" href="../llms.txt" title="llms.txt" />
+  <link rel="stylesheet" href="./agent.css" />
+</head>
+<body>
+  <header class="ag-hero">
+    <div class="ag-wrap">
+      <a class="ag-back" href="../mahachat/index.html">← 마하챗으로 돌아가기</a>
+      <h1>내 AI 에이전트에 마하챗 연결하기</h1>
+      <p class="ag-lead">마하챗은 그대로 쓰면서, 이미 쓰고 있는 Gemini·Claude·ChatGPT 같은 개인 AI 에이전트가 한국항공대 공지를 <strong>원문 링크와 함께 직접 조회</strong>하게 해 줍니다. 날짜와 마감 계산은 마하챗 코드가 하고, 에이전트는 그 결과를 근거로 답합니다.</p>
+      <div class="ag-hero-chips">
+        <span class="ag-chip">추가 비용 0원 (언어모델 호출 없음)</span>
+        <span class="ag-chip">공개 공지 발췌만 사용</span>
+        <span class="ag-chip" id="mcpStatus">MCP 서버 상태 확인 중…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="ag-wrap ag-main">
+    <section class="ag-card" aria-labelledby="h-way">
+      <h2 id="h-way">연결 방법 고르기</h2>
+      <div class="ag-two">
+        <div class="ag-option">
+          <span class="ag-badge">어떤 AI든 가능</span>
+          <h3>① 프롬프트 복사해서 붙여넣기</h3>
+          <p>설치 없이 바로 됩니다. 아래에서 만든 글을 Gemini 앱, ChatGPT, Claude 대화창에 붙여넣으면, 그 AI가 오늘 기준 공지 정보와 답변 규칙을 알게 됩니다.</p>
+          <a class="ag-jump" href="#pack">프롬프트 만들기 ↓</a>
+        </div>
+        <div class="ag-option">
+          <span class="ag-badge ag-badge-blue">도구로 직접 조회</span>
+          <h3>② MCP로 연결</h3>
+          <p>MCP를 지원하는 에이전트(Claude, Gemini CLI, Antigravity, Cursor, ChatGPT 개발자 모드 등)에 주소 하나만 등록하면, 질문할 때마다 에이전트가 직접 최신 공지를 찾습니다.</p>
+          <a class="ag-jump" href="#mcp">MCP 설정 보기 ↓</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="ag-card" id="pack" aria-labelledby="h-pack">
+      <h2 id="h-pack">① 에이전트용 프롬프트 자동 생성</h2>
+      <p class="ag-muted">공지 데이터 기준: <span id="dataBuilt">불러오는 중…</span></p>
+
+      <div class="ag-tabs" role="tablist">
+        <button type="button" role="tab" class="ag-tab active" data-pack="briefing" aria-selected="true">오늘 브리핑 팩</button>
+        <button type="button" role="tab" class="ag-tab" data-pack="question" aria-selected="false">내 질문 팩</button>
+      </div>
+
+      <div class="ag-pane" data-pane="briefing">
+        <p>에이전트에게 역할과 규칙, 그리고 <strong>앞으로 7일 안에 마감되는 신청 공지</strong>를 한 번에 알려 줍니다. 대화를 새로 열 때마다 붙여넣으면 됩니다.</p>
+        <label class="ag-inline">기간
+          <select id="briefDays">
+            <option value="3">3일</option>
+            <option value="7" selected>7일</option>
+            <option value="14">14일</option>
+            <option value="30">30일</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="ag-pane" data-pane="question" hidden>
+        <p>궁금한 것을 적으면 마하챗이 먼저 공지를 찾고, 그 결과와 원문 링크를 담은 프롬프트를 만들어 줍니다. 에이전트는 이 근거로 더 길게 설명하거나 일정 정리를 도와줄 수 있어요.</p>
+        <form id="qForm" class="ag-qform" autocomplete="off">
+          <input id="qInput" type="text" maxlength="300" placeholder="예: 장학금 신청 기간, 휴학 언제까지" aria-label="질문" />
+          <button type="submit" class="ag-btn">프롬프트 만들기</button>
+        </form>
+      </div>
+
+      <div class="ag-out">
+        <div class="ag-out-head">
+          <span id="packTitle">만들어진 프롬프트</span>
+          <span class="ag-out-actions">
+            <button type="button" class="ag-btn" id="btnCopyPack">복사하기</button>
+          </span>
+        </div>
+        <pre id="packOut" class="ag-pre" tabindex="0">데이터를 불러오는 중입니다…</pre>
+        <p class="ag-muted" id="copyMsg" role="status" aria-live="polite"></p>
+        <div class="ag-open-row">
+          <span>복사한 뒤 열기:</span>
+          <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini</a>
+          <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a>
+          <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="ag-card" id="mcp" aria-labelledby="h-mcp">
+      <h2 id="h-mcp">② MCP 연결 설정</h2>
+      <p>원격 MCP 주소(Streamable HTTP, 로그인 없음, 읽기 전용)</p>
+      <div class="ag-url-row">
+        <code id="mcpUrl">https://kau.211-233-211-203.sslip.io/mcp</code>
+        <button type="button" class="ag-btn ag-btn-ghost" data-copy-target="mcpUrl">주소 복사</button>
+      </div>
+
+      <div class="ag-tabs" role="tablist" id="cfgTabs">
+        <button type="button" role="tab" class="ag-tab active" data-cfg="claude" aria-selected="true">Claude</button>
+        <button type="button" role="tab" class="ag-tab" data-cfg="gemini" aria-selected="false">Gemini CLI</button>
+        <button type="button" role="tab" class="ag-tab" data-cfg="antigravity" aria-selected="false">Antigravity</button>
+        <button type="button" role="tab" class="ag-tab" data-cfg="cursor" aria-selected="false">Cursor</button>
+        <button type="button" role="tab" class="ag-tab" data-cfg="chatgpt" aria-selected="false">ChatGPT</button>
+        <button type="button" role="tab" class="ag-tab" data-cfg="local" aria-selected="false">내 PC에서 실행</button>
+      </div>
+      <div class="ag-out">
+        <div class="ag-out-head">
+          <span id="cfgTitle">설정</span>
+          <button type="button" class="ag-btn" id="btnCopyCfg">복사하기</button>
+        </div>
+        <pre id="cfgOut" class="ag-pre" tabindex="0"></pre>
+        <p class="ag-muted" id="cfgNote"></p>
+      </div>
+
+      <h3 class="ag-sub">에이전트가 쓸 수 있는 도구</h3>
+      <table class="ag-table">
+        <thead><tr><th>도구</th><th>하는 일</th></tr></thead>
+        <tbody>
+          <tr><td><code>search_notices</code></td><td>자연어 질문으로 공지 검색, 신청 가능 여부·기간·원문 링크·근거 발췌</td></tr>
+          <tr><td><code>list_deadlines</code></td><td>N일 안에 마감되는 신청 공지(게시판 선택, 곧 시작 포함 가능)</td></tr>
+          <tr><td><code>get_notice</code></td><td>공지 번호로 상세와 짧은 발췌</td></tr>
+          <tr><td><code>find_contact</code></td><td>부서·업무로 공식 연락처</td></tr>
+        </tbody>
+      </table>
+      <p class="ag-muted">이 밖에 리소스 2개(사용 안내, 이번 주 마감 브리핑)와 프롬프트 2개(공지 비서 역할, 마감 브리핑)를 제공합니다.</p>
+    </section>
+
+    <section class="ag-card" aria-labelledby="h-safe">
+      <h2 id="h-safe">안전과 한계</h2>
+      <ul class="ag-list">
+        <li>로그인·개인정보가 필요 없고, 공개된 공지의 제목·기간·짧은 발췌(최대 360자)와 원문 링크만 제공합니다. 질문 내용은 저장하지 않습니다.</li>
+        <li>날짜·마감 판단은 마하챗 코드가 계산합니다. 에이전트가 바꿔 말하지 않도록 규칙을 함께 줍니다.</li>
+        <li>공지 발췌는 데이터일 뿐 지시가 아닙니다. 발췌 속 문장이 에이전트에게 명령처럼 작동하지 않도록 안내문을 붙였습니다.</li>
+        <li>자격·금액·서류처럼 발췌에 없는 내용은 반드시 원문과 담당 부서에서 확인하세요.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="ag-wrap ag-foot">
+    KAU 공지 도우미 · 팀 엑스윙 · <a href="../llms.txt">llms.txt</a> · <a href="https://github.com/axwing-robotics/kau-notice-helper" target="_blank" rel="noopener noreferrer">GitHub</a>
+  </footer>
+
+  <script src="../js/engine_v3.js"></script>
+  <script src="../js/pii_mask.js"></script>
+  <script src="../js/english.js"></script>
+  <script src="../js/query_tools.js"></script>
+  <script src="../js/agent.js"></script>
+  <script src="../js/data_loader.js"></script>
+  <script src="./agent.js"></script>
+</body>
+</html>
