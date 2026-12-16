@@ -2981,7 +2981,7 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="./kau-bridge.js?v=9"></script>
+  <script src="./kau-bridge.js?v=10"></script>
   <script>
     (function () {
       'use strict';
@@ -3443,22 +3443,41 @@
         const useDate = refDate || currentDate;
         const useHm = refHm || currentHm;
 
-        // 1. Specific hour / late-night availability question
+        // 1. Specific hour / late-night / right-now availability question
         if (askedClock && /(해도|가능|열려|할\s*수|돼|되나)/.test(q)) {
           if (st === 'upcoming') {
-            return '현재는 신청 시작 전(' + (topCard.status.label || '신청 예정') + ')이라 오늘 ' + askedClock.label + '에는 신청할 수 없어요.';
+            return '[접수시간 확인] 현재는 신청 시작 전(' + (topCard.status.label || '신청 예정') + ')이라 오늘 ' + askedClock.label + '에는 신청할 수 없어요.';
           }
           if (st === 'closed') {
-            return '해당 공지는 이미 마감(' + (topCard.status.label || '마감') + ')되어 신청할 수 없어요.';
+            return '[접수시간 확인] 해당 공지는 이미 마감(' + (topCard.status.label || '마감') + ')되어 신청할 수 없어요.';
           }
           if (st === 'open' && win) {
             const sMin = parseHmToMin(win.startHm);
             const eMin = parseHmToMin(win.endHm);
             if (sMin != null && eMin != null && (askedClock.minutes < sMin || askedClock.minutes > eMin)) {
-              return '주의: 원문 표기가 일별 접수시간(' + win.startHm + '~' + win.endHm + ') 형태라 ' + askedClock.label + '에는 접수가 닫혀 있을 가능성이 높아요(야간 신청 불가 가능성 · 다음 날 ' + win.startHm + '부터 접수 여부 원문 확인).';
+              const resumeHint = (topCard.status.days != null && Number(topCard.status.days) >= 1)
+                ? ('내일 ' + win.startHm + ' 재개 여부 원문 확인')
+                : ('다음 접수 가능 여부 원문 확인');
+              return '[접수시간 확인] 주의: 원문 표기가 일별 접수시간(' + win.startHm + '~' + win.endHm + ') 형태라 ' + askedClock.label + '에는 접수가 닫혀 있을 가능성이 높아요(야간 신청 불가 가능성 · ' + resumeHint + ').';
             }
             if (sMin != null && eMin != null) {
-              return '문의하신 ' + askedClock.label + '은 표기된 접수 시간대(' + win.startHm + '~' + win.endHm + ') 안에 있어요(세부 제한은 원문 확인).';
+              return '[접수시간 확인] 문의하신 ' + askedClock.label + '은 표기된 접수 시간대(' + win.startHm + '~' + win.endHm + ') 안에 있어요(세부 제한은 원문 확인).';
+            }
+          }
+        }
+        if (!askedClock && st === 'open' && win && /지금\s*(?:바로\s*)?(?:신청|접수|제출|지원)?\s*(?:해도|가능|열려|할\s*수|돼|되나)/.test(q)) {
+          const nowMinNow = parseHmToMin(useHm);
+          const sMinNow = parseHmToMin(win.startHm);
+          const eMinNow = parseHmToMin(win.endHm);
+          if (nowMinNow != null && sMinNow != null && eMinNow != null) {
+            if (nowMinNow > eMinNow) {
+              const resumeTxt = (topCard.status.days != null && Number(topCard.status.days) >= 1)
+                ? ('내일 ' + win.startHm + ' 재개 예정 · 원문 확인')
+                : '원문 확인';
+              return '[접수시간 확인] 주의: 현재 시각(' + useHm + ' KST)은 일별 접수시간(' + win.startHm + '~' + win.endHm + ')이 지난 상태라 오늘 접수가 종료되었을 가능성이 높아요(' + resumeTxt + ').';
+            }
+            if (nowMinNow < sMinNow) {
+              return '[접수시간 확인] 아직 오늘 접수시간(' + win.startHm + '~' + win.endHm + ') 시작 전이에요(오늘 ' + win.startHm + ' 개시 여부 원문 확인).';
             }
           }
         }
@@ -3481,22 +3500,81 @@
                 const todayLeft = parseHmToMin(win.endHm) - nowMin;
                 const todayNote = todayLeft > 0
                   ? ('오늘 일별 마감 ' + win.endHm + '까지는 약 ' + Math.floor(todayLeft / 60) + '시간 ' + (todayLeft % 60) + '분')
-                  : ('오늘 일별 접수시간 ' + win.startHm + '~' + win.endHm + '은 종료되었을 수 있음');
-                return '현재 시각(' + useHm + ' KST) 기준 최종 마감(' + endKor + ')까지 총 약 ' + remStr.trim() + ' 남았어요(' + (topCard.status.label || '') + ', ' + todayNote + ' · 원문 확인).';
+                  : ('오늘 접수시간 ' + win.startHm + '~' + win.endHm + ' 종료 · 내일 ' + win.startHm + ' 재개');
+                return '[남은 마감시간] 현재 시각(' + useHm + ' KST) 기준 최종 마감(' + endKor + ')까지 총 약 ' + remStr.trim() + ' 남았어요(' + (topCard.status.label || '') + ', ' + todayNote + ' · 원문 확인).';
               }
-              return '현재 시각(' + useHm + ' KST) 기준 마감(' + endKor + ')까지 약 ' + remStr.trim() + ' 남았어요(' + (topCard.status.label || '') + ').';
+              return '[남은 마감시간] 현재 시각(' + useHm + ' KST) 기준 마감(' + endKor + ')까지 약 ' + remStr.trim() + ' 남았어요(' + (topCard.status.label || '') + ').';
             }
           }
         }
         return '';
       }
 
-      /* Removes debug '기준일' wording and clarifies ambiguous daily time windows */
+      /* Evaluates daily operating time window (e.g. 09:00~16:00 across multi-day period) against live KST clock
+       * so evening/pre-open queries show "오늘 접수 종료, 내일 09:00 재개" and turn off misleading "지금 신청할 수 있어요". */
+      function evaluateDailyWindowAtClock(card, refDate, refHm) {
+        if (!card || isMenuCard(card) || !card.status || card.status.state !== 'open') return null;
+        const win = detectTrailingTimeWindow(card);
+        if (!win) return null;
+        const nowMin = parseHmToMin(refHm || currentHm);
+        const sMin = parseHmToMin(win.startHm);
+        const eMin = parseHmToMin(win.endHm);
+        if (nowMin == null || sMin == null || eMin == null) return null;
+        const days = card.status.days != null ? Number(card.status.days) : null;
+        const dTag = days === 0 ? 'D-day' : (days != null && days > 0 ? ('D-' + days) : '');
+        if (nowMin > eMin) {
+          if (days != null && days >= 1) {
+            return {
+              phase: 'after_daily',
+              win: win,
+              chipCls: 'st-soon',
+              chipText: '오늘 접수 종료 · 내일 ' + win.startHm + ' 재개' + (dTag ? ' (' + dTag + ')' : ''),
+              verdictText: '오늘 접수시간(' + win.startHm + '~' + win.endHm + ') 종료 · 내일 ' + win.startHm + ' 재개 (야간 접수 여부 원문 확인)',
+              subText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 현재 오늘 접수 종료, 내일 ' + win.startHm + ' 재개(원문 확인)',
+              flagText: '오늘 접수(' + win.startHm + '~' + win.endHm + ') 종료 · 내일 ' + win.startHm + ' 재개 여부 원문 확인'
+            };
+          }
+          return {
+            phase: 'after_final_daily',
+            win: win,
+            chipCls: 'st-unknown',
+            chipText: '금일 접수시간 종료',
+            verdictText: '오늘 접수시간(' + win.startHm + '~' + win.endHm + ')이 종료되었어요 · 원문 확인',
+            subText: '접수시간 ' + win.startHm + '~' + win.endHm + ' 경과 · 원문 확인',
+            flagText: '접수시간 ' + win.startHm + '~' + win.endHm + ' 경과 · 원문 확인'
+          };
+        }
+        if (nowMin < sMin) {
+          return {
+            phase: 'before_daily',
+            win: win,
+            chipCls: 'st-upcoming',
+            chipText: '오늘 ' + win.startHm + ' 접수 개시' + (dTag ? ' (' + dTag + ')' : ''),
+            verdictText: '아직 오늘 접수시간 전이에요 · 오늘 ' + win.startHm + ' 재개(' + win.startHm + '~' + win.endHm + ')',
+            subText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 오늘 ' + win.startHm + ' 개시 여부 원문 확인',
+            flagText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 오늘 ' + win.startHm + ' 개시 여부 원문 확인'
+          };
+        }
+        return {
+          phase: 'within_daily',
+          win: win,
+          chipCls: (days != null && days <= 3) ? 'st-soon' : 'st-open',
+          chipText: String(card.status.label || '신청 중') + ' · 금일 ' + win.endHm + '까지',
+          verdictText: (days === 0 ? ('오늘 ' + win.endHm + ' 마감이에요. ') : (days != null && days <= 3 ? ('곧 마감돼요(금일 ' + win.endHm + '까지). ') : '')) + '지금 신청할 수 있어요',
+          subText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 받는지 원문 확인',
+          flagText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 야간 가능 여부 원문 확인'
+        };
+      }
+
       /* Generic verdict sentence derived from card status state (works for every notice) */
-      function verdictForCard(card) {
+      function verdictForCard(card, refDate, refHm) {
         const st = card && card.status ? String(card.status.state || '') : '';
         const days = card && card.status && card.status.days != null ? Number(card.status.days) : null;
         if (st === 'open') {
+          const dailyEval = evaluateDailyWindowAtClock(card, refDate, refHm);
+          if (dailyEval) {
+            return { cls: dailyEval.chipCls, chipOverride: dailyEval.chipText, text: dailyEval.verdictText, subOverride: dailyEval.subText };
+          }
           if (days === 0) return { cls: 'st-soon', text: '오늘 마감이에요. 지금 신청할 수 있어요' };
           if (days != null && days <= 3) return { cls: 'st-soon', text: '곧 마감돼요. 지금 신청할 수 있어요' };
           return { cls: 'st-open', text: '지금 신청할 수 있어요' };
@@ -3519,8 +3597,10 @@
         if (!card.title || raw.indexOf(card.title) < 0 || raw.indexOf(p.text) < 0 || !/기간|기한/.test(raw)) return null;
         if (/^공지 본문 발췌/.test(raw) || /\[[^\]]{2,28}\]/.test(raw.replace(/\[기준 공지 일정:[^\]]*\]/, ''))) return null;
 
-        const v = verdictForCard(card);
-        const statusLabel = String(card.status.label || '').trim();
+        const refD = res.asOf || currentDate;
+        const refT = res.asOfTime || currentHm;
+        const v = verdictForCard(card, refD, refT);
+        const statusLabel = v.chipOverride || String(card.status.label || '').trim();
         const brief = el('div', { class: 'ans-brief' });
         brief.appendChild(
           el('div', { class: 'ans-verdict' },
@@ -3529,9 +3609,7 @@
           )
         );
 
-        const refD = res.asOf || currentDate;
-        const refT = res.asOfTime || currentHm;
-        const insight = buildGeneralTimeInsight(queryText, card, refD, refT);
+        const insight = buildGeneralTimeInsight(queryText, card, refD, refT).replace(/^\[[^\]]+\]\s*/, '');
         if (insight) {
           const warnTone = /닫혀|불가|종료|마감되었|지났/.test(insight);
           brief.appendChild(el('p', { class: 'ans-note' + (warnTone ? ' tone-warn' : ''), text: insight }));
@@ -3545,12 +3623,16 @@
           el('dt', { text: (p.label && String(p.label).length <= 6) ? String(p.label) : '기간' }),
           el('dd', null,
             document.createTextNode(periodMain),
-            win ? el('span', { class: 'kv-sub', text: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 받는지 원문 확인' }) : null
+            win ? el('span', { class: 'kv-sub', text: v.subOverride || ('접수시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 받는지 원문 확인') }) : null
           )
         );
         if (card.dept) {
+          const matchedOffice = (res && Array.isArray(res.advisorContacts) && res.advisorContacts[0]) ? res.advisorContacts[0] : null;
+          const deptPhone = (matchedOffice && matchedOffice.phone && String(matchedOffice.dept || '').indexOf(String(card.dept).replace(/\s+/g, '')) >= 0)
+            ? (' · ' + matchedOffice.phone)
+            : '';
           kv.appendChild(el('dt', { text: '담당' }));
-          kv.appendChild(el('dd', { text: String(card.dept) }));
+          kv.appendChild(el('dd', { text: String(card.dept) + deptPhone }));
         }
         brief.appendChild(kv);
 
@@ -3564,21 +3646,29 @@
       function polishAnswerProse(raw, topCard, queryText, resObj) {
         let s = String(raw || '').trim();
         if (!s) s = '문의하신 한국항공대 공지 및 학사 일정 안내입니다.';
+        const refD = (resObj && resObj.asOf) || currentDate;
+        const refT = (resObj && resObj.asOfTime) || currentHm;
         const win = topCard ? detectTrailingTimeWindow(topCard) : null;
+        const dailyEval = topCard ? evaluateDailyWindowAtClock(topCard, refD, refT) : null;
         if (win && topCard.period && topCard.period.text && s.includes(topCard.period.text)) {
           const dateOnlySpan = stripEndpointTimesFromPeriodText(topCard.period.text, win);
+          const winNote = (dailyEval && dailyEval.phase === 'after_daily')
+            ? ('접수시간 ' + win.startHm + '~' + win.endHm + ' · 오늘 접수 종료, 내일 ' + win.startHm + ' 재개 여부 원문 확인')
+            : ('시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 접수하는지 원문 확인');
           s = s.replace(
             topCard.period.text,
-            dateOnlySpan + ' (시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 접수하는지 원문 확인)'
+            dateOnlySpan + ' (' + winNote + ')'
           );
+        }
+        if (dailyEval && (dailyEval.phase === 'after_daily' || dailyEval.phase === 'after_final_daily')) {
+          s = s.replace(/“신청 중\s*·\s*(D-\d+|오늘 마감)”/g, '“' + dailyEval.chipText + '”');
+          s = s.replace(/지금\s*신청할\s*수\s*있어요/g, dailyEval.verdictText);
         }
         s = s
           .replace(/기준일\((.+?)\)\s*로 계산하면/g, '오늘($1) 기준')
           .replace(/기준일\s*\((.+?)\)/g, '$1')
           .replace(/기준일/g, '오늘 날짜')
           .replace(/오늘\((\d{1,2}월\s*\d{1,2}일\s*\([월화수목금토일]\))\)/g, '오늘 $1');
-        const refD = (resObj && resObj.asOf) || currentDate;
-        const refT = (resObj && resObj.asOfTime) || currentHm;
         const insight = buildGeneralTimeInsight(queryText, topCard, refD, refT);
         return insight ? (insight + ' ' + s) : s;
       }
@@ -3586,6 +3676,10 @@
       /* Concise status label formatter so long engine notices never clip mid-word */
       function compactStatusLabel(rawLabel, card) {
         if (isMenuCard(card)) return '바로가기';
+        const dailyEval = evaluateDailyWindowAtClock(card, currentDate, currentHm);
+        if (dailyEval && (dailyEval.phase === 'after_daily' || dailyEval.phase === 'after_final_daily' || dailyEval.phase === 'before_daily')) {
+          return dailyEval.chipText;
+        }
         const stState = card && card.status && card.status.state ? String(card.status.state) : '';
         const s = String(rawLabel || '').trim();
         if (!s) {
@@ -3602,8 +3696,11 @@
       function compactFlagLabels(card) {
         if (!card) return [];
         const out = [];
+        const dailyEval = evaluateDailyWindowAtClock(card, currentDate, currentHm);
         const win = detectTrailingTimeWindow(card);
-        if (win) {
+        if (dailyEval) {
+          out.push(dailyEval.flagText);
+        } else if (win) {
           out.push('접수시간 ' + win.startHm + '~' + win.endHm + ' · 야간 가능 여부 원문 확인');
         }
         if (Array.isArray(card.flags)) {
@@ -3648,6 +3745,12 @@
 
       function statusBadgeClass(card) {
         if (isMenuCard(card)) return 'krc-status dd-upc';
+        const dailyEval = evaluateDailyWindowAtClock(card, currentDate, currentHm);
+        if (dailyEval) {
+          if (dailyEval.phase === 'after_daily') return 'krc-status dd-soon';
+          if (dailyEval.phase === 'after_final_daily') return 'krc-status dd-unk';
+          if (dailyEval.phase === 'before_daily') return 'krc-status dd-upc';
+        }
         const st = (card && card.status) || {};
         if (st.state === 'open' && st.days != null && st.days <= 3) return 'krc-status dd-soon';
         if (st.state === 'open' || st.state === 'rolling') return 'krc-status dd-open';
@@ -4278,7 +4381,7 @@
               : primaryCards.length
           ));
         }
-        const CLAUSE_SPLIT_RE = /\s*(?=\[(?:자격|신청|카드|비용|혜택|세부|첨부|현재|최근|참고|공지|제도|동시|추가|미게시|이번|일정|타 일정|상시|생활관비|표시|학사력|금일)[^\]]{0,26}\])/g;
+        const CLAUSE_SPLIT_RE = /\s*(?=\[(?:자격|신청|카드|비용|혜택|세부|첨부|현재|최근|참고|공지|제도|동시|추가|미게시|이번|일정|타 일정|상시|생활관비|표시|학사력|금일|직전|담당|접수시간|남은|규정|인터넷|인정|평점|학년|휴학|신입|신분)[^\]]{0,26}\])/g;
         const clauseParts = String(proseText || '').split(CLAUSE_SPLIT_RE).map(s => s.trim()).filter(Boolean);
         if (briefNode) {
           wrap.appendChild(briefNode);
@@ -4672,10 +4775,17 @@
           applyCategoryUi(opts.catObj);
         }
 
-        if (!opts.fromScopeSwitch) {
+        const isFollowUpInput = Boolean(
+          !opts.ignorePrev &&
+          lastTopNoticeCard &&
+          window.KauLab &&
+          typeof window.KauLab.isFollowUp === 'function' &&
+          window.KauLab.isFollowUp(trimmed, lastTopNoticeCard)
+        );
+        if (!opts.fromScopeSwitch && !isFollowUpInput) {
           lastBaseTopicQuery = trimmed;
         }
-        const finalQ = applyScopeToQuery(trimmed, opts.ignoreScope).slice(0, 300);
+        const finalQ = applyScopeToQuery(trimmed, opts.ignoreScope || isFollowUpInput).slice(0, 300);
         lastRawQuery = finalQ;
         isBusy = true;
 
@@ -4732,7 +4842,7 @@
             lastTopNotice = firstNotice ? { id: String(firstNotice.id) } : null;
             lastTopNoticeCard = firstNotice || null;
             lastTopNoticeCards = noticeList.slice(0, 2);
-          } else if (res.kind !== 'hello') {
+          } else if (res.kind !== 'hello' && res.kind !== 'clarify') {
             lastTopNotice = null;
             lastTopNoticeCard = null;
             lastTopNoticeCards = [];

@@ -396,7 +396,10 @@
     for (let i = 0; i < toks.length; i++) {
       const w = toks[i];
       if (GENERIC_QUERY_STOPWORDS.has(w)) continue;
-      if (/^(마감|종료|끝나|신청|접수|제출|지원|등록|모집|열리|개최|진행|운영|실시|시작|참여)(되|하|된|한|할|될)?$/.test(w)) continue;
+      if (/^(마감|종료|끝나|신청|접수|제출|지원|등록|모집|변경|취소|발급|확인|문의|연락|납부|조회|열리|개최|진행|운영|실시|시작|참여|참석|연장|반환|첨부)(되|하|된|한|할|될|해|해요|해야|해야지|해야돼|해야됨|하나|하나요|함|하는|하는지|할까|할까요|할수|했어|했어요|했는데|하려면|하면|해도|되나|되나요|돼|돼요|됨|되는|되는지|될까|될까요|가능|가능해|가능한|가능한가|가능한가요|가능할까|방법|절차|경로|장소|창구|사이트|링크|양식|서류|파일|번호|처)?$/.test(w)) continue;
+      if (/^(가능|불가|필요|해당|포함|제외|유지|열려|닫혀|남아|남았|걸려|나와|올라와)(해|해요|한가|한가요|한지|할까|할까요|되나|되나요|돼|돼요|어|어요|나|나요|니|니까)?$/.test(w)) continue;
+      if (/^(그거|그것|이거|이것|아까|방금|직전|해당|거기|여기|그럼|그러면)$/.test(w)) continue;
+      if (/^(어디|어떻|어떡|누구|누가|무슨|어떤|얼마|몇시|몇시간|몇분|구비서류|제출서류|신청서|양식|첨부파일|파일|링크|사이트|창구|제출처|장소|위치|담당|담당자|담당부서|행정실|문의처|전화|전화번호|번호|연락처|직통|직통번호)(야|예요|이에요|인가|인가요|서|로|에|가|지|지요|한테|에게|께)?$/.test(w)) continue;
       if (/^(오늘|금일|당일|내일|익일|모레|글피|이번|다음|차주|금주|이달|금월|내달|주말|평일|연말|연초)(에|까지|부터|안|이내|내)?$/.test(w)) continue;
       if (/^[월화수목금토일](요일|욜)(에|까지|부터|만|안)?$/.test(w)) continue;
       if (/^(동계|겨울|하계|여름)?방학(중|동안|기간|때|에)?$/.test(w)) continue;
@@ -406,7 +409,8 @@
       if (/^\d{2,4}(년|학년|학년도|학번|학번인데)?$/.test(w)) continue;
       if (/^[12]학기(에|에도)?$|^(동계|하계|겨울|여름)(방학|학기)?$/.test(w)) continue;
       if (/^[1-4]학년/.test(w)) continue;
-      if (/^\d+(시|분|일|차|유형|점|학점)$/.test(w)) continue;
+      if (/^(오전|오후|낮|밤|저녁|새벽|야간|심야|자정)(에|에는|에도|쯤|경)?$/.test(w)) continue;
+      if (/^\d+(시|분|시간|일|차|유형|점|학점)(에|에는|에도|쯤|경|부터|까지|간|안|이내)?$/.test(w)) continue;
       if (!seen.has(w)) {
         seen.add(w);
         out.push(w);
@@ -1061,30 +1065,40 @@
   function isFollowUpToPreviousTurn(rawQ, prevCard) {
     if (!prevCard || !prevCard.id) return false;
     const q = normalizeColloquialQuery(rawQ);
-    const newSubjectTokens = extractSubjectTokens(q);
-    const hasDeictic = /(그거|그것|이거|아까|방금|위\s*공지|해당\s*공지|거기|그럼)/.test(q);
+    const qWithoutCallerStatus = q.replace(/(?:군\s*)?휴학\s*중(?:에|인데|이라|이라도)?|복학\s*예정(?:인데|이라|자)?|재학\s*중(?:에|인데)?|졸업\s*예정(?:인데|자)?|초과\s*학기(?:인데|생)?/g, ' ');
+    const newSubjectTokens = extractSubjectTokens(qWithoutCallerStatus);
+    const hasStrictDeictic = /(그거|그것|이거|아까|방금|위\s*공지|해당\s*공지|이\s*공지|거기)/.test(q);
+    const hasSoftConnector = /(?:^|\s)그럼(?:\s|$)/.test(q);
     if (newSubjectTokens.length > 0) {
       const prevTitleLow = String(prevCard.title || '').toLowerCase();
       const allInPrev = newSubjectTokens.every(function (tk) { return prevTitleLow.indexOf(tk.toLowerCase()) >= 0; });
-      if (!hasDeictic || !allInPrev) return false;
+      if (!hasStrictDeictic || !allInPrev) return false;
     }
-    if (!hasDeictic) {
-      const isClockHourCheck = /(?:오전|오후|낮|밤|저녁|새벽|야간|심야|자정)\s*(?:\d{1,2}\s*시)?/.test(q) && !/(?:마감|열리는|개최|진행|것|거\s*있|공지)/.test(q);
-      if (!isClockHourCheck) {
-        if (/(오늘|금일|당일|내일|익일|모레|글피|이번\s*주말|주말|[월화수목금토일](?:요일|욜)|(?:동계|겨울|하계|여름)?\s*방학|\d{1,2}\s*일\s*(?:안|이내|내)|이번\s*주|금주|일주일|다음\s*주|차주|이번\s*달|이달|금월|다음\s*달|내달|\d{1,2}\s*(?:월|\/)\s*\d{1,2})/.test(q)) {
-          return false;
-        }
-        if (/(?:마감|열리는|개최|진행)/.test(q) && !/(?:몇\s*시간|몇\s*분|얼마나)\s*남았/.test(q)) {
-          return false;
-        }
-        if (/(?:공지|일반공지|학사공지|장학|행사공지|프로그램|행사|특강|캠프|활동|것|거|전체|전부|다|모두)\s*(?:있어|있나|있나요|뭐|알려|보여)/.test(q)) {
-          return false;
-        }
+    const hasListTargetNoun = /(?:마감인|마감되는|열리는|개최|공지|일반공지|학사공지|장학|행사공지|프로그램|행사|특강|캠프|활동|것|거|전체|전부|다|모두|뭐)/.test(q);
+    const isClockHourCheck = !hasListTargetNoun && (
+      /(?:오전|오후|낮|밤|저녁|새벽|야간|심야|자정)\s*(?:\d{1,2}\s*시)?/.test(q) ||
+      /\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?\s*(?:에|에도|쯤|경|부터|까지)?\s*(?:신청|접수|제출|지원|해도|가능|열려|돼|되나)/.test(q) ||
+      /지금\s*(?:바로\s*)?(?:신청|접수|제출|지원)?\s*(?:해도\s*(?:돼|되나|될까|되나요|괜찮)|가능(?:해|한가|할까|한가요))/.test(q)
+    );
+    const isRemainingTimeCheck = !hasListTargetNoun && /(?:몇\s*(?:시간|분|일)|얼마나)\s*남았/.test(q);
+    if (!hasStrictDeictic && !isClockHourCheck && !isRemainingTimeCheck) {
+      if (/(오늘|금일|당일|내일|익일|모레|글피|이번\s*주말|주말|[월화수목금토일](?:요일|욜)|(?:동계|겨울|하계|여름)?\s*방학|\d{1,2}\s*일\s*(?:안|이내|내)|이번\s*주|금주|일주일|다음\s*주|차주|이번\s*달|이달|금월|다음\s*달|내달|\d{1,2}\s*(?:월|\/)\s*\d{1,2})/.test(q)) {
+        return false;
+      }
+      if (/(?:마감|열리는|개최|진행\s*중|신청\s*가능한|할\s*수\s*있는)/.test(q)) {
+        return false;
+      }
+      if (/(?:공지|일반공지|학사공지|장학|행사공지|프로그램|행사|특강|캠프|활동|전체|전부|다|모두)\s*(?:있어|있나|있나요|뭐|알려|보여|모아)/.test(q)) {
+        return false;
+      }
+      if (/(?:신청|접수|제출|지원|참여)[가-힣\s]{0,8}(?:것|거)\s*(?:있어|있나|있나요|뭐|알려|보여)/.test(q)) {
+        return false;
       }
     }
-    if (hasDeictic) return true;
-    if (/첨부\s*파일|첨부|신청서\s*양식|양식\s*파일/.test(q)) return true;
-    if (/(어디|방법|절차|자격|대상|[1-4]\s*학년|새내기|신입생|가능|돼|되나|비용|얼마|서류|제출|취소|전화|문의|첨부)/.test(q)) {
+    if (hasStrictDeictic || hasSoftConnector) return true;
+    if (isClockHourCheck || isRemainingTimeCheck) return true;
+    if (/첨부\s*파일|첨부|신청서|양식|구비\s*서류|제출\s*서류/.test(q)) return true;
+    if (/(어디|어떻게|방법|절차|경로|창구|사이트|링크|자격|대상|누가|[1-4]\s*학년|새내기|신입생|휴학|복학|초과학기|졸업예정|편입|자유전공|가능|돼|되나|될까|비용|얼마|서류|제출|취소|변경|전화|번호|연락처|직통|문의|담당|부서|행정실|혜택|불이익|추가\s*신청|2차)/.test(q)) {
       return true;
     }
     return false;
@@ -1230,7 +1244,8 @@
     const asksAttachment = /첨부\s*파일|첨부|양식|신청서\s*파일/.test(q);
     const asksEligibility = callerConds.length > 0 || /자격|지원\s*대상|신청\s*대상|대상자|누가|학점\s*제한|평점|몇\s*이상/.test(q);
     const asksCost = /비용|교육비|참가비|등록비|수강료|얼마/.test(q);
-    const asksWhereHow = /어디서|어디로|어디\s*가|어디서\s*뽑|어디서\s*봐|어디서\s*확인|장소|제출\s*처|방법|절차|취소하려면|인터넷으로|온라인으로|카드로/.test(q);
+    const asksWhereHow = /어디서|어디로|어디에|어디\s*가|어디야|어디인가|어떻게|신청\s*경로|접수\s*경로|창구|사이트|링크|장소|제출\s*처|방법|절차|취소하려면|인터넷으로|온라인으로|카드로/.test(q);
+    const asksContact = /전화|번호|연락처|직통|누구한테|어디로\s*문의|문의처|담당\s*부서|담당자|행정실/.test(q);
     const asksBenefitCredit = /뭐\s*좋아|뭐\s*나와|혜택|장학금.*연결|이수하면|학점\s*몇|몇\s*점\s*인정|몇\s*학점|학점\s*인정/.test(q);
     const asksPolicyRule = /입영통지서|전역일.*안\s*맞|안\s*하면\s*어떻|불이익|휴학\s*중.*수강|미리\s*해둘|전역하고\s*바로|중복\s*돼|중복지원|걸리면|어떡해|같이\s*가능|병행|2학기에도\s*새로|새로\s*뽑아|근로장학으로\s*낼|신청\s*안\s*하면\s*못|뭐뭐\s*해야|수강지도.*신청해야|성적\s*어떻게\s*반영/.test(q);
     const asksAdditional = /놓치면|놓쳤|추가\s*신청|2차\s*신청|추가\s*접수|구제\s*신청/.test(q);
@@ -1376,10 +1391,21 @@
         2
       );
       const fallbackHow = howLines.length ? howLines : selectInformativeLines(poolLines, /방법|제출|온라인|방문|시스템|신청서/, null, 2);
+      const topAtts = (top && Array.isArray(top.attachments)) ? top.attachments.filter(function (a) { return a && safeUrl(a.url); }) : [];
+      const menuPathLabel = menus.length
+        ? menus.slice(0, 2).map(function (m) { return '‘' + (m.path || m.title) + '’'; }).join(' · ')
+        : '';
       if (fallbackHow.length) {
-        parts.push('[신청·절차 경로] “' + fallbackHow.join(' / ') + '”.');
-      } else if (menus.length) {
-        parts.push('[신청·발급 경로] 한국항공대 공식 홈페이지 메뉴 ‘' + menus.map(function (m) { return (m.path || m.title); }).join(' · ') + '’ 페이지에서 상시 발급·신청 창구 안내를 바로 확인할 수 있습니다.');
+        let routeBody = '“' + fallbackHow.join(' / ') + '”';
+        if (menuPathLabel) routeBody += ' (공식 메뉴: ' + menuPathLabel + ')';
+        parts.push('[신청·절차 경로] ' + routeBody + '.');
+      } else if (menuPathLabel) {
+        const attHint = topAtts.length
+          ? (' 및 공지 첨부파일(' + topAtts.slice(0, 2).map(function (a) { return '‘' + (a.name || '첨부양식') + '’'; }).join(', ') + ')·원문 보기')
+          : ' 및 아래 공지 원문 보기';
+        parts.push('[신청·절차 경로] 한국항공대 공식 홈페이지 메뉴 ' + menuPathLabel + ' 안내 창구' + attHint + '에서 신청 방법·양식과 제출처를 확인할 수 있습니다.');
+      } else if (topAtts.length) {
+        parts.push('[신청·절차 확인] 세부 신청 경로는 공지 원문 및 첨부파일(' + topAtts.slice(0, 2).map(function (a) { return '‘' + (a.name || '첨부양식') + '’'; }).join(', ') + ')에 수록되어 있으니 아래 원문 보기에서 확인해 주세요.');
       } else {
         parts.push('[신청·절차 확인] 세부 신청 경로·장소는 본문 발췌(360자)에 모두 담기지 않았으니 아래 원문 보기에서 확인해 주세요.');
       }
@@ -1389,6 +1415,10 @@
       if (/카드로/.test(q) && !/카드/.test(fallbackHow.join(' '))) {
         parts.push('[카드 납부 가부] 공지 발췌문에는 계좌·뱅킹 수납 방식만 기재되어 있고 신용카드 납부 가능 여부는 명시되어 있지 않습니다(카드 수납 허용 여부는 ‘' + (menus[0] ? menus[0].title : '등록 안내') + '’ 공식 메뉴 또는 ' + officeCite + '에서 확인 필요).');
       }
+    }
+
+    if (asksContact) {
+      parts.push('[담당 부서·직통번호] ' + (top && top.title ? ('‘' + top.title + '’ 관련 ') : '') + '담당 행정실 연락처는 ' + officeCite + '입니다.');
     }
 
     if (asksBenefitCredit) {
@@ -1746,17 +1776,38 @@
         const followMenus = matchPortalMenus(seedForHelpers);
         const followAdvisors = matchAdvisorContacts({ q: seedForHelpers, cards: hydrated });
         const facetMeta = synthesizeFacetInsightWithMeta(rawQ, hydrated, today, followMenus, opt.sessionHints, followAdvisors);
-        const facetAns = facetMeta.text;
-        const fallbackAns = topH
-          ? ('직전 질문 공지(‘' + (topH.title || '') + '’) 기준 안내입니다. 세부 사항은 아래 원문 보기와 발췌·부서 패널에서 확인해 주세요.')
-          : '직전 공지 기준 안내입니다.';
+        const followOfficeCite = formatAdvisorCite(
+          followAdvisors,
+          (topH && topH.dept) ? (topH.dept + ' · 대표안내 02-300-0114') : '대표안내(02-300-0114)'
+        );
+        let followAns = facetMeta.text || '';
+        if (followAns) {
+          if (topH && topH.title && followAns.indexOf(topH.title) < 0) {
+            followAns = '[직전 공지 연결] ‘' + topH.title + '’ 기준 후속 안내입니다. ' + followAns;
+          }
+          const topPhone = (followAdvisors[0] && followAdvisors[0].phone) ? String(followAdvisors[0].phone) : '';
+          if ((!topPhone || followAns.indexOf(topPhone) < 0) && followAns.indexOf('[담당 부서·직통번호]') < 0) {
+            followAns += ' [담당 부서·직통번호] 세부 접수·자격 확인은 ' + followOfficeCite + '으로 문의할 수 있습니다.';
+          }
+        } else {
+          followAns = topH
+            ? ('[직전 공지 연결] ‘' + (topH.title || '') + '’ 기준 후속 안내입니다. [담당 부서·직통번호] 세부 사항은 아래 원문 보기·발췌 패널 또는 ' + followOfficeCite + '에서 확인해 주세요.')
+            : '직전 공지 기준 안내입니다.';
+        }
+        const followCards = hydrated.slice();
+        if (followMenus.length && /어디|어떻게|방법|절차|경로|창구|사이트|링크/.test(rawQ)) {
+          const menuCard = buildMenuCardObject(followMenus[0]);
+          if (!followCards.some(function (c) { return c && c.id === menuCard.id; })) {
+            followCards.push(menuCard);
+          }
+        }
         return {
           kind: 'found',
           q: rawQ,
-          answer: facetAns || fallbackAns,
+          answer: followAns,
           asOf: today,
           asOfTime: hm,
-          cards: hydrated,
+          cards: followCards,
           statusConditionUnconfirmed: facetMeta.statusConditionUnconfirmed,
           statusConditionExcluded: facetMeta.statusConditionExcluded,
           statusConditionLabel: facetMeta.statusConditionLabel,
@@ -2775,6 +2826,7 @@
     matchAdvisorContacts: matchAdvisorContacts,
     matchPortalMenus: matchPortalMenus,
     normalizeColloquialQuery: normalizeColloquialQuery,
+    isFollowUp: isFollowUpToPreviousTurn,
     get asof() { return currentAsof; },
     get hm() { return currentHm; },
     getData: function () { return loadedCtx ? loadedCtx.DATA : null; },
