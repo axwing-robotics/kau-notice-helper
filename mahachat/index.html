@@ -2023,8 +2023,9 @@
     /* ───────────────── 5. Sticky Bottom Composer & Scope Filter Bar ───────────────── */
     .composer-dock {
       padding: 8px 22px calc(12px + env(safe-area-inset-bottom, 0px));
-      background: linear-gradient(180deg, transparent 0%, var(--bg-canvas) 18%);
-      border-top: 1px solid rgba(182, 198, 220, 0.35);
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-line);
+      box-shadow: 0 -4px 14px rgba(4, 19, 46, 0.05);
       flex-shrink: 0;
       position: relative;
       z-index: 18;
@@ -3895,10 +3896,18 @@
           };
         }
         if (kind === 'none' || kind === 'list0') {
+          const extraCnt = Array.isArray(res && res.extraOpenCards) ? res.extraOpenCards.length : 0;
           return {
             tone: ' tone-warn',
-            badge: '일치하는 공개 공지 미확인',
-            summary: nearCards.length ? ('참고 후보 ' + nearCards.length + '건') : ''
+            badge: kind === 'list0' ? '요청 마감일 공지 0건 · 타 일정 참고' : '일치하는 공개 공지 미확인',
+            summary: extraCnt ? ('타 마감일 참고 ' + extraCnt + '건') : (nearCards.length ? ('참고 후보 ' + nearCards.length + '건') : '')
+          };
+        }
+        if (res && res.statusConditionUnconfirmed) {
+          return {
+            tone: ' tone-warn',
+            badge: res.statusConditionExcluded ? '신분·자격 제한 주의 · 원문 확인 필수' : '학적·신분 자격 원문 확인 필요',
+            summary: primaryCards.length ? ('관련 안내 ' + primaryCards.length + '건 · 자격 확인') : ''
           };
         }
         if (res && res.unpostedTarget) {
@@ -4028,6 +4037,13 @@
               '한국항공대 공지 범위 밖 문의 · 타 대학(' + (res.externalUniv || '') + ') 자체 일정은 해당 대학 홈페이지에서 확인해 주세요.'
             )
           );
+        } else if (res.statusConditionUnconfirmed) {
+          wrap.appendChild(
+            el('div', { class: 'guardrail-alert-banner' },
+              (res.statusConditionExcluded ? '신분·자격 제한 주의 · ' : '학적·신분 자격 원문 확인 필요 · ')
+              + '공지 신청 기간이 열려 있어도 ‘' + (res.statusConditionLabel || '문의하신 신분') + '’ 자격 허용 여부는 반드시 원문 요강 및 담당 부서에서 확인해 주세요.'
+            )
+          );
         }
 
         // 2. Full, Un-Truncated Answer Summary (Never ellipsis-cut!)
@@ -4075,25 +4091,32 @@
           );
         }
 
-        // Contact Table if department contact query
+        // Contact Table if department contact query (student-facing rows first + collapsed faculty-HR rows if any)
         if (res.kind === 'contact' && Array.isArray(res.rows) && res.rows.length) {
-          wrap.appendChild(
-            el('table', { class: 'contact-table' },
-              el('thead', null,
-                el('tr', null, el('th', { text: '담당' }), el('th', { text: '직통 번호' }), el('th', { text: '담당 업무' }))
-              ),
-              el('tbody', null,
-                res.rows.map(r => {
-                  const digits = String(r.tel || '').replace(/[^0-9]/g, '');
-                  return el('tr', null,
-                    el('td', { text: r.role || '-' }),
-                    el('td', null, digits ? el('a', { href: 'tel:' + digits, text: r.tel }) : String(r.tel || '-')),
-                    el('td', { text: r.work || '-' })
-                  );
-                })
-              )
+          const buildContactTableNode = (rowsList) => el('table', { class: 'contact-table' },
+            el('thead', null,
+              el('tr', null, el('th', { text: '업무 구분' }), el('th', { text: '직통 번호' }), el('th', { text: '세부 담당 업무' }))
+            ),
+            el('tbody', null,
+              rowsList.map(r => {
+                const digits = String(r.tel || '').replace(/[^0-9]/g, '');
+                return el('tr', null,
+                  el('td', { style: 'font-weight:700;', text: r.role || '-' }),
+                  el('td', null, digits ? el('a', { href: 'tel:' + digits, text: r.tel }) : String(r.tel || '-')),
+                  el('td', { text: r.work || '-' })
+                );
+              })
             )
           );
+          wrap.appendChild(buildContactTableNode(res.rows));
+          if (Array.isArray(res.extraContactRows) && res.extraContactRows.length) {
+            wrap.appendChild(
+              el('details', { class: 'progressive-details' },
+                el('summary', { text: '교원 인사·채용 등 기타 행정 담당 번호 더 보기 (' + res.extraContactRows.length + '건)' }),
+                el('div', { style: 'margin-top:8px;' }, buildContactTableNode(res.extraContactRows))
+              )
+            );
+          }
         }
 
         // 4. Concise Swiss-Precision Notice Cards + Full List Expander
@@ -4136,9 +4159,10 @@
         }
 
         if (Array.isArray(res.extraOpenCards) && res.extraOpenCards.length) {
+          const extraTitle = res.extraOpenHeading || ('이번 주 이후까지 현재 신청 열려 있는 관련 공지 (' + res.extraOpenCards.length + '건)');
           wrap.appendChild(
             el('div', { class: 'progressive-details' },
-              el('p', { style: 'font-size:0.78rem;font-weight:800;color:var(--st-open-fg);margin-bottom:8px;', text: '이번 주 이후까지 현재 신청 열려 있는 관련 공지 (' + res.extraOpenCards.length + '건)' }),
+              el('p', { style: 'font-size:0.78rem;font-weight:800;color:var(--st-open-fg);margin-bottom:8px;', text: extraTitle }),
               el('div', { class: 'kau-cards-stack' },
                 res.extraOpenCards.map(c => renderSwissNoticeCard(c, queryText, res))
               )
@@ -4253,8 +4277,8 @@
           wrap.appendChild(archiveBlock);
         }
 
-        // 6. Compact One-Stop Office & Official Menu Footer
-        const offices = resolveOffices(queryText, res, primaryCards[0]);
+        // 6. Compact One-Stop Office & Official Menu Footer (suppress redundant office pill when contact table is already rendered above!)
+        const offices = res.kind === 'contact' ? [] : resolveOffices(queryText, res, primaryCards[0]);
         const menus = resolveMenus(queryText, res, primaryCards[0]);
         if (offices.length || menus.length) {
           const footer = el('div', { class: 'counseling-quick-footer' });
@@ -4476,7 +4500,8 @@
           };
           snapAnswerIntoView();
           requestAnimationFrame(snapAnswerIntoView);
-          setTimeout(updateScrollMoreHint, 220);
+          setTimeout(updateScrollMoreHint, 120);
+          setTimeout(updateScrollMoreHint, 340);
         } catch (err) {
           console.error(err);
           const errNode = el('div', { class: 'maha-assistant-turn', 'data-kau-msg': 'assistant' },
@@ -4656,7 +4681,7 @@
           scrollMoreBtn.classList.remove('visible');
           return;
         }
-        // Only show "↓ 아래에 관련 안내 더 보기" when there are >= 2 notice cards AND at least one card sits below the visible scroll fold!
+        // Deterministic rule: show non-overlapping scroll indicator iff current turn has >= 2 cards AND the bottom of the last card extends below the visible scroll fold
         const cardsInTurn = latestRec.node.querySelectorAll('.kau-ref-card');
         if (!cardsInTurn || cardsInTurn.length <= 1) {
           scrollMoreBtn.classList.remove('visible');
@@ -4664,7 +4689,11 @@
         }
         const areaRect = chatScrollArea.getBoundingClientRect();
         const lastCardRect = cardsInTurn[cardsInTurn.length - 1].getBoundingClientRect();
-        const hasHiddenCardBelow = lastCardRect.top > (areaRect.bottom - 42);
+        const hasHiddenCardBelow = lastCardRect.bottom > (areaRect.bottom - 4);
+        const lblSpan = scrollMoreBtn.querySelector('span');
+        if (lblSpan) {
+          lblSpan.textContent = '↓ 아래로 스크롤해 관련 안내 더 보기 (총 ' + cardsInTurn.length + '건)';
+        }
         scrollMoreBtn.classList.toggle('visible', Boolean(hasHiddenCardBelow));
       }
       if (chatScrollArea && scrollMoreBtn) {
