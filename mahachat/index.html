@@ -2981,7 +2981,7 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="./kau-bridge.js?v=6"></script>
+  <script src="./kau-bridge.js?v=7"></script>
   <script>
     (function () {
       'use strict';
@@ -4139,10 +4139,13 @@
             summary: '지난 공지 ' + primaryCards.length + '건'
           };
         }
+        const countBasis = (Array.isArray(res.allMatchedCards) && res.allMatchedCards.length > primaryCards.length)
+          ? res.allMatchedCards
+          : primaryCards;
         const totalMatched = (Array.isArray(res.allMatchedCards) && res.allMatchedCards.length > primaryCards.length)
           ? res.allMatchedCards.length
           : (primaryCards.length + Number((res && res.more) || 0));
-        const openCount = primaryCards.filter(c => c && c.status && (c.status.state === 'open' || c.status.state === 'rolling')).length;
+        const openCount = countBasis.filter(c => c && c.status && (c.status.state === 'open' || c.status.state === 'rolling')).length;
         const countParts = [];
         if (totalMatched > 0) {
           countParts.push(totalMatched > primaryCards.length ? ('조건 일치 총 ' + totalMatched + '건 (우선 ' + primaryCards.length + '건 표시)') : ('관련 안내 ' + totalMatched + '건'));
