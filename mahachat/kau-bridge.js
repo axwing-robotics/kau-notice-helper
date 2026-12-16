@@ -1125,6 +1125,19 @@
       }
     }
 
+    function toKstDateHm(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return String(isoStr).slice(0, 10);
+      const kst = new Date(d.getTime() + 9 * 3600000);
+      const pad = function (n) { return String(n).padStart(2, '0'); };
+      return kst.getUTCFullYear() + '-' + pad(kst.getUTCMonth() + 1) + '-' + pad(kst.getUTCDate()) + ' ' + pad(kst.getUTCHours()) + ':' + pad(kst.getUTCMinutes());
+    }
+
+    const rawBuilt = (DATA && DATA.corpus && DATA.corpus.meta && DATA.corpus.meta.built) || '';
+    const rawLastCrawl = (DATA && DATA.corpus && DATA.corpus.meta && DATA.corpus.meta.last_crawl) || '';
+    const syncKst = toKstDateHm(rawBuilt || rawLastCrawl) || latestPostDate || currentAsof;
+
     return {
       ready: true,
       asof: currentAsof,
@@ -1133,7 +1146,8 @@
       meta: {
         totalDocs: DATA && DATA.corpus && Array.isArray(DATA.corpus.docs) ? DATA.corpus.docs.length : 0,
         withBody: DATA && DATA.corpus && DATA.corpus.meta ? DATA.corpus.meta.with_body : 0,
-        lastCrawl: (DATA && DATA.corpus && DATA.corpus.meta && DATA.corpus.meta.last_crawl) || latestPostDate || currentAsof,
+        built: rawBuilt,
+        lastCrawl: syncKst,
         latestPostDate: latestPostDate || currentAsof,
         offices: DATA && DATA.contacts ? Object.keys(DATA.contacts).length : 0,
         menus: DATA && Array.isArray(DATA.menus) ? DATA.menus.length : 0,

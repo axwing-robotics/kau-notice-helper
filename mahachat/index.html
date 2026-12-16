@@ -1061,6 +1061,7 @@
     }
 
     .chat-scroll-area {
+      position: relative;
       flex: 1;
       min-height: 150px;
       overflow-y: auto;
@@ -2405,8 +2406,17 @@
     }
 
     @media (max-width: 740px) {
-      .kau-aero-header { padding: 9px 14px 10px; gap: 7px; }
+      .kau-aero-header { padding: 8px 11px 9px; gap: 6px; }
       .brand-sub-strip { display: none; }
+      .header-controls {
+        flex-wrap: wrap;
+        gap: 5px;
+        overflow-x: visible;
+      }
+      .seg-btn, .util-pill-btn, .util-pill-link {
+        padding: 4px 8px;
+        font-size: 0.71rem;
+      }
       .maha-flight-bar { padding: 5px 9px; gap: 7px; }
       .aero-wave-eq { display: none; }
       .maha-plane-stage { width: 112px; height: 31px; }
@@ -2787,7 +2797,7 @@
                 data-kau-input
                 rows="1"
                 maxlength="300"
-                placeholder="장학금, 휴·복학, 복수전공, 부서 번호 질문..."
+                placeholder="장학·휴복학·복수전공·부서번호"
                 aria-label="마하챗 질문 입력"
               ></textarea>
               <button type="submit" class="maha-send-btn" id="kauSend" data-kau-send>
@@ -4291,7 +4301,7 @@
                   type: 'button',
                   class: 'followup-pill',
                   text: '연관 질문 · ' + fq,
-                  onclick: () => submitQuestion(fq, { ignoreScope: true, ignorePrev: true })
+                  onclick: () => submitQuestion(fq, { ignoreScope: true, ignorePrev: !/^(그럼|위 공지|해당 공지)/.test(fq) })
                 })
               )
             )
@@ -4402,7 +4412,11 @@
 
         kauThread.appendChild(userBubble);
         kauThread.appendChild(loadingFlightCard);
-        chatScrollArea.scrollTo({ top: Math.max(0, userBubble.offsetTop - 8), behavior: 'auto' });
+        {
+          const areaRect0 = chatScrollArea.getBoundingClientRect();
+          const userRect0 = userBubble.getBoundingClientRect();
+          chatScrollArea.scrollTop = Math.max(0, chatScrollArea.scrollTop + (userRect0.top - areaRect0.top) - 8);
+        }
 
         const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const minFlightMs = (prefersReduced || opts.instant) ? 0 : 220;
@@ -4443,13 +4457,22 @@
             : ('검색 완료 · ‘' + finalQ.slice(0, 28) + '’ 안내 결과를 확인해 주세요');
           settleFlightCruise(statusSummary);
 
-          // Scroll directly to the top of the assistant answer turn so conclusion & warnings are ALWAYS visible immediately without scrolling!
-          requestAnimationFrame(() => {
-            const targetTop = Math.max(0, assistantNode.offsetTop - 8);
-            chatScrollArea.scrollTo({ top: targetTop, behavior: 'smooth' });
-          });
-          setTimeout(updateScrollMoreHint, 260);
-          setTimeout(updateScrollMoreHint, 620);
+          // Scroll using viewport-relative bounding rects (immune to offsetParent!) so answer conclusion & warnings are 100% visible without top clipping or bottom occlusion!
+          const snapAnswerIntoView = () => {
+            const areaRect = chatScrollArea.getBoundingClientRect();
+            const proseEl = assistantNode.querySelector('.editorial-prose') || assistantNode;
+            const userRect = userBubble.getBoundingClientRect();
+            const asstRect = assistantNode.getBoundingClientRect();
+            const proseRect = proseEl.getBoundingClientRect();
+            const combinedSpan = proseRect.bottom - userRect.top;
+            const anchorRect = (combinedSpan <= areaRect.height - 20) ? userRect : asstRect;
+            const nextTop = Math.max(0, chatScrollArea.scrollTop + (anchorRect.top - areaRect.top) - 8);
+            chatScrollArea.scrollTop = nextTop;
+            updateScrollMoreHint();
+          };
+          snapAnswerIntoView();
+          requestAnimationFrame(snapAnswerIntoView);
+          setTimeout(updateScrollMoreHint, 220);
         } catch (err) {
           console.error(err);
           const errNode = el('div', { class: 'maha-assistant-turn', 'data-kau-msg': 'assistant' },
@@ -4701,11 +4724,11 @@
 
       function updateScopePlaceholder() {
         if (activeScope === 'all') {
-          inputEl.placeholder = '장학금, 휴·복학, 복수전공, 부서 번호 질문...';
+          inputEl.placeholder = '장학·휴복학·복수전공·부서번호';
         } else if (activeScope === 'open_only') {
-          inputEl.placeholder = '지금 신청 가능한 공지 키워드 입력...';
+          inputEl.placeholder = '신청 가능한 공지 키워드';
         } else {
-          inputEl.placeholder = activeScope + ' 일정·키워드 질문...';
+          inputEl.placeholder = activeScope + ' 키워드 입력';
         }
       }
 
