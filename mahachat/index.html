@@ -1675,6 +1675,7 @@
       color: #FFFFFF;
     }
     .ref-jump-title {
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -2357,7 +2358,6 @@
       text-overflow: ellipsis;
     }
     .drawer-doc-tag {
-      font-family: var(--font-mono);
       font-size: 0.69rem;
       font-weight: 800;
       padding: 2px 7px;
@@ -2966,7 +2966,7 @@
         <div class="drawer-topbar">
           <div class="drawer-topbar-title">
             <span>원문 발췌 · 공식메뉴 · 담당부서</span>
-            <span class="drawer-doc-tag" id="drawerDocTag">INSPECTOR</span>
+            <span class="drawer-doc-tag" id="drawerDocTag">안내</span>
           </div>
           <button type="button" class="drawer-close-btn" id="btnCloseDrawer" aria-label="패널 닫기">✕</button>
         </div>
@@ -3279,12 +3279,6 @@
 
       function displayCardTag(card) {
         if (isMenuCard(card)) return '공식 메뉴';
-        const cid = String((card && card.id) || 'notice').replace(/^#/, '');
-        return '#' + cid;
-      }
-
-      function displayJumpCode(card) {
-        if (isMenuCard(card)) return '메뉴';
         const cid = String((card && card.id) || 'notice').replace(/^#/, '');
         return '#' + cid;
       }
@@ -3885,7 +3879,7 @@
 
         const cardId = card ? String(card.id || '') : '';
         const menuCard = isMenuCard(card);
-        drawerDocTag.textContent = menuCard ? 'KAU MENU' : (cardId ? ('REF #' + cardId) : 'GUIDE');
+        drawerDocTag.textContent = menuCard ? '공식 메뉴' : (cardId ? '공지 원문' : '안내');
 
         document.querySelectorAll('.kau-ref-card').forEach(c => {
           c.classList.toggle('active-inspected', Boolean(cardId && c.getAttribute('data-kau-card') === cardId));
@@ -4072,13 +4066,13 @@
         return el('article', { class: 'kau-ref-card', 'data-kau-card': cardId },
           el('div', { class: 'krc-head' },
             el('div', { class: 'krc-badges' },
-              el('button', {
+              menuCard ? el('button', {
                 type: 'button',
                 class: 'krc-ref-tag',
-                title: menuCard ? '우측 공식 메뉴 및 담당부서 보기' : '우측 원문 발췌 및 담당부서 대조',
+                title: '우측 공식 메뉴 및 담당부서 보기',
                 text: displayCardTag(card),
                 onclick: () => openInspectorFor(card, queryText, res)
-              }),
+              }) : null,
               el('span', { class: statusBadgeClass(card), title: rawStLabel || stLabel, text: stLabel })
             ),
             metaRight ? el('span', { class: 'krc-meta', title: metaRight, text: metaRight }) : null
@@ -4434,8 +4428,8 @@
                   'data-cite-id': String(c.id || ''),
                   onclick: () => openInspectorFor(c, queryText, res)
                 },
-                  el('span', { style: 'font-family:var(--font-mono);font-weight:800;', text: displayJumpCode(c) }),
-                  el('span', { class: 'ref-jump-title', text: c.title || '' })
+                  isMenuCard(c) ? el('span', { style: 'font-weight:800;flex-shrink:0;', text: '메뉴' }) : null,
+                  el('span', { class: 'ref-jump-title', text: c.title || '공지' })
                 )
               )
             )
@@ -5066,7 +5060,7 @@
         const hasHiddenCardBelow = lastCardRect.bottom > (areaRect.bottom - 4);
         const lblSpan = scrollMoreBtn.querySelector('span');
         if (lblSpan) {
-          const totalMat = Number(lastTurn.getAttribute('data-total-matched') || 0) || cardsInTurn.length;
+          const totalMat = Number(latestRec.node.getAttribute('data-total-matched') || 0) || cardsInTurn.length;
           lblSpan.textContent = totalMat > cardsInTurn.length
             ? ('↓ 아래로 스크롤해 관련 안내 더 보기 (표시 ' + cardsInTurn.length + '건 / 조건 일치 총 ' + totalMat + '건)')
             : ('↓ 아래로 스크롤해 관련 안내 더 보기 (표시 ' + cardsInTurn.length + '건)');
