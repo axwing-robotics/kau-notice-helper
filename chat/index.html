@@ -263,6 +263,9 @@
       border-color: rgba(110, 231, 183, 0.45);
       color: #A7F3D0;
     }
+    /* The load-state pills are emptied once the data is in, and an empty pill takes no room */
+    .brand-sync-pill:empty,
+    #dockSyncPill:empty { display: none; }
     .brand-sub-strip {
       font-size: 0.72em;
       line-height: 1.25;
@@ -2636,6 +2639,8 @@
       html[data-font="large"] .header-top-row { font-size: 15.5px; }
     }
     @media (min-width: 900px) and (max-width: 979.98px) {
+      /* Tight header: the last item of the sub line goes first, so the line is never cut mid-word */
+      .brand-sub-extra { display: none; }
       .seg-btn { padding: 4px 6px; }
       .util-pill-btn, .util-pill-link { padding: 4.5px 6.5px; }
     }
@@ -2820,7 +2825,7 @@
               <span class="brand-kau-pill" title="한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.">학생 팀 시제품</span>
               <span class="brand-kau-pill brand-sync-pill" id="headerSyncPill">자료 불러오는 중</span>
             </div>
-            <p class="brand-sub-strip" id="brandSubStrip">한국항공대 공지 · 신청 마감일 자동 계산 · 캘린더 저장</p>
+            <p class="brand-sub-strip" id="brandSubStrip">한국항공대 공지 · 신청 마감일 자동 계산<span class="brand-sub-extra"> · 캘린더 저장</span></p>
           </div>
         </div>
 
@@ -3400,7 +3405,7 @@
       const statTotalDocs = document.getElementById('statTotalDocs');
       const brandSubStrip = document.getElementById('brandSubStrip');
 
-      /* Notice / office / menu counts in the header strip, welcome pills and search-status copy all come from
+      /* The notice count in the header strip, the welcome pill and the search-status copy all come from
        * KauLab.init() meta, so every label shows the same live value. Until the data arrives (or if it fails
        * to load) the labels stay number-free. */
       let liveMeta = null;
@@ -3415,11 +3420,24 @@
         const docs = fmtLiveCount(meta && meta.totalDocs);
         statTotalDocs.textContent = docs ? ('공지 ' + docs + '건') : '학교 공지';
         if (brandSubStrip) {
-          brandSubStrip.textContent = '한국항공대 공지' + (docs ? ' ' + docs + '건' : '')
-            + ' · 신청 마감일 자동 계산 · 캘린더 저장';
+          // The day the data reaches goes in front of the count, in words, instead of a separate date pill
+          const until = dataUntilLabel(meta);
+          brandSubStrip.textContent = (until ? until + '까지 올라온 ' : '') + '한국항공대 공지' + (docs ? ' ' + docs + '건' : '')
+            + ' · 신청 마감일 자동 계산';
+          brandSubStrip.appendChild(el('span', { class: 'brand-sub-extra', text: ' · 캘린더 저장' }));
         }
       }
 
+      /* "12월 22일": the later of the last collection day and the newest post day. Empty when neither is known. */
+      function dataUntilLabel(meta) {
+        const latestIso = String((meta && meta.latestPostDate) || '');
+        const crawlIso = String((meta && meta.lastCrawl) || '');
+        const bestIso = crawlIso >= latestIso ? crawlIso : latestIso;
+        const m = /^\d{4}-(\d{2})-(\d{2})/.exec(bestIso);
+        return m ? (Number(m[1]) + '월 ' + Number(m[2]) + '일') : '';
+      }
+
+      /* These pills only speak while the data is loading or when loading failed. Pass empty text to hide them. */
       function setSyncLabels(longText, shortText) {
         const hdrSyncEl = document.getElementById('headerSyncPill');
         const dockSyncEl = document.getElementById('dockSyncPill');
@@ -5469,11 +5487,7 @@
 
           if (info && info.meta) {
             applyLiveMeta(info.meta);
-            const latestIso = String(info.meta.latestPostDate || '');
-            const crawlIso = String(info.meta.lastCrawl || '');
-            const bestIso = (crawlIso >= latestIso ? crawlIso : latestIso) || currentDate;
-            const mmdd = bestIso.length >= 10 ? bestIso.slice(5, 10).replace('-', '.') : currentDate.slice(5).replace('-', '.');
-            setSyncLabels(mmdd + ' 기준', mmdd + ' 기준');
+            setSyncLabels('', '');
           }
 
           await enrichScheduleCounts();
