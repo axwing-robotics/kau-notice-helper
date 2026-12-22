@@ -67,6 +67,7 @@ node tests/llm_e2e_test.js                   # 화면 흐름과 모의 프록시
 python3 worker/kau_llm_proxy_test.py         # 프록시(가짜 상류 서버)
 node tests/mcp_test.js                       # AI 비서 연결 서버
 node tests/ask_api_test.js                   # 질문 API
+node tests/question_shape_test.js            # 질문 꼴 다듬기와 공지 읽기 규칙. 자료 파일 없이 돈다
 node tests/roundtrip_slim.js data corpus.json  # 공개 데이터가 원본 말뭉치와 어긋나지 않는지(원본 corpus.json이 있을 때)
 ```
 

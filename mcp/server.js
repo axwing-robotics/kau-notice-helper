@@ -207,6 +207,7 @@ function runStdio() {
  * 질문 하나에 답 글(화면과 같은 글), 출처 주소 목록(글자열 배열), 답을 만드는 데 걸린 시간(밀리초 정수)을 JSON으로 돌려준다.
  * 공모전 주최 측이 정한 질문 API 규격과 같은 모양이다. /ask, /api/ask, /mcp/ask도 같은 일을 한다.
  * 받는 형식: JSON 본문, 폼 본문, 글자 그대로의 본문, GET ?question=. 질문 내용은 로그에 남기지 않는다. */
+const WARM_CHECK_MS = 15000;   // 자료가 바뀌었는지 보는 간격
 const ASK_PATHS = new Set(['/api/chat', '/ask', '/api/ask', '/mcp/ask']);
 const ASK_QUESTION_KEYS = ['question', 'q', 'query', 'input', 'message'];
 const ASK_USAGE = '예: POST /api/chat  본문 {"question": "국가장학금 신청 기간 알려줘"}  또는  GET /api/chat?question=...';
@@ -362,7 +363,10 @@ function runHttp(port, host) {
   srv.listen(port, host, () => {
     process.stderr.write('[kau-mcp] Streamable HTTP on http://' + host + ':' + port + '/mcp, 질문 API /api/chat\n');
   });
-  core.ensureLoaded().catch(e => process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'));
+  // 자료가 바뀌면(자동 갱신) 다음 질문을 기다리지 않고 바로 다시 읽고 데워 둔다. 처음 띄울 때도 같다
+  const warm = () => core.warmUp().then(did => { if (did) process.stderr.write('[kau-mcp] 자료를 읽고 데웠습니다.\n'); }).catch(e => process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'));
+  warm();
+  setInterval(warm, WARM_CHECK_MS).unref();
   return srv;
 }
 

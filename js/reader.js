@@ -1786,6 +1786,6 @@
     });
   }
 
-  const api = { refine, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo };
+  const api = { refine, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, stageSelfRow, sideTail };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauReader = api;
 })(typeof self !== 'undefined' ? self : this);

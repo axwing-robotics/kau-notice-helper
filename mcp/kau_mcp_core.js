@@ -322,6 +322,25 @@ async function answerQuestion(args) {
   };
 }
 
+/* 자료를 새로 읽었으면 흔한 꼴의 질문 몇 개를 한 번씩 돌려 둔다(낱말 색인 만들기, 코드 데우기).
+ * 답을 저장해 두는 것이 아니다. 자동 갱신 직후나 서버를 다시 띄운 직후의 첫 질문이 느려지지 않게 하려는 것이다.
+ * 자료가 그대로면 아무 일도 하지 않는다. 데웠으면 true */
+const WARM_QUESTIONS = ['지금 신청할 수 있는 공지 알려줘', '수강신청 기간 알려줘', '장학금 신청 방법 알려줘'];
+let warmedKey = '';
+let warming = null;
+async function warmUp() {
+  if (warming) return warming;
+  warming = (async () => {
+    const st = await ensureLoaded();
+    const key = st.dir + '|' + st.mtimeMs + '|' + st.codeDir;
+    if (warmedKey === key) return false;
+    for (const q of WARM_QUESTIONS) { try { await answerQuestion({ question: q }); } catch (_) { /* 데우기 실패는 서비스에 영향을 주지 않는다 */ } }
+    warmedKey = key;
+    return true;
+  })().finally(() => { warming = null; });
+  return warming;
+}
+
 /* 도구 2: 지금 신청 가능하고 N일 안에 마감되는 공지(질문 없이 상태로만 고른다) */
 async function listDeadlines(args) {
   const st = await ensureLoaded();
@@ -483,6 +502,7 @@ module.exports = {
   GUIDE_MD,
   SYSTEM_PROMPT_MD,
   ensureLoaded,
+  warmUp,
   stateAsOf,
   answerQuestion,
   pickSources,
