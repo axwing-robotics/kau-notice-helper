@@ -230,8 +230,13 @@
   const HM_RE = /^\d{2}:\d{2}$/;
   const SAFE_KAU_URL_RE = /^https?:\/\/([a-z0-9-]+\.)*kau\.(ac\.)?kr(\/[^\u0000-\u001f\u007f]*)?$/i;
 
-  let currentAsof = '2026-12-16';
-  let currentHm = '14:00';
+  // 날짜를 따로 받지 못했을 때 쓰는 기준: 실행하는 순간의 한국 날짜와 시각
+  function kstClock() {
+    const k = new Date(Date.now() + 9 * 3600e3).toISOString();
+    return { date: k.slice(0, 10), hm: k.slice(11, 16) };
+  }
+  let currentAsof = kstClock().date;
+  let currentHm = kstClock().hm;
   let loadedCtx = null;
   let initInflight = null;
   let slimBucketHelper = null;
@@ -991,26 +996,11 @@
       else if (postAgeDays > 1095 && state !== 'open' && state !== 'upcoming') score -= 45;
       if (d.pin && postAgeDays <= 730) score += 16;
 
-      if (/헬스장|소방시설|방송\s*촬영|헌혈|교내\s*정전|수송|2번출구\s*혼잡|차선\s*도색/.test(d.title) && !/헬스장|소방|촬영|헌혈|수송|출구|주차/.test(joinedSpec)) {
-        score -= 130;
-      }
       if ((/공연|음악회|콘서트|마술|합창/.test(d.title) || state === 'event') && !/공연|음악회|콘서트|행사|특강|세미나|설명회|캠프/.test(subjectTokens.join(' '))) {
         score -= 125;
       }
-      if (/근로기관\s*\(교외\)|신규\s*근로기관/.test(d.title) && !/기관/.test(joinedSpec)) {
-        score -= 95;
-      }
-      if (/연말정산|교육비납입증명/.test(d.title) && !/연말정산|교육비/.test(joinedSpec)) {
-        score -= 110;
-      }
-      if (/k-mooc/i.test(d.title) && !/mooc|무크/i.test(joinedSpec)) {
-        score -= 95;
-      }
       if (preferNonExchange && isPartnerUnivExchangeDoc(d.title)) {
         score -= 260;
-      }
-      if (/서울영커리언스/.test(d.title) && !/서울영커리언스|캠프/.test(joinedSpec)) {
-        score -= 120;
       }
       if (/폐강|미통과자\s*명단|대상자\s*명단|확정자\s*명단/.test(d.title) && !/실시\s*안내/.test(d.title) && !/폐강|명단/.test(joinedSpec)) {
         score -= 42;
@@ -1452,13 +1442,7 @@
       if (ruleLines.length) {
         parts.push('[공지에 적힌 규정] “' + ruleLines.join(' / ') + '”.');
       }
-      if (/중복지원/.test(q) && /반환|상환/.test(ruleLines.join(' '))) {
-        parts.push('[규정 안내] 같은 학기 등록금보다 더 많이 받은 학자금은 넘는 만큼 돌려주거나 갚아야 나중에 장학금과 대출이 제한되지 않아요. 원문 링크와 한국장학재단(1599-2000) · ' + officeCite + '에서 내 중복지원 내역을 확인해 주세요.');
-      } else if (/휴학\s*중.*수강|전역하고\s*바로|전역일.*안\s*맞/.test(q) || (hints.indexOf('military_leave') >= 0 && /수강|계절학기/.test(q))) {
-        parts.push('[휴학 중 수강] 군휴학 중이거나 전역을 앞둔 학생이 미리 수강신청을 하거나 계절학기를 들을 수 있는지, 전역일이 맞지 않을 때 예외가 되는지는 복학 승인 시점과 학칙에 따라 달라져요. 공지 요약만으로는 단정할 수 없으니 ' + officeCite + ' 또는 ‘휴복학’ 홈페이지 메뉴에서 확인해 주세요.');
-      } else if (/2학기에도\s*새로|새로\s*뽑아/.test(q) && notices.some(function (c) { return /2학기.*모집|동계.*모집/.test(c.title || ''); })) {
-        parts.push('[신청 시기] 한국항공대 공지를 보면 1학기, 하계방학, 2학기(‘2026학년도 2학기 생활관생 모집(재학생)’ 등), 동계방학마다 생활관생 모집 공지가 따로 올라와요. 자세한 선발 기준은 생활관 홈페이지 메뉴나 ' + officeCite + '에서 확인해 주세요.');
-      } else if (/안\s*하면\s*어떻|불이익/.test(q) && !/불이익|과태료|처벌|제외/.test(ruleLines.join(' '))) {
+      if (/안\s*하면\s*어떻|불이익/.test(q) && !/불이익|과태료|처벌|제외/.test(ruleLines.join(' '))) {
         parts.push('[규정 확인] 기한 안에 하지 않으면 어떤 불이익이 있는지는 공지 요약에 나와 있지 않아서 단정할 수 없어요. 원문에 첨부된 안내문이나 ' + officeCite + '에 확인해 주세요.');
       } else if (/신청\s*안\s*하면\s*못/.test(q) && !/현장\s*접수/.test(ruleLines.join(' '))) {
         parts.push('[신청 없이 참석] 미리 신청하지 않아도 현장에서 참석할 수 있는지는 공지 요약에 나와 있지 않아서 짐작해서 답하지 않아요. 각 행사 공지 원문이나 ' + officeCite + '에서 확인해 주세요.');
@@ -1539,8 +1523,9 @@
     const qs = parseSearch();
     const urlAsof = qs.get('asof') || '';
     const urlHm = qs.get('hm') || '';
-    const fallbackAsof = ISO_DATE_RE.test(opt.defaultAsof || '') ? opt.defaultAsof : '2026-12-16';
-    const fallbackHm = HM_RE.test(opt.defaultHm || '') ? opt.defaultHm : '14:00';
+    const clockNow = kstClock();
+    const fallbackAsof = ISO_DATE_RE.test(opt.defaultAsof || '') ? opt.defaultAsof : clockNow.date;
+    const fallbackHm = HM_RE.test(opt.defaultHm || '') ? opt.defaultHm : clockNow.hm;
 
     currentAsof = ISO_DATE_RE.test(urlAsof) ? urlAsof : fallbackAsof;
     currentHm = HM_RE.test(urlHm) ? urlHm : fallbackHm;
@@ -2587,12 +2572,6 @@
             if (!docMatchesSubjectVariants(c, expandedVariants)) return;
             const tk = normTitleKey(c.title);
             if (tk && seenTitleKeys.has(tk)) return;
-            if (/연말정산|교육비납입증명|가족관계\s*전자증명/.test(c.title || '') && !/연말정산|교육비|가족관계/.test(specTokens.join(' '))) return;
-            if (/지역출신|거창군|익산시|향토학사/.test(c.title || '') && !/거창|익산|지역|향토/.test(specTokens.join(' '))) return;
-            if (/생활관비/.test(specTokens.join(' ')) && !/생활관비/.test(c.title || '')) return;
-            if (/k-mooc/i.test(c.title || '') && !/mooc|무크/i.test(specTokens.join(' '))) return;
-            if (/수송|2번출구\s*혼잡|차선\s*도색/.test(c.title || '') && !/수송|출구|주차/.test(specTokens.join(' '))) return;
-            if (/서울영커리언스/.test(c.title || '') && !/서울영커리언스|캠프/.test(specTokens.join(' '))) return;
             if (asksThisMonth) {
               const endOrPost = String(c._endIso || c.date || '').slice(0, 7);
               const stNow = c.status && c.status.state;
@@ -2627,12 +2606,11 @@
           const fullSpec = specHitCnt >= specTokens.length;
           // Incomplete specific-topic match penalty prevents partial broad matches from hijacking #1!
           const specPenalty = fullSpec ? 0 : (specHitCnt > 0 ? 3.3 : 2.6);
-          const facilityPenalty = (/헬스장|소방시설|방송\s*촬영|헌혈|근로기관\s*\(교외\)/.test(c.title || '') && !/헬스장|소방|촬영|헌혈|기관/.test(specTokens.join(' '))) ? 3.0 : 0;
           const exchPenalty = (preferNonExchange && isPartnerUnivExchangeDoc(c.title || '')) ? 4.2 : 0;
           const eventNoisePenalty = (!wantsCulturalEvent && (/공연|음악회|콘서트|마술|합창/.test(c.title || '') || st === 'event')) ? 2.4 : 0;
           const cancelListPenalty = (/폐강|미통과자\s*명단|대상자\s*명단|확정자\s*명단/.test(c.title || '') && !/실시\s*안내/.test(c.title || '') && !/폐강|명단/.test(specTokens.join(' '))) ? 0.65 : 0;
           const over5yPenalty = (String(c.date || '') < cutoff5y) ? 3.8 : 0;
-          const pen = specPenalty + facilityPenalty + exchPenalty + eventNoisePenalty + cancelListPenalty + over5yPenalty;
+          const pen = specPenalty + exchPenalty + eventNoisePenalty + cancelListPenalty + over5yPenalty;
           const isRecentYear = String(c.date || '') >= cutoffCurYear;
           if (st === 'open') return 0 + pen;
           if (st === 'rolling') return 0.35 + pen;
