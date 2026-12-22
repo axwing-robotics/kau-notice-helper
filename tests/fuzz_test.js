@@ -115,7 +115,8 @@ function cardInv(c, today, hm, ctx, q) {
   // 상태와 표기가 서로 맞는지
   const map = {
     open: /^(신청 중( · D-\d+)?|오늘 마감)$/, upcoming: /^신청 예정 · \d+일 뒤 시작$/, closed: /^(마감 · \d+일 지남|오늘 마감됨|마감됨 · 공지 제목에 마감이라고 표시됨|오래된 공지.*)$/,
-    rolling: /^상시 접수$/, noend: /^신청 시작됨 · 마감일 확인 필요$/, result: /^결과·변경 안내 \(신청 공지 아님\)$/, event: /^행사 안내 · /, na: /^$/, unknown: /^(신청기간 확인 필요|오래된 공지\(.*\) · 신청 여부는 원문 확인)$/,
+    rolling: /^(?:상시 접수|접수 중 · [^·]+)$/,   // 끝나는 날 대신 '모집 시 마감'처럼 조건을 적은 글은 그 조건을 이름표에 적는다
+    noend: /^신청 시작됨 · 마감일 확인 필요$/, result: /^결과·변경 안내 \(신청 공지 아님\)$/, event: /^행사 안내 · /, na: /^$/, unknown: /^(신청기간 확인 필요|오래된 공지\(.*\) · 신청 여부는 원문 확인)$/,
   };
   if (map[s.state] && !map[s.state].test(L)) fail('상태와 라벨이 안 맞음', `${s.state} / "${L}"`, repro);
   const dn = L.match(/D-(\d+)/); if (dn && +dn[1] !== s.days) fail('라벨 D-day와 days가 다름', `${L} days=${s.days}`, repro);

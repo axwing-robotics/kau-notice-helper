@@ -1,4 +1,5 @@
-/* 질문 API 시험: POST /ask {"question"} → {"answer","source","gen_time"}
+/* 질문 API 시험: POST /api/chat {"question"} → {"answer","sources","gen_time"}
+ * 2026 KAU AI Builders Challenge 심사용 API 규격: sources는 주소 글자열의 배열, gen_time은 밀리초 정수.
  * 확인하는 것: 응답 모양, 화면이 쓰는 KauLab.ask 답과 글자까지 같은지, 출처 주소, 여러 입력 형식, 오류 처리, 동시 요청.
  * 실행: node tests/ask_api_test.js   (네트워크·언어모델 호출 없음)
  */
@@ -34,6 +35,8 @@ function request(port, method, path, body, headers) {
 }
 const enc = encodeURIComponent;
 const KAU_URL = /^https?:\/\/([a-z0-9-]+\.)*kau\.ac\.kr\//;
+const NOTICE_URL = /^https:\/\/www\.kau\.ac\.kr\/kaulife\/(notice|acdnoti|scholnoti|event)\.php\?mode=read&seq=\d+$/;   // 공식 예시와 같은 모양
+const seqOf = u => (String(u || '').match(/[?&]seq=(\d+)/) || [])[1] || '';
 const D = '2026-12-22', T = '10:00';
 const fixed = '?as_of=' + D + '&time=' + enc(T);
 
@@ -66,16 +69,17 @@ const QUESTIONS = [
   try {
     // 1. 응답 모양
     const t0 = Date.now();
-    const r1 = await request(port, 'POST', '/ask' + fixed, { question: QUESTIONS[0] });
-    const wall = (Date.now() - t0) / 1000;
-    ok(r1.status === 200 && r1.json, 'POST /ask 200 JSON');
+    const r1 = await request(port, 'POST', '/api/chat' + fixed, { question: QUESTIONS[0] }, { 'Content-Type': 'application/json', Accept: 'application/json' });
+    const wall = Date.now() - t0;
+    ok(r1.status === 200 && r1.json, 'POST /api/chat 200 JSON');
     ok(/application\/json/.test(r1.headers['content-type'] || ''), 'content-type JSON');
     ok(r1.headers['access-control-allow-origin'] === '*', 'CORS 열림');
-    ok(JSON.stringify(Object.keys(r1.json || {})) === JSON.stringify(['answer', 'source', 'gen_time']), '키는 answer, source, gen_time 셋뿐');
+    ok(JSON.stringify(Object.keys(r1.json || {})) === JSON.stringify(['answer', 'sources', 'gen_time']), '키는 answer, sources, gen_time 셋뿐');
     ok(typeof r1.json.answer === 'string' && r1.json.answer.length > 10, 'answer는 글');
-    ok(typeof r1.json.source === 'string' && KAU_URL.test(r1.json.source), 'source는 kau.ac.kr 주소');
-    ok(/seq=11489\b/.test(r1.json.source), '국가장학금 질문의 출처는 그 공지 원문');
-    ok(typeof r1.json.gen_time === 'number' && r1.json.gen_time >= 0 && r1.json.gen_time <= wall + 0.05, 'gen_time은 초 단위 숫자이고 실제 걸린 시간을 넘지 않음');
+    ok(Array.isArray(r1.json.sources) && r1.json.sources.length >= 1 && r1.json.sources.every(u => typeof u === 'string'), 'sources는 주소 글자열의 배열');
+    ok(NOTICE_URL.test(r1.json.sources[0]), 'sources의 공지 주소는 공식 예시와 같은 모양: ' + r1.json.sources[0]);
+    ok(seqOf(r1.json.sources[0]) === '11489', '국가장학금 질문의 출처는 그 공지 원문');
+    ok(Number.isInteger(r1.json.gen_time) && r1.json.gen_time >= 1 && r1.json.gen_time <= wall + 50, 'gen_time은 밀리초 정수이고 실제 걸린 시간을 넘지 않음 (' + r1.json.gen_time + ' / ' + wall + ')');
     ok(!/\uFEFF/.test(r1.body), '응답에 FEFF 없음');
 
     // 2. 화면이 쓰는 답과 글자까지 같음(여러 질문, 두 기준일)
@@ -87,28 +91,33 @@ const QUESTIONS = [
         if (!r.json) continue;
         ok(r.json.answer === String(direct.answer || '').replace(/\uFEFF/g, ''), 'answer가 KauLab.ask와 같음: ' + q + ' ' + day);
         ok(r.json.as_of === day + ' ' + T + ' KST', 'as_of 반영 ' + q + ' ' + day);
-        ok(Array.isArray(r.json.sources) && r.json.sources.every(x => x && typeof x.url === 'string' && /^https?:\/\//.test(x.url) && typeof x.title === 'string'), 'sources 모양 ' + q);
-        ok(r.json.source === (r.json.sources.length ? r.json.sources[0].url : ''), 'source는 sources의 첫 주소 ' + q);
-        ok(new Set(r.json.sources.map(x => x.url)).size === r.json.sources.length, 'sources 중복 없음 ' + q);
-        if (r.json.source) ok(KAU_URL.test(r.json.source), 'source 도메인 ' + q + ' ' + r.json.source);
-        // 답 글이 제목을 댄 공지가 카드에 있으면 출처는 그 공지다
+        ok(Array.isArray(r.json.sources) && r.json.sources.every(u => typeof u === 'string' && /^https?:\/\//.test(u)), 'sources는 주소 글자열 배열 ' + q);
+        ok(r.json.sources.length <= 5, 'sources는 5개 이하 ' + q);
+        ok(Array.isArray(r.json.source_details) && r.json.source_details.length === r.json.sources.length && r.json.source_details.every((x, i) => x && x.url === r.json.sources[i] && typeof x.title === 'string'), 'source_details는 sources와 같은 순서 ' + q);
+        ok(new Set(r.json.sources).size === r.json.sources.length, 'sources 중복 없음 ' + q);
+        ok(r.json.sources.every(u => KAU_URL.test(u)), 'sources 도메인 ' + q + ' ' + r.json.sources.join(' '));
+        ok(r.json.source_details.every(x => x.type !== 'notice' || NOTICE_URL.test(x.url)), '공지 주소는 공식 예시와 같은 모양 ' + q);
+        ok(Number.isInteger(r.json.gen_time) && r.json.gen_time >= 1, 'gen_time 밀리초 정수 ' + q);
+        // 답 글이 제목을 댄 공지가 카드에 있으면 출처는 그 공지들이고, 이름을 대지 않은 공지는 넣지 않는다
         const named = (direct.cards || []).filter(c => c && c.kind !== 'menu' && c.title && String(direct.answer).includes(c.title));
         if (named.length && !['none', 'list0', 'refuse', 'hello', 'clarify', 'external_univ'].includes(String(direct.kind))) {
-          ok(r.json.source === named[0].url, '출처는 답이 이름을 댄 공지 ' + q + ' ' + day);
+          ok(seqOf(r.json.sources[0]) === String(named[0].seq || seqOf(named[0].url)), '첫 출처는 답이 이름을 댄 공지 ' + q + ' ' + day);
+          const namedSeqs = new Set(named.map(c => String(c.seq || seqOf(c.url))));
+          ok(r.json.sources.every(u => namedSeqs.has(seqOf(u))), '답이 이름을 대지 않은 공지는 출처에 없음 ' + q + ' ' + day);
         }
         if (['none', 'list0', 'hello', 'clarify', 'external_univ', 'refuse'].includes(String(direct.kind))) {
-          ok(r.json.source === '' && r.json.sources.length === 0, '못 찾은 답은 출처를 비움 ' + q + ' (' + direct.kind + ')');
+          ok(r.json.sources.length === 0, '못 찾은 답은 출처를 비움 ' + q + ' (' + direct.kind + ')');
         }
       }
     }
     const contact = await request(port, 'POST', '/ask' + fixed, { question: '학생지원팀 전화번호 알려줘' });
-    ok(contact.json && /02-300-\d{4}/.test(contact.json.answer) && KAU_URL.test(contact.json.source), '연락처 답은 번호와 학교 페이지 출처');
+    ok(contact.json && /02-300-\d{4}/.test(contact.json.answer) && contact.json.sources.length >= 1 && KAU_URL.test(contact.json.sources[0]), '연락처 답은 번호와 학교 페이지 출처');
     const menu = await request(port, 'POST', '/ask' + fixed, { question: '재학증명서 어디서 뽑아?' });
-    ok(menu.json && KAU_URL.test(menu.json.source), '메뉴 안내 답도 출처가 있음');
+    ok(menu.json && menu.json.sources.length >= 1 && KAU_URL.test(menu.json.sources[0]), '메뉴 안내 답도 출처가 있음');
 
     // 3. 입력 형식
     const base = (await request(port, 'POST', '/ask' + fixed, { question: QUESTIONS[2] })).json;
-    const same = (r, name) => ok(r.status === 200 && r.json && r.json.answer === base.answer && r.json.source === base.source, name);
+    const same = (r, name) => ok(r.status === 200 && r.json && r.json.answer === base.answer && JSON.stringify(r.json.sources) === JSON.stringify(base.sources), name);
     same(await request(port, 'GET', '/ask' + fixed + '&question=' + enc(QUESTIONS[2])), 'GET ?question=');
     same(await request(port, 'GET', '/ask' + fixed + '&q=' + enc(QUESTIONS[2])), 'GET ?q=');
     same(await request(port, 'POST', '/ask' + fixed, 'question=' + enc(QUESTIONS[2]), { 'Content-Type': 'application/x-www-form-urlencoded' }), '폼 본문');
@@ -120,7 +129,8 @@ const QUESTIONS = [
     same(await request(port, 'POST', '/ask', { question: QUESTIONS[2], as_of: D, time: T }), '본문의 as_of, time');
     same(await request(port, 'POST', '/ask' + fixed, '\uFEFF' + JSON.stringify({ question: '  ' + QUESTIONS[2] + '  ' })), 'BOM과 앞뒤 빈칸');
     same(await request(port, 'POST', '/ask' + fixed, { question: QUESTIONS[2] }, { 'Content-Type': 'text/plain' }), 'content-type이 달라도 JSON 본문을 읽음');
-    for (const p of ['/ask/', '/api/ask', '/mcp/ask']) same(await request(port, 'POST', p + fixed, { question: QUESTIONS[2] }), '경로 ' + p);
+    for (const p of ['/api/chat', '/api/chat/', '/ask/', '/api/ask', '/mcp/ask']) same(await request(port, 'POST', p + fixed, { question: QUESTIONS[2] }), '경로 ' + p);
+    same(await request(port, 'GET', '/api/chat' + fixed + '&question=' + enc(QUESTIONS[2])), 'GET /api/chat?question=');
     const noDate = await request(port, 'POST', '/ask', { question: QUESTIONS[0] });
     ok(noDate.status === 200 && noDate.json.answer.length > 10, '기준일 없이 부르면 지금 시각으로 답함');
 
@@ -134,6 +144,8 @@ const QUESTIONS = [
     ok((await request(port, 'PUT', '/ask', { question: 'x' })).status === 405, 'PUT 405');
     ok((await request(port, 'OPTIONS', '/ask')).status === 204, 'OPTIONS 204');
     ok((await request(port, 'POST', '/asks', { question: 'x' })).status === 404, '다른 경로 404');
+    ok((await request(port, 'POST', '/api/chats', { question: 'x' })).status === 404, '비슷한 다른 경로 404');
+    ok((await request(port, 'PUT', '/api/chat', { question: 'x' })).status === 405, 'PUT /api/chat 405');
     const long = await request(port, 'POST', '/ask' + fixed, { question: '휴학 '.repeat(400) });
     ok(long.status === 200 && typeof long.json.answer === 'string', '아주 긴 질문도 200');
     const odd = await request(port, 'POST', '/ask' + fixed, { question: '<script>alert(1)</script> \u0000 "\' ; DROP TABLE -- 휴학' });
@@ -150,7 +162,7 @@ const QUESTIONS = [
     for (let round = 0; round < 3; round++) {
       const par = await Promise.all(QUESTIONS.map(q => request(port, 'POST', '/ask' + fixed, { question: q })));
       par.forEach((r, i) => {
-        ok(r.status === 200 && r.json && r.json.answer === seq[i].answer && r.json.source === seq[i].source, '동시 요청 ' + (round + 1) + '회차: ' + QUESTIONS[i]);
+        ok(r.status === 200 && r.json && r.json.answer === seq[i].answer && JSON.stringify(r.json.sources) === JSON.stringify(seq[i].sources), '동시 요청 ' + (round + 1) + '회차: ' + QUESTIONS[i]);
       });
     }
 
@@ -158,6 +170,11 @@ const QUESTIONS = [
     ok(S.pickAskQuestion({ question: ' a ' }) === 'a' && S.pickAskQuestion({ q: '' , message: 'b' }) === 'b' && S.pickAskQuestion(null) === '', 'pickAskQuestion');
     ok(S.parseAskBody('{"question":"x"}').question === 'x' && S.parseAskBody('{x').bad === true && S.parseAskBody('그냥 글').question === '그냥 글', 'parseAskBody');
     ok(S.parseAskBody('a=b 처럼 보이는 질문이야?', 'text/plain').question === 'a=b 처럼 보이는 질문이야?', '등호가 든 글은 질문 그대로');
+    ok(S.ASK_PATHS.has('/api/chat'), '공식 경로 /api/chat');
+    ok(core.officialNoticeUrl('https://kau.ac.kr/kaulife/notice.php?code=s1101&page=&mode=read&seq=11579') === 'https://www.kau.ac.kr/kaulife/notice.php?mode=read&seq=11579', '공지 주소를 공식 예시 모양으로');
+    ok(core.officialNoticeUrl('https://kau.ac.kr/kaulife/acdnoti.php?code=s1201&page=&mode=read&seq=10959') === 'https://www.kau.ac.kr/kaulife/acdnoti.php?mode=read&seq=10959', '학사공지 주소도 같은 모양');
+    ok(core.officialNoticeUrl('https://kau.ac.kr/kaulife/notice.php?code=s1101') === 'https://kau.ac.kr/kaulife/notice.php?code=s1101', '글 주소가 아니면 그대로');
+    ok(core.officialNoticeUrl('https://kau.ac.kr.evil.example/kaulife/notice.php?mode=read&seq=1') === 'https://kau.ac.kr.evil.example/kaulife/notice.php?mode=read&seq=1', '다른 도메인은 건드리지 않음');
   } finally {
     srv.close();
   }

@@ -1040,10 +1040,15 @@
   function parseComparisonTopics(rawQ) {
     const q = normalizeColloquialQuery(rawQ);
     if (/중복지원/.test(q)) return null;
-    let m = q.match(/^([가-힣a-zA-Z0-9·\s]{2,24}?)\s*(?:이랑|랑|과|와|하고|vs|VS)\s*([가-힣a-zA-Z0-9·\s]{2,24}?)\s+(?:신청\s*기간|접수\s*기간|기간|일정|절차|방법|차이|같아|같은지|다른지|다른가|비교|동시에(?:\s*[가-힣]+)?(?:\s*가능)?|동시\s*(?:신청|진행|지원|이수)|함께\s*(?:신청|지원|이수|가능)|같이(?:\s*[가-힣]+)?(?:\s*가능)?|병행|중복(?!지원))/);
+    let m = q.match(/^([가-힣a-zA-Z0-9·\s]{2,24}?)\s*(?:이랑|랑|과|와|하고|vs|VS)\s+([가-힣a-zA-Z0-9·\s]{2,24}?)\s+(?:신청\s*기간|접수\s*기간|기간|일정|절차|방법|차이|같아|같은지|다른지|다른가|비교|동시에(?:\s*[가-힣]+)?(?:\s*가능)?|동시\s*(?:신청|진행|지원|이수)|함께\s*(?:신청|지원|이수|가능)|같이(?:\s*[가-힣]+)?(?:\s*가능)?|병행|중복(?!지원))/);
     if (!m) {
       // Natural two-clause form: "<TopicA>하면/이수하면 ... <TopicB>(이)랑 뭐가 달라요 / 같이 학점 인정 돼요 / 동시에 가능?"
       m = q.match(/^([가-힣a-zA-Z0-9\s]{2,22}?)(?:하면|이수하면|신청했는데|할\s*때)[^?]*?\s+([가-힣a-zA-Z0-9]{2,14})\s*(?:이랑|랑|과|와)\s*(?:뭐가\s*달라|차이|중복(?!지원)|같이(?:\s*[가-힣]+){0,3}|동시에(?:\s*[가-힣]+){0,3}|함께(?:\s*[가-힣]+){0,3}|병행)/);
+    }
+    // '결과', '성과', '○○학과'처럼 낱말 끝에 붙은 '과'는 두 주제를 잇는 말이 아니다
+    if (m && m[1] === m[1].replace(/\s+$/, '') && q.slice(m[1].length, m[1].length + 1) === '과') {
+      const joined = (m[1].split(/\s+/).pop() || '') + '과';
+      if (/(?:결과|효과|성과|교과|통과|초과|경과|부과|전과|사과|다과)$/.test(joined) || (/학과$/.test(joined) && !/^(?:휴학|복학|입학|전학|유학|재입학|편입학|자퇴|퇴학)과$/.test(joined))) m = null;
     }
     if (!m) return null;
     const tA = extractSubjectTokens(m[1]);
@@ -1294,6 +1299,8 @@
     notices.slice(0, 3).forEach(function (c, idx) {
       if (idx > 0 && topHits > 0 && countExactSubjectHits(c.title || '', reqSpec) < topHits) return;
       const isClosedSibling = idx > 0 && top && top.status && top.status.state !== 'closed' && c.status && c.status.state === 'closed';
+      // 맨 앞 공지가 아닌 글의 줄은 답에 섞지 않는다: 출처로 밝히지 않은 공지의 내용이 답에 들어가면 안 된다(지난 공지 참고 줄만 따로 둔다)
+      if (idx > 0 && !isClosedSibling) return;
       (c._excerptLines || []).forEach(function (ln) {
         if (!ln || isBoilerplateIntroLine(ln, c.title)) return;
         if (isClosedSibling) {
@@ -1303,10 +1310,7 @@
         }
       });
     });
-    // If primary card is image/attachment-only with empty excerpt lines, promote sibling excerpt lines clearly
-    if (!poolLines.length && pastRefLines.length) {
-      pastRefLines.forEach(function (ln) { poolLines.push(ln); });
-    }
+    // 맨 앞 공지의 본문을 읽지 못했을 때도 다른 공지의 줄을 끌어오지 않는다(지난 공지 줄은 '지난 공지'라고 밝히는 곳에서만 쓴다)
 
     if (asksEligibility) {
       const callerTargetRe = callerConds.length
@@ -1659,8 +1663,9 @@
     };
   }
 
-  async function ask(queryText, opt) {
+  async function askCore(queryText, opt) {
     opt = opt || {};
+    const trace = opt._trace || {};
     if (!loadedCtx) {
       await init();
     }
@@ -1715,6 +1720,7 @@
         if (/치킨|피자|점심|저녁\s*메뉴|맛집|배고파|날씨|주식|코인|비트코인|로또|연애|운세|사주|게임|롤|유튜브|영화\s*추천|노래\s*추천/.test(normPre)) {
           return {
             kind: 'refuse',
+            offTopic: true,   // 안전 장치의 거절이 아니라 잡담으로 본 경우. 답 읽기 계층이 제목이 잘 맞는 공지가 있는지 한 번 더 본다
             q: rawQ,
             answer: '이 도우미는 한국항공대학교 홈페이지에 올라온 공지와 학사 일정, 담당 부서 연락처만 안내해요. 장학금, 수강·계절학기, 휴·복학, 복수전공, 부서 연락처처럼 학교와 관련된 내용을 물어봐 주세요.',
             asOf: today,
@@ -1763,6 +1769,7 @@
       const followUpMode = isFollowUpToPreviousTurn(rawQ, prevCard);
 
       if (followUpMode) {
+        trace.via = 'followup';
         const targetDocs = [];
         prevCardsList.forEach(function (pc) {
           const cleanId = pc && pc.id ? String(pc.id).replace(/^#/, '') : '';
@@ -1977,6 +1984,7 @@
             if (m && !mergedMenus.some(function (x) { return x.url === m.url; })) mergedMenus.push(m);
           });
 
+          trace.via = 'compare';
           return {
             kind: 'found',
             q: rawQ,
@@ -2149,6 +2157,7 @@
       }
 
       if (deadlineWin) {
+        trace.via = 'datelist';
         const todayNum = A.dnum(today);
         const boardMatch = normQ.match(/(일반공지|학사공지|장학\/대출공지|행사공지)/);
         const reqBoard = boardMatch ? boardMatch[1] : '';
@@ -2490,6 +2499,9 @@
       // 7. Standard Engine Ask on Normalized Query + Active-First Subject Re-Ranking & Guardrails
       // Never pass stale prev into unrelated topic queries!
       const r = await loadedCtx.agent.askLazy(normQ, { today: today, hm: hm });
+      trace.via = 'standard';
+      trace.raw = r;
+      trace.normQ = normQ;
       const asOf = r.asOf || today;
       const asOfTime = r.asOfTime || hm;
 
@@ -2795,6 +2807,41 @@
       });
     } finally {
       setBodyAttr('kauBusy', '0');
+    }
+  }
+
+  /* 답 읽기 계층(js/reader.js)을 거친다.
+   * askCore가 고른 후보 가운데 질문에 가장 맞는 공지를 다시 고르고, 그 공지 본문에서 질문이 묻는 항목을 찾아 답을 다시 쓴다.
+   * KauReader가 없거나(예전 서버) 도중에 실패하면 askCore의 답을 그대로 돌려준다. */
+  async function ask(queryText, opt) {
+    const o = Object.assign({}, opt || {});
+    const trace = {};
+    o._trace = trace;
+    const res = await askCore(queryText, o);
+    const RD = root.KauReader;
+    if (!RD || typeof RD.refine !== 'function' || !res || !loadedCtx || !loadedCtx.agent || o.noReader) return res;
+    try {
+      const today = ISO_DATE_RE.test(res.asOf || '') ? res.asOf : currentAsof;
+      const hm = HM_RE.test(res.asOfTime || '') ? res.asOfTime : currentHm;
+      const rawQ = String(queryText == null ? '' : queryText).trim();
+      const out = await RD.refine(res, {
+        agent: loadedCtx.agent,
+        A: root.KauAgent,
+        KS: root.KauSearch,
+        alias: (loadedCtx.DATA && loadedCtx.DATA.alias) || {},
+        today: today,
+        hm: hm,
+        rawQ: rawQ,
+        normQ: trace.normQ || normalizeColloquialQuery(rawQ),
+        raw: trace.raw || null,
+        via: trace.via || '',
+        debug: !!o.readerDebug,
+        debugId: o.readerDebugId || '',
+        buildCards: function (docs, q) { return hydrateDocsAndBuildCards(docs, today, hm, q); },
+      });
+      return out || res;
+    } catch (e) {
+      return res;
     }
   }
 

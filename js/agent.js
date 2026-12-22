@@ -44,9 +44,30 @@
   const tm = t => t || '';
 
   // ───────── 신청기간 → 상태 ─────────
+  // 자료의 roll 표시는 '선착순 마감'도 상시 접수로 셌다. 본문 전체가 있는 자료에서는 상시 접수를 뜻하는 말(상시 접수, 예산 소진 시까지 등)이 실제로 있는지 다시 본다
+  const R_ROLL_TRUE = /(상시\s*(?:모집|접수|신청)|수시\s*(?:모집|접수|신청)|(?:수시|상시)로\s*(?:신청|접수|제출|지원|모집)|언제든지\s*(?:신청|접수|지원)|연중|예산\s*소진|마감\s*시까지|충원\s*시까지)/;
+  function isRolling(doc) {
+    if (!doc || !doc.roll) return false;
+    if (!doc.fb) return true;                                   // 발췌만 실린 자료에서는 표시를 그대로 따른다
+    if ((doc.per || []).some(p => p.open_end)) return true;
+    return R_ROLL_TRUE.test(String(doc.body || '')) || R_ROLL_TRUE.test(String(doc.title || ''));
+  }
+  // '모집인원 : 1명(2027. 3. 2. ~ 2028. 2. 29.)'처럼 인원 뒤 괄호에 적힌 기간은 근무·활동 기간이지 신청 기간이 아니다
+  const R_COUNT_LABEL = /(?:인원|정원)\s*$/;
+  const R_PERIODISH_LABEL = /기간|기한|일정|마감|접수|신청/;
+  // '2026년 12월 15일 ~ 모집 시 마감'처럼 끝나는 날 대신 조건을 적은 줄: 시작일만 있는 접수 기간이다
+  const R_UNTIL_FILLED = /[~∼～]\s*((?:모집|충원|선발|채용)\s*(?:완료\s*)?시(?:\s*(?:까지|마감))?)/;
+  function untilFilled(p) {
+    if (!(p && p.form === 'single' && p.start && p.start === p.end && p.text)) return p;
+    const m = String(p.text).match(R_UNTIL_FILLED);
+    if (!m) return p;
+    return Object.assign({}, p, { end: null, end_time: null, open_end: true, until: m[1].replace(/\s+/g, ' ').trim() });
+  }
   function applyPeriods(doc, pool) {
     let ap = (pool || (doc.per || []).filter(p => p.role === 'apply' && (p.end || p.start)))
-      .filter(p => p.form !== 'month' || (p.lc && isStrongLabel(p.label)));
+      .filter(p => p.form !== 'month' || (p.lc && isStrongLabel(p.label)))
+      .filter(p => !(R_COUNT_LABEL.test(p.label || '') && !R_PERIODISH_LABEL.test(p.label || '')))
+      .map(untilFilled);
     // 제목이 신청·모집 공지처럼 보이지 않는데 낮은 확신(표 구조 추측)으로만 뽑힌 날짜는 신청기간으로 쓰지 않는다(예: '비타민 데이 안내'의 운영 기간)
     if (!pool && !R_APPLY_T.test(applyTitle(doc)) && !R_ACAD_T.test(doc.title || '')) { const sp = ap.filter(p => p.src === 'title' || (p.conf === 'high' && isStrongPeriod(p))); ap = sp.length ? sp : ap.filter(isEnrollPeriod); } // 제목이 신청형이 아니면 '신청기간·접수기간' 같은 이름표가 붙은 구간만 신청으로 본다(성적 확인 안내 속 '이의신청' 일정 같은 것을 제외)
     if (ap.some(p => p.rel === 'new')) ap = ap.filter(p => p.rel !== 'old'); // '기존 일정/변경 일정'이 함께 있으면 변경 후만
@@ -176,7 +197,7 @@
       ap = applyPeriods(doc, pool); fu = true;
     } else ap = applyPeriods(doc);
     if (!ap.length) {
-      if (doc.roll) return { state: 'rolling' };
+      if (isRolling(doc)) return { state: 'rolling' };
       if (!R_APPLY_T.test(applyTitle(doc))) { // 신청·모집 공지가 아니면 '신청기간 확인 필요'를 붙이지 않는다. 행사 일시가 있으면 그것을 보여 준다
         const evs = (doc.per || []).filter(p => p.role === 'event' && p.start && p.conf === 'high' && !/(활동|운영|교육)기간/.test(p.label || ''));
         if (evs.length) {
@@ -207,7 +228,9 @@
     const LR = p => (/(신청|접수)/.test(p.label || '') && !WEAK_LABEL.test(p.label || '')) ? 0 : /(모집|지원|제출)/.test(p.label || '') ? 1 : 2;
     cands.sort((a, b) => { const d = R[a.st] - R[b.st]; if (d) return d; const la = LR(a.p) === 0, lb = LR(b.p) === 0; if (la !== lb) return la ? -1 : 1; const dd = a.st === 'closed' ? a.days - b.days : (a.days == null ? 1e9 : a.days) - (b.days == null ? 1e9 : b.days); return dd || LR(a.p) - LR(b.p); }); // 같은 상태에서는 '신청·접수' 이름표가 붙은 구간을 먼저, 그다음 마감이 가까운(마감 후는 가장 최근) 구간
     const b = cands[0];
-    if (b.p.end == null && doc.roll && (b.st === 'noend' || b.st === 'open')) return { state: 'rolling', period: b.p };
+    if (b.p.end == null && isRolling(doc) && (b.st === 'noend' || b.st === 'open')) return { state: 'rolling', period: b.p };
+    // 끝나는 날 대신 '모집 시 마감'이라고 적은 글: 올라온 지 두 달 안이면 접수 중으로 본다(그 뒤에는 마감일 확인 필요로 둔다)
+    if (b.p.end == null && b.p.until && b.st === 'noend' && T - dnum(doc.date || b.p.start) <= 60) return { state: 'rolling', period: b.p, until: b.p.until };
     const uncertain = b.p.conf === 'low' || !!b.p.year_inferred || b.p.src === 'title';
     if (R_CLOSED_T.test(doc.title) && b.st !== 'closed') return { state: 'closed', days: 0, period: b.p, others: cands.slice(1).map(c => c.p), uncertain: false, multi: cands.length > 1, titleClosed: true, followUp: fu }; // 제목에 '(모집 마감)'이라고 적힌 글은 기간이 남아 있어도 마감으로 본다
     return { state: b.st, days: b.days, period: b.p, others: cands.slice(1).map(c => c.p), uncertain, multi: cands.length > 1, followUp: fu };
@@ -226,7 +249,7 @@
       case 'open': return st.days == null ? '신청 중' : st.days === 0 ? '오늘 마감' : `신청 중 · D-${st.days}`;
       case 'upcoming': return `신청 예정 · ${st.days}일 뒤 시작`;
       case 'closed': if (st.titleClosed) return '마감됨 · 공지 제목에 마감이라고 표시됨'; return st.days === 0 ? '오늘 마감됨' : `마감 · ${st.days}일 지남`;
-      case 'rolling': return '상시 접수';
+      case 'rolling': return st.until ? '접수 중 · ' + st.until : '상시 접수';
       case 'noend': return '신청 시작됨 · 마감일 확인 필요';
       case 'result': return '결과·변경 안내 (신청 공지 아님)';
       case 'event': return st.rel === 'past' ? `행사 안내 · ${st.days}일 전에 열렸어요` : st.rel === 'today' ? '행사 안내 · 오늘 열려요' : `행사 안내 · ${st.days}일 뒤에 열려요`;
@@ -1128,7 +1151,7 @@
         } else {
           ranked = ranked.slice().sort((a, b) => order(a) - order(b) || b.s - a.s);
         }
-        const maxCards = P.limit || 8;
+        const maxCards = P.limit || opt.listMax || 8;                     // listMax: 목록을 남김없이 받아야 하는 쪽(심사용 API의 답 읽기)이 넘긴다
         const cards = ranked.slice(0, maxCards).map(x => card(x.d, today, hm, { facets: P.facets, kws: P.topic ? P.topic.split(' ') : [] }));
         // 날짜를 못 읽은 후보(신청형 제목인데 기간 없음): 따로 보여 준다. 오늘 기준 60일 안의 글만
         let unknown = [];

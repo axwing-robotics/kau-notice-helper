@@ -76,6 +76,12 @@
     st.loaded.clear();
   }
 
+  // 본문 전체가 실린 자료(full)의 공지에 표시를 남긴다. 본문을 근거로 다시 확인하는 규칙(상시 접수 문구 등)은 이 표시가 있을 때만 쓴다.
+  // 자료를 글로 옮기거나 서로 견줄 때 끼어들지 않게 열거되지 않는 속성으로 둔다
+  function markFull(corpus) {
+    for (const d of ((corpus && corpus.docs) || [])) if (d && typeof d === 'object') Object.defineProperty(d, 'fb', { value: true, enumerable: false, configurable: true, writable: true });
+  }
+
   // ───────── Node: 폴더에서 동기 읽기(시험·빌드 검증용) ─────────
   function loadDirSync(dir, opt) {
     opt = opt || {};
@@ -88,7 +94,7 @@
       st.loaded = new Set(); st.mode = 'slim';
       if (opt.bodies !== false) for (const k of Object.keys(st.buckets)) applyBucket(st, k, rd('bodies/' + k + '.json'));
       out.corpus = st.corpus; out._store = st; out.mode = 'slim';
-    } else { out.corpus = rd('corpus.json'); out.mode = 'full'; }
+    } else { out.corpus = rd('corpus.json'); out.mode = 'full'; markFull(out.corpus); }
     return out;
   }
 
@@ -162,7 +168,7 @@
     if (mode === 'slim' || mode === 'auto') {
       try { ix = await get('corpus_index.json'); } catch (e) { if (mode === 'slim') throw e; }
     }
-    if (!ix) corpus = await get('corpus.json');
+    if (!ix) { corpus = await get('corpus.json'); markFull(corpus); }
     const [alias, menus, contacts, changes] = await Promise.all(common);
     let st = null;
     if (ix) { st = decodeIndex(ix); st.loaded = new Set(); st.ver = (ix.meta && ix.meta.built) ? encodeURIComponent(ix.meta.built) : ''; corpus = st.corpus; }

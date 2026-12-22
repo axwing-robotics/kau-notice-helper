@@ -7,7 +7,7 @@
  * 실행
  *   node mcp/server.js                 # stdio (로컬 에이전트가 직접 띄움)
  *   node mcp/server.js --http 8795     # Streamable HTTP, POST /mcp (원격 연결용, 무상태)
- *                                      # 같은 포트에서 질문 API도 받는다: POST /ask {"question": "..."} → {"answer","source","gen_time"}
+ *                                      # 같은 포트에서 질문 API도 받는다: POST /api/chat {"question": "..."} → {"answer","sources","gen_time"}
  *
  * 언어모델을 부르지 않으므로 호출 비용 0원. 질문 내용은 로그에 남기지 않는다.
  */
@@ -203,12 +203,13 @@ function runStdio() {
   core.ensureLoaded().catch(e => process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'));
 }
 
-/* ───────── 질문 API: POST /ask {"question": "..."} → {"answer", "source", "gen_time"} ─────────
- * 질문 하나에 답 글(화면과 같은 글), 출처 주소 하나, 답을 만드는 데 걸린 시간(초)을 JSON으로 돌려준다.
+/* ───────── 질문 API: POST /api/chat {"question": "..."} → {"answer", "sources", "gen_time"} ─────────
+ * 질문 하나에 답 글(화면과 같은 글), 출처 주소 목록(글자열 배열), 답을 만드는 데 걸린 시간(밀리초 정수)을 JSON으로 돌려준다.
+ * 공모전 주최 측이 정한 질문 API 규격과 같은 모양이다. /ask, /api/ask, /mcp/ask도 같은 일을 한다.
  * 받는 형식: JSON 본문, 폼 본문, 글자 그대로의 본문, GET ?question=. 질문 내용은 로그에 남기지 않는다. */
-const ASK_PATHS = new Set(['/ask', '/api/ask', '/mcp/ask']);
+const ASK_PATHS = new Set(['/api/chat', '/ask', '/api/ask', '/mcp/ask']);
 const ASK_QUESTION_KEYS = ['question', 'q', 'query', 'input', 'message'];
-const ASK_USAGE = '예: POST /ask  본문 {"question": "국가장학금 신청 기간 알려줘"}  또는  GET /ask?question=...';
+const ASK_USAGE = '예: POST /api/chat  본문 {"question": "국가장학금 신청 기간 알려줘"}  또는  GET /api/chat?question=...';
 
 function pickAskQuestion(obj) {
   if (typeof obj === 'string') return obj.trim();
@@ -266,8 +267,8 @@ async function answerAsk(fields) {
     }
   }
   if (!out) return { status: 500, body: { error: '답을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.' } };
-  const body = { answer: out.answer, source: out.source, gen_time: out.gen_time };
-  if (askTruthy(fields.detail)) Object.assign(body, { sources: out.sources, kind: out.kind, as_of: out.as_of });
+  const body = { answer: out.answer, sources: out.sources, gen_time: out.gen_time };
+  if (askTruthy(fields.detail)) Object.assign(body, { source_details: out.source_details, kind: out.kind, as_of: out.as_of });
   return { status: 200, body };
 }
 
@@ -359,7 +360,7 @@ function runHttp(port, host) {
     });
   });
   srv.listen(port, host, () => {
-    process.stderr.write('[kau-mcp] Streamable HTTP on http://' + host + ':' + port + '/mcp, 질문 API /ask\n');
+    process.stderr.write('[kau-mcp] Streamable HTTP on http://' + host + ':' + port + '/mcp, 질문 API /api/chat\n');
   });
   core.ensureLoaded().catch(e => process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'));
   return srv;
