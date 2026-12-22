@@ -180,6 +180,9 @@
     { re: /자리\s*(?:맡|잡|예약)|좌석/, terms: [['좌석', 1], ['열람실', 0.85]] },
     { re: /(?:증명서|서류)[^.?!]{0,8}(?:떼|뽑|출력)/, terms: [['발급', 1], ['증명발급', 0.85]] },
   ];
+  /* 문장을 맺는 말: "몇 학점이야", "얼마인가요", "언제인지". 낱말 뒤에 붙어 온 것을 뗄 때 쓴다 */
+  const R_COPULA_END = /(?:이에요|이예요|예요|이야|이냐|이니|인가요|인가|인지|입니까|인데|이지|이죠|일까요|일까|임|인|야|냐|죠)$/;
+  const R_COPULA_LONG = /(?:이에요|이예요|예요|이야|이냐|이니|인가요|인가|인지|입니까|인데요|이지요|이죠|일까요|일까)$/;
   const R_SEASON = /^(?:동계|하계|겨울|여름|방학|동계방학|하계방학|겨울방학|여름방학)$/;
   /* '발표일', '마감일', '신청기한'처럼 공지 안의 날짜를 묻는 말: 공지를 고르는 낱말이 아니라 본문에서 찾을 낱말이다 */
   const R_DATE_NOUN = /^(?:결과|합격자|최종)?(?:발표|마감|신청|접수|통보|제출|납부|등록|지급|시작|종료|선발)(?:일|일자|날짜|기한)$/;
@@ -236,6 +239,15 @@
       for (let cut = 1; cut <= 3 && t.length - cut >= 2; cut++) { const st = t.slice(0, t.length - cut); if (!FACET_WORDS.has(st) && info.titleDf(st) >= (st.length >= 3 ? 1 : 3)) return st; }
       return '';
     };
+    // 끝말을 뗀 꼴. 제목에 없는 꼴("학점이야")은 끝말을 떼어 보고, 제목에 있는 꼴이라도 질문에서는 뒤에 끝말이 이어진 조각("학점인가요"의 "학점인")이면 끝말 앞까지만 본다
+    const rawWords = q.split(/[\s?!.,]+/).map(flat).filter(Boolean);
+    const deCopula = t => {
+      if (info.titleDf(t) === 0) { const c = t.replace(R_COPULA_END, ''); return (c !== t && c.length >= 2) ? c : t; }
+      const sf = rawWords.find(w => w.length > t.length && w.startsWith(t) && R_COPULA_LONG.test(w));
+      if (!sf) return t;
+      const c = sf.replace(R_COPULA_LONG, '');
+      return (c.length >= 2 && c.length < t.length && (FACET_WORDS.has(c) || info.titleDf(c) > 0)) ? c : t;
+    };
     const extraAsk = [];
     const firedC = COLLOQUIAL.filter(c => c.re.test(q));
     const colloq = firedC.map(c => c.terms.map(([t, w]) => [flat(t), w]));
@@ -251,6 +263,14 @@
       if (terms.every(([t]) => FACET_WORDS.has(t) || R_YEARISH.test(t))) continue;
       if (R_UNIT_TAIL.test(head) || R_DATE_NOUN.test(head)) continue;
       if (absorbed.length) { const sw = (Array.isArray(g.said) && g.said.length) ? g.said.map(flat) : [head]; if (sw.every(s => absorbed.some(a => a.includes(s)))) continue; }
+      // 문장 끝말이 붙은 꼴("학점이야", "얼마인", "학점인지")은 끝말을 떼고 본다. 뗀 말이 질문 종류를 나타내는 말이면 주제 낱말이 아니다
+      if (terms.length === 1) {
+        const cp = deCopula(terms[0][0]);
+        if (cp !== terms[0][0]) {
+          if (FACET_WORDS.has(cp) || R_YEARISH.test(cp) || R_DATE_NOUN.test(cp)) continue;
+          if (info.titleDf(cp) > 0) terms = [[cp, terms[0][1]]];
+        }
+      }
       if (terms.length === 1 && info.titleDf(terms[0][0]) === 0) { const st = stemOf(terms[0][0]); if (st) { terms = [[st, 0.9]]; extraAsk.push(st); } }
       // 복수 꼴(학생들 → 학생)은 원래 낱말로 본다. '○○자'(이수자 → 이수)는 원래 낱말로도 찾는다
       if (terms.length === 1 && terms[0][0].length >= 3) {
@@ -279,7 +299,8 @@
     const ysQ = yearSemOf(q);
     if (ysQ.sem === 'W' || ysQ.sem === 'S') for (const g of groups) if (g.terms.every(([t]) => R_SEASON.test(t))) g.w *= 0.35;
     // 본문 항목을 찾을 낱말: 질문의 내용어. 질문 종류를 나타내는 말과 연·학기는 뺀다
-    const words = [...new Set((U.words || []).map(flat).filter(w => w.length >= 2 && !R_YEARISH.test(w) && !/^(?:일반|학사|행사|장학)공지$/.test(w)))];
+    const plainWord = w => { const cp = deCopula(w); return (cp !== w && (FACET_WORDS.has(cp) || info.titleDf(cp) > 0)) ? cp : w; };
+    const words = [...new Set((U.words || []).map(flat).map(plainWord).filter(w => w.length >= 2 && !R_YEARISH.test(w) && !/^(?:일반|학사|행사|장학)공지$/.test(w)))];
     const tterms = temporalTerms(q).map(flat).filter(w => w.length >= 3);
     // 상태 질문(지금 신청할 수 있어?). '나도 지원할 수 있어? 조건이 뭐야?'처럼 다른 것을 함께 물으면 '지금' 같은 말이 있을 때만 상태 질문으로 본다
     const factF = facets.filter(f => f.key !== 'when' && f.key !== 'how' && f.key !== 'limit' && f.key !== 'result');
@@ -572,9 +593,10 @@
     const plain = s => !classify(s, ocr);
     const cellLabel = s => { const c = collapseSpaced(s); return c.length >= 2 && c.length <= 16 && /[가-힣A-Za-z]/.test(c) && !/[:：,]/.test(c) && !/^[(（~]/.test(c) && !R_PREDICATE_END.test(c) && !isValueCell(c); };
     for (let j = 1; j < out.length; j++) {
-      if (!isDateOrMoney(out[j]) || !plain(out[j])) continue;
-      if (isDateOrMoney(out[j - 1]) && plain(out[j - 1])) continue;
-      let m = 1; while (m < 5 && j + m < out.length && isDateOrMoney(out[j + m]) && plain(out[j + m])) m++;
+      // 값 칸은 날짜·금액, 그리고 '1과목', '18학점' 같은 개수 값(최소 / 최대 / 1과목 / 18학점)
+      if (!isValueCell(out[j].trim()) || !plain(out[j])) continue;
+      if (isValueCell(out[j - 1].trim()) && plain(out[j - 1])) continue;
+      let m = 1; while (m < 5 && j + m < out.length && isValueCell(out[j + m].trim()) && plain(out[j + m])) m++;
       if (m < 2) continue;
       let nL = 0; while (nL < 7 && j - 1 - nL >= 0 && cellLabel(out[j - 1 - nL]) && plain(out[j - 1 - nL])) nL++;
       if (nL !== m || new Set(out.slice(j, j + m).map(valKind)).size !== 1) continue;
