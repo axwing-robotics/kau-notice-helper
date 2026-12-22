@@ -40,7 +40,7 @@ class FEl {
   get text() { return this.textContent; }
 }
 
-// app.js가 id로 찾는 요소들(index.html과 같은 id)
+// app.js가 id로 찾는 요소들(classic.html과 같은 id)
 const IDS = ['fresh', 'starters', 'q', 'ask', 'btnStatus', 'btnSize', 'send', 'intro', 'thread', 'dlg', 'dlgBody'];
 
 function makeEnv(opt) {

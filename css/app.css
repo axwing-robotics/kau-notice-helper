@@ -19,9 +19,12 @@ button{font:inherit;cursor:pointer}
 
 .top{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line)}
 .top-in{max-width:780px;margin:0 auto;padding:.7rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.old-note{margin:0;padding:.35rem 1rem;background:var(--warn-bg);color:var(--warn-ink);font-size:.82rem;text-align:center}
+.old-note a{display:inline-block;padding:.65rem .3rem;margin:-.65rem 0;color:inherit;font-weight:650}
 .brand{display:flex;align-items:center;gap:.65rem}
-.brand .maha{width:44px;height:44px;border-radius:50%;background:#eef4fd;flex:none;object-fit:cover}
+.brand .app-icon{width:44px;height:44px;flex:none}
 .brand h1{margin:0;font-size:1.12rem;color:var(--navy-deep);letter-spacing:-.01em}
+.team-tag{display:inline-block;margin-left:.3rem;padding:.05rem .45rem;border:1px solid var(--line-strong);border-radius:999px;font-size:.72rem;font-weight:600;letter-spacing:0;color:var(--text-2);vertical-align:.14em;white-space:nowrap}
 .brand .sub{margin:0;font-size:.82rem;color:var(--text-3)}
 .top-actions{display:flex;gap:.4rem}
 .btn-quiet{background:none;border:1px solid var(--line-strong);color:var(--navy);border-radius:8px;padding:.35rem .75rem;font-size:.88rem}
@@ -118,7 +121,7 @@ h1,h2,.a .head{text-wrap:balance}
 
 dialog table,.tel{font-variant-numeric:tabular-nums}
 .top-actions .btn-quiet{white-space:nowrap}
-@media (max-width:480px){.brand .maha{width:38px;height:38px}.brand .sub{font-size:.76rem}.top-in{gap:.5rem}}
+@media (max-width:480px){.brand .app-icon{width:38px;height:38px}.brand .sub{font-size:.76rem}.top-in{gap:.5rem}}
 
 /* ───── QA(E) 2026-12-15 모바일·접근성 보정: 앞 규칙을 덮어쓴다. 되돌리려면 이 블록만 지우면 된다 ───── */
 /* C1 눌리는 곳은 44px 이상(버튼·링크·요약줄·제목 링크) */

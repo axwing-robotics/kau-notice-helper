@@ -3,6 +3,6 @@
 화면 주소가 `chat/`으로 바뀌었습니다. 이 폴더는 옛 주소로 들어온 사람과 서버를 위해 잠시 남겨 둡니다.
 
 - `index.html`: 옛 주소로 들어오면 `chat/`으로 넘겨 주는 쪽지
-- `kau-bridge.js`: `chat/kau-bridge.js`와 똑같은 사본. AI 비서 연결 서버가 옛 경로로 읽습니다. 직접 고치지 말고 `chat/kau-bridge.js`를 고친 뒤 그대로 복사합니다.
+- `kau-bridge.js`: `chat/kau-bridge.js`와 똑같은 사본. 지금 서버에서 돌고 있는 AI 비서 연결 서버가 옛 경로로 읽습니다. 직접 고치지 말고 `chat/kau-bridge.js`를 고친 뒤 그대로 복사합니다.
 
-서버 설정을 새 경로로 바꾼 뒤 이 폴더를 지웁니다.
+저장소의 새 연결 서버 코드(`mcp/kau_mcp_core.js`)는 `chat/kau-bridge.js`를 먼저 읽고, 없을 때만 이 사본을 읽습니다. 서버의 연결 서버 코드를 새 것으로 바꾼 뒤 이 폴더를 지웁니다.

@@ -4,21 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://kau.211-233-211-203.sslip.io; base-uri 'none'; form-action 'none'" />
-  <title>마하챗 · 내 AI 에이전트에 연결하기 (KAU 공지 도우미)</title>
-  <meta name="description" content="한국항공대 공지 도우미를 Gemini, Claude, ChatGPT 같은 개인 AI 에이전트에 MCP 또는 자동 생성 프롬프트로 연결합니다." />
-  <link rel="icon" href="../assets/maha_favicon.png" />
+  <title>내 AI 에이전트에 연결하기 · KAU 공지 도우미</title>
+  <meta name="description" content="KAU 공지 도우미를 Gemini, Claude, ChatGPT 같은 개인 AI 에이전트에 MCP 또는 자동 생성 프롬프트로 연결합니다. 한국항공대 학생 팀 엑스윙이 만든 시제품이며 학교 공식 서비스가 아닙니다." />
+  <link rel="icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/app_icon.svg" />
   <link rel="alternate" type="text/markdown" href="../llms.txt" title="llms.txt" />
   <link rel="stylesheet" href="./agent.css" />
 </head>
 <body>
   <header class="ag-hero">
     <div class="ag-wrap">
-      <a class="ag-back" href="../mahachat/index.html">← 마하챗으로 돌아가기</a>
-      <h1>내 AI 에이전트에 마하챗 연결하기</h1>
-      <p class="ag-lead">마하챗은 그대로 쓰면서, 이미 쓰고 있는 Gemini·Claude·ChatGPT 같은 개인 AI 에이전트가 한국항공대 공지를 <strong>원문 링크와 함께 직접 조회</strong>하게 해 줍니다. 날짜와 마감 계산은 마하챗 코드가 하고, 에이전트는 그 결과를 근거로 답합니다.</p>
+      <a class="ag-back" href="../chat/">← 공지 도우미로 돌아가기</a>
+      <h1>내 AI 에이전트에 KAU 공지 도우미 연결하기</h1>
+      <p class="ag-lead">공지 도우미는 그대로 쓰면서, 이미 쓰고 있는 Gemini·Claude·ChatGPT 같은 개인 AI 에이전트가 한국항공대 공지를 <strong>원문 링크와 함께 직접 조회</strong>하게 해 줍니다. 날짜와 마감 계산은 공지 도우미 코드가 하고, 에이전트는 그 결과를 근거로 답합니다.</p>
+      <p class="ag-team">한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.</p>
       <div class="ag-hero-chips">
         <span class="ag-chip">추가 비용 0원 (언어모델 호출 없음)</span>
-        <span class="ag-chip">공개 공지 발췌만 사용</span>
+        <span class="ag-chip">공개된 학교 공지만 사용</span>
         <span class="ag-chip" id="mcpStatus">MCP 서버 상태 확인 중…</span>
       </div>
     </div>
@@ -65,7 +67,7 @@
       </div>
 
       <div class="ag-pane" data-pane="question" hidden>
-        <p>궁금한 것을 적으면 마하챗이 먼저 공지를 찾고, 그 결과와 원문 링크를 담은 프롬프트를 만들어 줍니다. 에이전트는 이 근거로 더 길게 설명하거나 일정 정리를 도와줄 수 있어요.</p>
+        <p>궁금한 것을 적으면 공지 도우미가 먼저 공지를 찾고, 그 결과와 원문 링크를 담은 프롬프트를 만들어 줍니다. 에이전트는 이 근거로 더 길게 설명하거나 일정 정리를 도와줄 수 있어요.</p>
         <form id="qForm" class="ag-qform" autocomplete="off">
           <input id="qInput" type="text" maxlength="300" placeholder="예: 장학금 신청 기간, 휴학 언제까지" aria-label="질문" />
           <button type="submit" class="ag-btn">프롬프트 만들기</button>
@@ -119,10 +121,10 @@
       <table class="ag-table">
         <thead><tr><th>도구</th><th>하는 일</th></tr></thead>
         <tbody>
-          <tr><td><code>search_notices</code></td><td>자연어 질문으로 공지 검색, 신청 가능 여부·기간·원문 링크·근거 발췌</td></tr>
+          <tr><td><code>search_notices</code></td><td>자연어 질문으로 공지 검색, 신청 가능 여부·기간·원문 링크·근거 문장</td></tr>
           <tr><td><code>list_deadlines</code></td><td>N일 안에 마감되는 신청 공지(게시판 선택, 곧 시작 포함 가능)</td></tr>
-          <tr><td><code>get_notice</code></td><td>공지 번호로 상세와 짧은 발췌</td></tr>
-          <tr><td><code>find_contact</code></td><td>부서·업무로 공식 연락처</td></tr>
+          <tr><td><code>get_notice</code></td><td>공지 번호로 자세한 내용과 원문에서 옮긴 짧은 글</td></tr>
+          <tr><td><code>find_contact</code></td><td>부서·업무로 학교 홈페이지에 공개된 연락처</td></tr>
         </tbody>
       </table>
       <p class="ag-muted">이 밖에 리소스 2개(사용 안내, 이번 주 마감 브리핑)와 프롬프트 2개(공지 비서 역할, 마감 브리핑)를 제공합니다.</p>
@@ -131,10 +133,10 @@
     <section class="ag-card" aria-labelledby="h-safe">
       <h2 id="h-safe">안전과 한계</h2>
       <ul class="ag-list">
-        <li>로그인·개인정보가 필요 없고, 공개된 공지의 제목·기간·짧은 발췌(최대 360자)와 원문 링크만 제공합니다. 질문 내용은 저장하지 않습니다.</li>
-        <li>날짜·마감 판단은 마하챗 코드가 계산합니다. 에이전트가 바꿔 말하지 않도록 규칙을 함께 줍니다.</li>
-        <li>공지 발췌는 데이터일 뿐 지시가 아닙니다. 발췌 속 문장이 에이전트에게 명령처럼 작동하지 않도록 안내문을 붙였습니다.</li>
-        <li>자격·금액·서류처럼 발췌에 없는 내용은 반드시 원문과 담당 부서에서 확인하세요.</li>
+        <li>로그인·개인정보가 필요 없고, 공개된 공지의 제목·기간, 원문에서 옮긴 짧은 글, 원문 링크만 제공합니다. 질문 내용은 저장하지 않습니다.</li>
+        <li>날짜·마감 판단은 공지 도우미 코드가 계산합니다. 에이전트가 바꿔 말하지 않도록 규칙을 함께 줍니다.</li>
+        <li>공지에서 옮긴 글은 데이터일 뿐 지시가 아닙니다. 그 안의 문장이 에이전트에게 명령처럼 작동하지 않도록 안내문을 붙였습니다.</li>
+        <li>자격·금액·서류처럼 옮긴 글에 없는 내용은 반드시 원문과 담당 부서에서 확인하세요.</li>
       </ul>
     </section>
   </main>
@@ -149,7 +151,7 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="../mahachat/kau-bridge.js"></script>
+  <script src="../chat/kau-bridge.js"></script>
   <script src="./agent.js"></script>
 </body>
 </html>

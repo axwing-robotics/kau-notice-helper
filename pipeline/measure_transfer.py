@@ -6,6 +6,7 @@
 
 - 파일별 원본·gzip 크기: `gzip -c`(GitHub Pages가 텍스트를 gzip으로 보내는 것과 같은 방식)
 - 첫 질문까지: 페이지가 처음 받는 파일(html, css, js, 이미지, config, 공통 데이터) + 첫 질문에 답하려고 받는 지연 로딩 파일.
+  재는 화면은 예전 화면(classic.html)이다. 대화 화면(chat/)은 이 목록에 없다.
   지연 로딩 파일은 Node로 slim 에이전트를 '버킷 없음' 상태에서 시작해 시작 질문 4개와 대표 질문 6개를 각각 첫 질문으로 던져 실제로 받게 되는 버킷을 센다.
 - 3G 시간은 모델 추정치다: 시간 = (연결 2 RTT + 요청 단계 수 x RTT) + 전송 바이트 x 8 / 대역폭.
   Fast 3G = 1.6 Mbps, RTT 150 ms (Lighthouse 모바일 모의 값) / Slow 3G = 400 kbps, RTT 400 ms.
@@ -14,7 +15,7 @@ import argparse, gzip, json, subprocess, sys, os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STATIC = ["index.html", "css/app.css", "js/engine_v3.js", "config.js", "js/agent.js", "js/llm_adapter.js", "js/data_loader.js", "js/app.js", "assets/maha_avatar.png", "assets/maha_favicon.png"]
+STATIC = ["classic.html", "css/app.css", "js/engine_v3.js", "config.js", "js/agent.js", "js/llm_adapter.js", "js/data_loader.js", "js/app.js", "assets/app_icon.svg", "assets/favicon.png"]
 COMMON_DATA = ["data/alias.json", "data/menus.json", "data/contacts.json", "data/changes.json"]
 QUESTIONS = ["학사공지에서 지금 신청할 수 있는 것 알려줘", "일반공지에서 이번 주 마감인 것 알려줘", "휴학 신청은 언제까지 하면 돼?", "창업동아리 만들고 싶은데 어디서 신청해?",
              "수강신청 정정 기간 언제야", "장학금 신청 방법 알려줘", "교내 공모전 지금 신청 가능한 거", "졸업인증 제출 어떻게 해", "계절학기 신청 대상이 누구야", "기숙사 입사 신청 문의처"]

@@ -185,7 +185,7 @@ async function h4() {
       check(`H4 "${q.slice(0, 10)}…" 답이 붙은 뒤에도 그 질문·답 묶음을 맨 위로 다시 맞춘다`, mine.some(c => !c.sk && c.o && c.o.block === 'start'), JSON.stringify(mine.map(c => [c.sk, c.o && c.o.block])));
     }
   } finally { FD.FEl.prototype.scrollIntoView = orig; }
-  const html = rd('index.html'), app = rd('js/app.js');
+  const html = rd('classic.html'), app = rd('js/app.js');
   check('H4 #thread의 aria-live="polite"가 그대로 있다(스크린리더가 새 답을 읽는다)', /<ol id="thread"[^>]*aria-live="polite"/.test(html), '');
   check('H4 app.js가 aria-live·aria-hidden을 끄지 않는다', !/aria-live['"]?\s*[,)]\s*['"]?off|removeAttribute\('aria-live'\)|aria-hidden/.test(app), '');
   check('H4 답이 붙은 뒤 입력창 포커스는 스크롤 없이 돌려준다(preventScroll)', /\$\('#q'\)\.focus\(\{ preventScroll: true \}\)/.test(app), '');

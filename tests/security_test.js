@@ -3,9 +3,10 @@
 //   S2 로그 마스킹: 학번·전화·메일·주민번호가 질문 기록(localStorage, 운영자 화면이 읽는 곳)에 들어가기 전에 가려지는지
 //   S3 화면 렌더: 실제 js/app.js를 가짜 DOM에서 그대로 돌려, 악성 공지(제목·본문·주소·첨부)가 요소·속성으로 새지 않고 글자로만 나오는지
 //   S4 운영자 화면(admin.html): 기록을 글자로만 그리는지, CSV 내려받기가 수식을 막는지
-//   S5 정적 검사: 위험 API, 외부로 나가는 요청, CSP, 새 창 링크의 rel
+//   S5 정적 검사: 위험 API, 외부로 나가는 요청, CSP, 새 창 링크의 rel (화면 파일은 예전 기본 화면 classic.html)
+//   S6 첫 주소 넘김 쪽지(index.html): 외부 주소 자원·인라인 스크립트 없음. 자료 파일이 없어도 돌도록 맨 먼저 실행한다
 // "알려진 결함"(knownDefect)은 지금 코드가 막지 못하는 것이다. 실패해도 통과로 세고, 고쳐지면 XPASS로 알린다. 재현·수정안은 REPORT_E.md.
-// 2026-12-15 REPORT_G: DEF-15, 16, 17(index.html), 18, 19, 20, 21, 22를 고쳐서 일반 시험(check)으로 바꿨다. 남은 알려진 결함은 admin.html CSP(DEF-17)뿐이다.
+// 2026-12-15 REPORT_G: DEF-15, 16, 17(지금의 classic.html), 18, 19, 20, 21, 22를 고쳐서 일반 시험(check)으로 바꿨다. 남은 알려진 결함은 admin.html CSP(DEF-17)뿐이다.
 // 실행: node tests/security_test.js   (VERBOSE=1이면 항목별 출력, SEC_LIMIT_MS로 제한 시간 조정, 기본 1000)
 const fs = require('fs'), path = require('path');
 const { Worker } = require('worker_threads');
@@ -344,13 +345,13 @@ function s5() {
   check('S5 app.js: href 값은 safeUrl·고정 주소·tel·blob만', ok.length === hrefs.length, hrefs.filter(h => !ok.includes(h)).join(' | '));
   const safe = app.match(/const safeUrl = u => (\/[^\n]*\/)\.test\(u/);
   check('S5 safeUrl 정규식이 https://(www.)kau.ac.kr/ 로 앵커되어 있다', !!safe && /^\/\^https:\\\/\\\/\(www\\\.\)\?kau\\\.ac\\\.kr\\\//.test(safe[1]), safe && safe[1]);
-  // index.html
-  const html = rd('index.html'), admin = rd('admin.html');
-  check('S5 index.html: 외부 주소의 스크립트·스타일·이미지를 불러오지 않는다', !/(src|href)=["']?(https?:)?\/\//.test(html.replace(/<a [^>]*>/g, '')), '');
-  check('S5 index.html: 인라인 스크립트·인라인 이벤트 속성 없음(CSP 적용 가능)', !/<script(?![^>]*\bsrc=)[^>]*>/.test(html) && !/\son[a-z]+=/.test(html));
+  // classic.html(예전 기본 화면. 2026-12-22에 index.html에서 이름을 바꿨다)
+  const html = rd('classic.html'), admin = rd('admin.html');
+  check('S5 classic.html: 외부 주소의 스크립트·스타일·이미지를 불러오지 않는다', !/(src|href)=["']?(https?:)?\/\//.test(html.replace(/<a [^>]*>/g, '')), '');
+  check('S5 classic.html: 인라인 스크립트·인라인 이벤트 속성 없음(CSP 적용 가능)', !/<script(?![^>]*\bsrc=)[^>]*>/.test(html) && !/\son[a-z]+=/.test(html));
   const cspM = html.match(/http-equiv=["']Content-Security-Policy["']\s+content="([^"]*)"/i), csp = cspM ? cspM[1] : '';
   const dir = n => ((csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1));
-  check('S5 index.html: Content-Security-Policy 메타가 있다 (DEF-17 해소)', !!cspM, 'CSP 없음');
+  check('S5 classic.html: Content-Security-Policy 메타가 있다 (DEF-17 해소)', !!cspM, 'CSP 없음');
   check('S5 CSP: script-src는 self뿐(unsafe-inline·unsafe-eval·외부 주소 없음)', dir('script-src').join(' ') === "'self'", dir('script-src').join(' '));
   check('S5 CSP: connect-src에 self와 언어모델 프록시가 있고, 그 밖의 외부 주소는 loopback뿐', dir('connect-src').includes("'self'") && dir('connect-src').includes('https://kau.211-233-211-203.sslip.io') && dir('connect-src').every(v => v === "'self'" || v === 'https://kau.211-233-211-203.sslip.io' || /^http:\/\/(127\.0\.0\.1|localhost):\*$/.test(v)), dir('connect-src').join(' '));
   check('S5 CSP: img-src는 self와 data:, style-src는 self(+inline), 기본값 self', dir('img-src').join(' ') === "'self' data:" && /^'self'( 'unsafe-inline')?$/.test(dir('style-src').join(' ')) && dir('default-src').join(' ') === "'self'", [dir('img-src'), dir('style-src'), dir('default-src')].join(' / '));
@@ -358,14 +359,30 @@ function s5() {
   // CSP 메타는 첫 <script>보다 앞에 있어야 효력이 있다
   check('S5 CSP 메타가 첫 <script>보다 앞에 있다', cspM && html.indexOf('Content-Security-Policy') < html.indexOf('<script'), '');
   // 질문 처리·개인정보 가리기 스크립트가 CSP script-src 'self' 아래서 파일로 모두 있다
-  { const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]); check('S5 index.html: 불러오는 스크립트가 모두 이 폴더 안 파일이고 실제로 있다(pii_mask.js 포함)', srcs.includes('js/pii_mask.js') && srcs.every(f => !/^(https?:)?\/\//.test(f) && fs.existsSync(path.join(P, f))), srcs.join(',')); }
+  { const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]); check('S5 classic.html: 불러오는 스크립트가 모두 이 폴더 안 파일이고 실제로 있다(pii_mask.js 포함)', srcs.includes('js/pii_mask.js') && srcs.every(f => !/^(https?:)?\/\//.test(f) && fs.existsSync(path.join(P, f))), srcs.join(',')); }
   knownDefect('DEF-17', 'S5 admin.html: Content-Security-Policy 메타가 있다(인라인 스크립트는 파일로 빼야 함)', /http-equiv=["']Content-Security-Policy["']/i.test(admin), 'CSP 없음, 인라인 <script>·<style> 사용');
   check('S5 admin.html: innerHTML 등 HTML 삽입 API 없음', !/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(admin));
-  check('S5 index.html: referrer 정책 메타(원문 링크로 나갈 때 주소 일부가 새지 않게) (DEF-22 해소)', /name=["']referrer["']\s+content=["'](no-referrer|strict-origin-when-cross-origin)["']/i.test(html), '없음');
+  check('S5 classic.html: referrer 정책 메타(원문 링크로 나갈 때 주소 일부가 새지 않게) (DEF-22 해소)', /name=["']referrer["']\s+content=["'](no-referrer|strict-origin-when-cross-origin)["']/i.test(html), '없음');
+}
+
+// ───────────────────────── S6 첫 주소 넘김 쪽지 ─────────────────────────
+// 새 index.html은 chat/으로 넘기는 쪽지다. 정적 검사라 자료 파일(data/)이 필요 없다.
+function s6() {
+  console.log('S6 첫 주소 넘김 쪽지(index.html)');
+  const html = rd('index.html');
+  const srcs = [...html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map(m => m[1]);
+  check('S6 index.html 쪽지: 외부 주소 자원을 불러오지 않고, 스크립트는 같은 폴더의 js/go_chat.js 하나뿐이며 실제로 있다',
+    !/(src|href)=["']?(https?:)?\/\//.test(html) && srcs.length === 1 && srcs[0] === 'js/go_chat.js' && fs.existsSync(path.join(P, srcs[0])), srcs.join(','));
+  const cspM = html.match(/http-equiv=["']Content-Security-Policy["']\s+content="([^"]*)"/i), csp = cspM ? cspM[1] : '';
+  const dir = n => ((csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1));
+  check('S6 index.html 쪽지: 인라인 스크립트·인라인 이벤트 속성·인라인 스타일이 없고, 첫 <script>보다 앞에 script-src self뿐인 CSP 메타가 있다',
+    !/<script(?![^>]*\bsrc=)[^>]*>/.test(html) && !/\son[a-z]+=/.test(html) && !/<style|\sstyle=/.test(html)
+    && !!cspM && dir('script-src').join(' ') === "'self'" && html.indexOf('Content-Security-Policy') < html.indexOf('<script'), csp);
 }
 
 (async () => {
   try {
+    s6();
     await s1();
     await s2and3();
     await s4();

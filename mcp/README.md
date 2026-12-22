@@ -1,6 +1,8 @@
 # KAU 공지 도우미 MCP 서버
 
-개인 AI 에이전트(Claude, Gemini CLI, Antigravity, Cursor, ChatGPT 개발자 모드 등)가 한국항공대 공지를 직접 조회하도록 [Model Context Protocol](https://modelcontextprotocol.io) 도구를 제공합니다. 마하챗과 같은 엔진(`js/agent.js`)과 같은 공개 데이터(`data/`)를 씁니다.
+개인 AI 에이전트(Claude, Gemini CLI, Antigravity, Cursor, ChatGPT 개발자 모드 등)가 한국항공대 공지를 직접 조회하도록 [Model Context Protocol](https://modelcontextprotocol.io) 도구를 제공합니다. KAU 공지 도우미 화면과 같은 엔진(`js/agent.js`), 같은 검색 다리(`chat/kau-bridge.js`), 같은 공개 데이터(`data/`)를 씁니다.
+
+한국항공대 학생 팀 엑스윙이 만든 시제품이며 학교 공식 서비스가 아닙니다.
 
 - 의존성 0개(Node 18 이상), 언어모델 호출 없음(호출 비용 0원), 읽기 전용, 로그인 없음
 - 질문 내용은 저장하지 않습니다
