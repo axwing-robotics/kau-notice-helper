@@ -109,7 +109,8 @@ echo "[6/6] 화면용 공개 데이터"
 # 개인정보 점검까지 통과해야 바꾼다. 실패하면 앞 데이터를 그대로 둔다.
 PUB="$STATE/pubdata"; SLIM="$STATE/build/slim"; PUBNOTE=""
 rm -rf "$SLIM"
-if python3 "$CODE/pipeline/build_public.py" --mode slim --data-only --src "$CODE" --corpus "$NEW/corpus.json" --out "$SLIM" > "$STATE/last_build_public.log" 2>&1 \
+# 근거 줄 고르기는 공지마다 따로 정해지므로, 지난번과 내용이 같은 공지는 캐시에서 가져온다(바뀐 공지만 다시 계산해 서버 CPU를 아낀다).
+if KAU_ORACLE_CACHE="$STATE/build/oracle_cache.json" python3 "$CODE/pipeline/build_public.py" --mode slim --data-only --src "$CODE" --corpus "$NEW/corpus.json" --out "$SLIM" > "$STATE/last_build_public.log" 2>&1 \
    && python3 "$CODE/pipeline/pii_scan.py" "$SLIM/data" --strict > "$STATE/last_pii.json" 2>&1 \
    && [ -s "$SLIM/data/corpus_index.json" ]; then
   PREL="pub_$(date +%Y%m%d_%H%M%S)"

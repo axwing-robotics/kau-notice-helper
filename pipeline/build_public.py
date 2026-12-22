@@ -129,6 +129,9 @@ def run_oracle(src, corpus_path):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         die("evidence_oracle.js 실패: " + r.stderr[:500])
+    for line in r.stderr.splitlines():
+        if line.startswith("[oracle]"):
+            print(line)
     return json.loads(r.stdout)
 
 
