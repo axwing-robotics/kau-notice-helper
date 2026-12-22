@@ -386,6 +386,14 @@ def patch_index(out, mode):
     p.write_text(s, encoding="utf-8")
 
 
+def verify_slim(src, out, cpath):
+    r = subprocess.run(["node", str((src / "tests" / "roundtrip_slim.js")), str(out / "data"), str(cpath)], capture_output=True, text=True)
+    print(r.stdout.strip())
+    if r.returncode != 0:
+        print(r.stderr[:800], file=sys.stderr)
+        die("라운드트립 검증 실패(slim 데이터가 원본 메타와 다름)")
+
+
 def main():
     ap = argparse.ArgumentParser(description="KAU 공지 도우미 공개용 빌드")
     ap.add_argument("--mode", choices=("full", "slim"), required=True)
@@ -399,6 +407,7 @@ def main():
     ap.add_argument("--site-base", default="", help="404 홈 링크용 사이트 경로(예: /kau-notice-helper/). 비우면 주소에서 계산")
     ap.add_argument("--mask-all-mail", action="store_true", help="slim: 학교 메일(@kau.ac.kr)도 [메일]로 가린다(담당자 개인 메일 노출이 걱정될 때)")
     ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--data-only", action="store_true", help="화면 파일은 건드리지 않고 <out>/data 만 만든다(서버가 자기 화면용 데이터를 만들 때)")
     a = ap.parse_args()
     if a.mask_all_mail:
         global MASK_ALL_MAIL
@@ -411,15 +420,17 @@ def main():
     out = Path(a.out).resolve() if a.out else ROOT / ("dist_" + a.mode)
     if not cpath.exists():
         die("말뭉치가 없습니다: %s (engine/build_corpus.py 로 먼저 만드세요)" % cpath)
-    for need in ("index.html", "admin.html", "css", "js", "assets", "config.js"):
+    for need in (("js",) if a.data_only else ("index.html", "admin.html", "css", "js", "assets", "config.js")):
         if not (src / need).exists():
             die("prototype에 %s 가 없습니다" % need)
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    copy_static(src, out)
+    if not a.data_only:
+        copy_static(src, out)
     corpus = json.loads(cpath.read_text(encoding="utf-8"))
-    d = src / "data"
+    # 별칭·메뉴·연락처 파일은 말뭉치와 같은 폴더에 있으면 그것을 쓴다(말뭉치를 다른 폴더에 만들었을 때)
+    d = cpath.parent if (cpath.parent / "alias.json").exists() else src / "data"
     alias = json.loads((d / "alias.json").read_text(encoding="utf-8"))
     (out / "data").mkdir(exist_ok=True)
     for f in ("alias.json", "menus.json", "contacts.json", "changes.json"):
@@ -430,6 +441,14 @@ def main():
         shutil.copy2(cpath, out / "data" / "corpus.json")
     else:
         slim = build_slim(corpus, alias, src, cpath, out, a)
+    if a.data_only:
+        tot = sum(f.stat().st_size for f in (out / "data").rglob("*") if f.is_file())
+        print("데이터만 만듦: %s (%s) 파일 %d개, %.2f MB" % (out / "data", a.mode, sum(1 for f in (out / "data").rglob("*") if f.is_file()), tot / 1e6))
+        if slim:
+            print("slim:", json.dumps(slim, ensure_ascii=False))
+        if a.mode == "slim" and not a.no_verify:
+            verify_slim(src, out, cpath)
+        return
     cfg = (src / "config.js").read_text(encoding="utf-8").split("// 빌드 스크립트")[0].rstrip() + "\n// 빌드 스크립트(pipeline/build_public.py)가 붙인 줄: 데이터 모양\nwindow.KAU_DATA_MODE = '%s';\n" % a.mode
     (out / "config.js").write_text(cfg, encoding="utf-8")
     patch_index(out, a.mode)
@@ -442,11 +461,7 @@ def main():
     if slim:
         print("slim:", json.dumps(slim, ensure_ascii=False))
     if a.mode == "slim" and not a.no_verify:
-        r = subprocess.run(["node", str((src / "tests" / "roundtrip_slim.js")), str(out / "data"), str(cpath)], capture_output=True, text=True)
-        print(r.stdout.strip())
-        if r.returncode != 0:
-            print(r.stderr[:800], file=sys.stderr)
-            die("라운드트립 검증 실패(slim 데이터가 원본 메타와 다름)")
+        verify_slim(src, out, cpath)
 
 
 if __name__ == "__main__":

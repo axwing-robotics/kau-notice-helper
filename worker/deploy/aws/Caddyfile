@@ -1,6 +1,26 @@
 # KAU 공지 도우미 (팀 엑스윙) AWS 서버.
 # 질문 API와 MCP는 127.0.0.1:8795, 화면은 공개 저장소 main 사본(/var/lib/kau-refresh/site).
+# 화면이 읽는 data/ 는 이 서버가 만든 공개용 데이터(/var/lib/kau-refresh/pubdata/data)를 준다. 아직 없거나 없는 파일이면 화면 사본의 data/ 로 넘어간다.
 # 주소는 서버 고정 IP를 sslip.io 형태로 쓴 것이다. 인증서는 Caddy가 자동으로 받고 갱신한다.
+(kau_site) {
+    @pubdata {
+        path /data/*
+        file {
+            root /var/lib/kau-refresh/pubdata
+        }
+    }
+    handle @pubdata {
+        root * /var/lib/kau-refresh/pubdata
+        header Cache-Control "public, max-age=120"
+        file_server
+    }
+    handle {
+        root * /var/lib/kau-refresh/site
+        header Cache-Control "public, max-age=300"
+        file_server
+    }
+}
+
 kau.13-209-92-75.sslip.io {
     encode gzip
 
@@ -25,14 +45,10 @@ kau.13-209-92-75.sslip.io {
     }
     # GitHub Pages 에서 쓰던 경로(/kau-notice-helper/...)로 들어와도 같은 화면이 나오게 한다.
     handle_path /kau-notice-helper/* {
-        root * /var/lib/kau-refresh/site
-        header Cache-Control "public, max-age=300"
-        file_server
+        import kau_site
     }
     handle {
-        root * /var/lib/kau-refresh/site
-        header Cache-Control "public, max-age=300"
-        file_server
+        import kau_site
     }
     handle_errors {
         @notfound expression {http.error.status_code} == 404

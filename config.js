@@ -6,7 +6,12 @@ if (typeof window.KAU_LLM_ENDPOINT === 'undefined') window.KAU_LLM_ENDPOINT = 'h
 //   켜려면 이 파일에서 window.KAU_LLM_EXPAND = true 로 둔다.
 if (typeof window.KAU_LLM_EXPAND === 'undefined') window.KAU_LLM_EXPAND = false;
 // KAU_REFRESH_STATUS_URL: 자동 갱신 서버가 알려 주는 '마지막 확인' 시각 주소(없으면 표시만 생략). 로컬 주소에서는 부르지 않는다.
-if (typeof window.KAU_REFRESH_STATUS_URL === 'undefined') window.KAU_REFRESH_STATUS_URL = 'https://kau.211-233-211-203.sslip.io/refresh-status';
+//   GitHub Pages 사본은 저장소 data/ 를 올리는 서버의 상태를 읽고, 팀 서버에서 연 화면은 그 서버가 만든 데이터를 보여 주므로 같은 서버의 상태를 읽는다.
+if (typeof window.KAU_REFRESH_STATUS_URL === 'undefined') {
+  window.KAU_REFRESH_STATUS_URL = (typeof location !== 'undefined' && location.protocol === 'https:' && !/\.github\.io$/.test(location.hostname))
+    ? location.origin + '/refresh-status'
+    : 'https://kau.211-233-211-203.sslip.io/refresh-status';
+}
 window.KAU_LLM = null;   // 자동 연결이 채운다: async (prompt) => string
 (function () {
   // 로컬 시험용: 주소 끝에 ?llm=http://127.0.0.1:8787/ 를 붙이면 그 주소를 쓴다. 내 컴퓨터(loopback) 주소만 받는다.
