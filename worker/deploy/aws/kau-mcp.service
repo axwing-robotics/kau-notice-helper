@@ -1,0 +1,28 @@
+[Unit]
+Description=KAU notice helper question API and MCP server (team Xwing, read-only, no LLM calls)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kaumcp
+Group=kaumcp
+Environment=KAU_DATA=/var/lib/kau-refresh/serve/data
+Environment=KAU_CODE_DIR=/opt/kau/app
+Environment=KAU_MCP_HOST=127.0.0.1
+Environment=KAU_MCP_RATE_PER_MIN=60
+Environment=KAU_ASOF_SNAPSHOT=0
+Environment=TZ=Asia/Seoul
+ExecStart=/opt/node/bin/node --max-old-space-size=320 /opt/kau/app/mcp/server.js --http 8795
+ExecStartPost=-/bin/bash /opt/kau/app/worker/deploy/aws/warm.sh
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+MemoryHigh=420M
+MemoryMax=520M
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target

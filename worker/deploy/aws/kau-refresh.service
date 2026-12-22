@@ -1,0 +1,23 @@
+[Unit]
+Description=KAU notice helper data refresh (polite crawl, rebuild, test, swap the data folder)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=kaurefresh
+Group=kaurefresh
+Environment=KAU_BASE=/opt/kau-refresh
+Environment=KAU_STATE=/var/lib/kau-refresh
+Environment=KAU_CODE=/opt/kau/app
+ExecStart=/bin/bash /opt/kau-refresh/S/artifacts/app/pipeline/refresh_aws.sh
+Nice=10
+CPUQuota=70%
+MemoryHigh=600M
+MemoryMax=800M
+TimeoutStartSec=1200
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/kau-refresh
+ProtectHome=true
+PrivateTmp=true

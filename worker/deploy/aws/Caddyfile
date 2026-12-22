@@ -1,0 +1,51 @@
+# KAU 공지 도우미 (팀 엑스윙) AWS 서버.
+# 질문 API와 MCP는 127.0.0.1:8795, 화면은 공개 저장소 main 사본(/var/lib/kau-refresh/site).
+# 주소는 서버 고정 IP를 sslip.io 형태로 쓴 것이다. 인증서는 Caddy가 자동으로 받고 갱신한다.
+kau.13-209-92-75.sslip.io {
+    encode gzip
+
+    @api path /api/chat /api/chat/ /mcp /mcp/ /mcp/health /health /ask /ask/ /api/ask /mcp/ask
+    handle @api {
+        # 질문 API를 다시 띄우는 몇 초 동안 들어온 요청은 실패로 돌려보내지 않고 기다렸다가 넘긴다.
+        reverse_proxy 127.0.0.1:8795 {
+            lb_try_duration 8s
+            lb_try_interval 250ms
+        }
+    }
+    handle /refresh-status {
+        root * /var/lib/kau-refresh/public
+        rewrite * /status.json
+        header Access-Control-Allow-Origin "*"
+        header Cache-Control "no-store"
+        file_server
+    }
+    @hidden path /.git /.git/* /.github /.github/*
+    handle @hidden {
+        respond "not found" 404
+    }
+    # GitHub Pages 에서 쓰던 경로(/kau-notice-helper/...)로 들어와도 같은 화면이 나오게 한다.
+    handle_path /kau-notice-helper/* {
+        root * /var/lib/kau-refresh/site
+        header Cache-Control "public, max-age=300"
+        file_server
+    }
+    handle {
+        root * /var/lib/kau-refresh/site
+        header Cache-Control "public, max-age=300"
+        file_server
+    }
+    handle_errors {
+        @notfound expression {http.error.status_code} == 404
+        handle @notfound {
+            root * /var/lib/kau-refresh/site
+            rewrite * /404.html
+            file_server
+        }
+        respond "{http.error.status_code} {http.error.status_text}"
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        -Server
+    }
+}

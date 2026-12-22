@@ -118,12 +118,20 @@ def main():
     new_ids = []
     personal_excluded = []
     for did, e in events.items():
-        if personal_list_like(e.get("body_text")):  # 개인 명단 본문: 읽었더라도 말뭉치에 넣지 않는다(제목 목록 항목만 남는다)
-            personal_excluded.append(did)
-            continue
         name, code, php = BOARD[e["board"]]
         seq = int(e["seq"])
         key = "%s:%s" % (code, seq)
+        # 본문을 싣지 않는 글 두 가지: 수집기가 제목만 남긴 글(title_only, 명단류 제목이라 상세를 요청하지 않음)과
+        # 읽고 보니 개인 명단인 글. 제목 목록에 없던 새 글이면 제목 항목만 만든다(제목·부서·날짜는 게시판 목록에 그대로 보이는 값).
+        title_only = bool(e.get("title_only"))
+        if title_only or personal_list_like(e.get("body_text")):
+            if not title_only:
+                personal_excluded.append(did)
+            if key not in docs and e.get("posted_at"):
+                docs[key] = {"id": "n%d" % seq, "board": name, "code": code, "seq": seq, "title": clean_title(e["title"]),
+                             "dept": e.get("dept") or "", "date": e["posted_at"][:10], "url": e["url"], "hb": False}
+                new_ids.append("n%d" % seq)
+            continue
         base = dt.date.fromisoformat(e["posted_at"][:10])
         body = clean_body(e.get("body_text") or "")
         ir = img_reads.get(did)

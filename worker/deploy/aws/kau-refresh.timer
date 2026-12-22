@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the KAU notice refresh every 30 minutes, 07:24 to 23:54 KST
+
+[Timer]
+OnCalendar=*-*-* 07..23:24,54
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
