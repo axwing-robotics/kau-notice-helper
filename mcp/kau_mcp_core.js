@@ -244,7 +244,7 @@ async function searchNotices(args) {
     meta: meta(st, asOf),
   };
   if (r.allClosedOnly) out.notice = '현재 신청 중이거나 예정된 공지가 없어 지난(마감된) 공지를 참고로 보여 줍니다.';
-  if (r.unpostedTarget) out.notice = '\u2018' + r.unpostedTarget.label + ' ' + r.unpostedTarget.topic + '\u2019 공지는 아직 게시되지 않았습니다.';
+  if (r.unpostedTarget) out.notice = '\u2018' + r.unpostedTarget.label + ' ' + r.unpostedTarget.topic + '\u2019 ' + (r.unpostedTarget.past ? '공지를 찾지 못했습니다.' : '공지는 아직 게시되지 않았습니다.');
   if (r.kind === 'external_univ') out.notice = '한국항공대 공지 범위 밖(타 대학) 질문입니다.';
   if (r.kind === 'clarify' && Array.isArray(r.clarifyChoices)) out.clarify_choices = r.clarifyChoices.map(c => c.label);
   if (Array.isArray(r.rows) && r.rows.length) out.contacts = r.rows.slice(0, 8).map(x => ({ role: x.role, tel: x.tel, work: x.work }));

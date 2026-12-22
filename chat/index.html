@@ -3177,8 +3177,8 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="../js/reader.js?v=1"></script>
-  <script src="./kau-bridge.js?v=13"></script>
+  <script src="../js/reader.js?v=2"></script>
+  <script src="./kau-bridge.js?v=14"></script>
   <script>
     (function () {
       'use strict';
@@ -4336,7 +4336,7 @@
         if (res && res.unpostedTarget) {
           return {
             tone: ' tone-warn',
-            badge: '아직 공지가 없는 학기 · 지난 공지 참고',
+            badge: res.unpostedTarget.past ? '그 학기 공지를 찾지 못함 · 다른 학기 공지 참고' : '아직 공지가 없는 학기 · 지난 공지 참고',
             summary: joinNotes(primaryCards.length ? ('참고 자료 ' + primaryCards.length + '건') : '', foldedNote)
           };
         }
@@ -4450,8 +4450,10 @@
         if (res.unpostedTarget) {
           wrap.appendChild(
             el('div', { class: 'guardrail-alert-banner tone-info' },
-              '아직 공지가 없어요 · ‘' + res.unpostedTarget.label + ' ' + res.unpostedTarget.topic + '’ 공지는 게시 전'
-              + (primaryCards.length ? '이며, 아래는 홈페이지 메뉴와 지난 학기 참고 자료예요.' : '이에요.')
+              res.unpostedTarget.past
+                ? ('‘' + res.unpostedTarget.label + ' ' + res.unpostedTarget.topic + '’ 공지를 찾지 못했어요' + (primaryCards.length ? ' · 아래는 홈페이지 메뉴와 다른 학기 참고 자료예요.' : '.'))
+                : ('아직 공지가 없어요 · ‘' + res.unpostedTarget.label + ' ' + res.unpostedTarget.topic + '’ 공지는 게시 전'
+                  + (primaryCards.length ? '이며, 아래는 홈페이지 메뉴와 지난 학기 참고 자료예요.' : '이에요.'))
             )
           );
         } else if (res.allClosedOnly) {

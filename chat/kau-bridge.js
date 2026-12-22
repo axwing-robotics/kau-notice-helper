@@ -317,7 +317,222 @@
     return out;
   }
 
-  function normalizeColloquialQuery(rawQ) {
+  // ───────── 문장 끝의 부탁·물음 꼴을 한 가지 꼴로 ─────────
+  /* 질문의 주제는 앞쪽 명사구에 있고, 문장 끝 서술어는 도우미에게 시키는 일(찾아 줘, 정리해 줘, 안내 부탁해)이거나
+   * 있는지 묻는 말(어떤 게 있어?)이다. 끝 서술어가 주제 낱말로 새지 않게 통째로 '알려줘' / '뭐 있어' / '있어' 꼴로 바꾼다.
+   * 낱말 목록이 아니라 꼴로 가른다.
+   *   1) '-아/어 주다': (동사 연결형)(줘, 주세요, 줄래, 줄 수 있어, 주면 좋겠어 …). 앞 동사는 도우미가 할 일이라 함께 뗀다
+   *   2) '-아/어 보다' 명령: 찾아봐, 정리해 봐
+   *   3) '(명사) 부탁': 앞 명사가 '하다'가 붙는 말(공지에 'N하-'로 쓰인 말)이면 함께 뗀다
+   *   4) 알고 싶다, 알 수 있다, 궁금하다
+   *   5) 물음말(뭐, 어떤 게 …) + 있다/이다, 그리고 '있다/없다'의 여러 끝맺음
+   * 동사인지 명사인지는 낱말의 꼴과 공지 글에서의 쓰임(제목에 낱말로 나오는지, 조사 '를'이 붙는지)으로 본다. */
+  const GIVE_TAIL_RE = new RegExp('(?:'
+    + '줘(?:요|용|여|봐|봐요|라|잉)?|줭'
+    + '|주(?:세요|세용|세여|셔요|십시오|십쇼|라|렴|삼|셈|겠니|겠어요?|겠습니까|실래요?|시겠어요?|시겠습니까|시죠|시지요)'
+    + '|줄래요?'
+    + '|(?:줄|주실)\\s*수\\s*(?:있|없)[가-힣]{0,6}'
+    + '|(?:주면|주시면|줬으면|주셨으면)\\s*[가-힣]{1,8}(?:\\s*[가-힣]{1,6})?'
+    + '|(?:주길|주시길|주기를?|주시기를?)\\s*(?:바[가-힣]{1,5}|부탁[가-힣]{0,5})'
+    + ')$');
+  const GIVE_STRICT_RE = /(?:달라(?:고)?|다오)$/;               // 앞에 동사 연결형이 있을 때만 부탁으로 본다('뭐가 달라?'와 가른다)
+  const TRY_TAIL_RE = /(?:봐(?:요|라)?|보세요|볼래요?|보렴)$/;    // '-아/어 보다' 명령. 앞에 동사 연결형이 있을 때만
+  const BEG_TAIL_RE = /(?:부탁(?:해요?|합니다|한다|드려요?|드립니다|드릴게요?|이야|이에요)?|바랍니다|바라요|바래요?|요청(?:해요?|합니다|드려요?|드립니다)?|요망)$/;
+  const KNOW_TAIL_RE = /(?:알고\s*싶[가-힣]{1,6}|알\s*수\s*(?:있|없)[가-힣]{1,6}|궁금[가-힣]{0,6})$/;
+  const WHAT_PRON = '(?:뭐뭐|뭐|뭣|무엇|(?:어떤|무슨|어느)\\s*(?:것들?|거|게|건|걸))';
+  const WHAT_EXIST_RE = new RegExp(WHAT_PRON + '\\s*(?:들이|들|이|가|은|는|도)?\\s*(?:있|없)[가-힣]{1,6}$');
+  const WHAT_IS_RE = /(?:(?:뭐|뭣|무엇)(?:야|예요|에요|이에요|지요?|죠|니|냐|임|인가요?|입니까|일까요?)|뭡니까|뭔가요?|뭘까요?|(?:어떤|무슨|어느)\s*(?:것|거|건)(?:이야|야|예요|이에요|인가요?|입니까|지요?|죠))$/;
+  const WHAT_FRAG_RE = new RegExp('(?:^|\\s)' + WHAT_PRON + '(?:들이|들|이|가|은|는|도|를|을)?$');
+  const EXIST_END_RE = /^(?:있|없)(?:어요?|나요?|니|냐|을까요?|습니까|죠|지요?|음|으려나|던가요?|는가요?|나)$/;
+  const EXIST_FRAG_RE = /^(?:있|없)(?:으면|다면|는지|을지|나|거든)$/;
+  // 부탁하는 말을 꾸미는 부사(닫힌 갈래). 주제가 아니라 '어떻게 알려 달라'는 말이다
+  const ASK_ADVERB_RE = /^(?:다시|또|빨리|얼른|어서|당장|제발|그냥|일단|꼭|더|잘|쭉|쫙|한번(?:만|씩|에)?|한꺼번에|한눈에)$/;
+  const ASK_ALL_RE = /^(?:다|싹|몽땅|죄다|모조리)$/;                      // '남김없이'라는 뜻. 뒤 단계가 아는 '전부'로 바꾼다
+  const CONNECTIVE_VOWELS = { 0: 1, 1: 1, 4: 1, 5: 1, 6: 1, 9: 1, 10: 1, 14: 1 };   // ㅏ ㅐ ㅓ ㅔ ㅕ ㅘ ㅙ ㅝ
+  const R_AMOUNT_NOT_COST = /(?:학점|인원|정원|기간|기한|시간|한도|상한선?|하한선?|점수|평점|횟수|경쟁률|분량|나이|비율)(?:이|가|은|는|도)?\s*(?:대략|보통|최대|최소|총)?\s*얼마/;
+  function hangulParts(ch) { const k = ch ? ch.charCodeAt(0) - 0xAC00 : -1; return (k < 0 || k > 11171) ? null : { v: Math.floor((k % 588) / 28), f: k % 28 }; }
+  function titleWordCount(w) { const v = loadedCtx && loadedCtx.agent && loadedCtx.agent.ix && loadedCtx.agent.ix.vocab; return (v && v.get(w)) || 0; }
+  let corpusUseCache = null, corpusUseDocs = null;
+  /* 공지 제목이나 본문이 정규식에 맞는 글이 need건 이상인가. 낱말이 글에서 어떻게 쓰이는지 본다 */
+  function corpusHas(key, re, need) {
+    const docs = loadedCtx && loadedCtx.agent && loadedCtx.agent.docs;
+    if (!Array.isArray(docs)) return false;
+    if (corpusUseDocs !== docs) { corpusUseDocs = docs; corpusUseCache = new Map(); }
+    if (corpusUseCache.has(key)) return corpusUseCache.get(key);
+    let c = 0;
+    for (let i = 0; i < docs.length && c < need; i++) { const d = docs[i]; if (d && (re.test(d.title || '') || re.test(d.body || ''))) c++; }
+    corpusUseCache.set(key, c >= need);
+    return c >= need;
+  }
+  const reEsc = function (w) { return String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+  /* 명사로 쓰이는 말인가: 제목에 낱말로 자주 나오거나, 글에서 조사 '를'이 붙어 쓰인다 */
+  function usedAsNoun(w) {
+    if (titleWordCount(w) >= 3) return true;
+    const last = hangulParts(w[w.length - 1]);
+    return corpusHas('n:' + w, new RegExp(reEsc(w) + (last && last.f !== 0 ? '을' : '를')), 2);
+  }
+  /* '하다'가 붙는 말인가(검색, 정리, 확인 …): 글에서 'N합니다, N하여, N하는'으로 쓰인다 */
+  function isVerbalNoun(w) { return /^[가-힣]{2,8}$/.test(w) && corpusHas('v:' + w, new RegExp(reEsc(w) + '(?:합니다|하여|하였|했|하는|하시|하오니|하세요|하기|하며|함)'), 2); }
+  /* 동사의 '-아/어' 연결형으로 볼 수 있는 어절인가(찾아, 알려, 보여, 골라, 검색해 …) */
+  function isConnectiveVerb(w) {
+    if (!w || !/^[가-힣]+$/.test(w)) return false;
+    const last = hangulParts(w[w.length - 1]);
+    if (!last || last.f !== 0 || !CONNECTIVE_VOWELS[last.v]) return false;   // 받침이 없고 모음이 '-아/어'가 녹아든 꼴이어야 한다
+    if (w.length === 1) return true;                                          // 봐, 써, 해, 내
+    const ch = w[w.length - 1];
+    if (ch === '해') return true;                                             // '하다'가 붙은 말
+    if (ch === '서') return false;                                            // '-아서'는 '주다' 앞에 오지 않는다(신청서, 순서는 명사)
+    if (ch === '아' || ch === '어') { const p = hangulParts(w[w.length - 2]); if (p && p.f !== 0) return true; }   // 받침 뒤의 아/어: 찾아, 적어, 뽑아
+    return !usedAsNoun(w);
+  }
+  function popVerbalObject(toks) {                                            // '검색 해줘', '정리를 해 줘': '해' 앞의 말
+    if (!toks.length) return;
+    const t = toks[toks.length - 1].replace(/(?:을|를)$/, '');
+    if (isVerbalNoun(t)) toks.pop();
+  }
+  function canonicalAskTail(q) {
+    const src = String(q || '');
+    const punct = (src.match(/[\s?？!！.。~…]*$/) || [''])[0];
+    const s = src.slice(0, src.length - punct.length).replace(/\s+/g, ' ').trim();
+    if (!s) return src;
+    const qm = /[?？]/.test(punct) ? '?' : '';
+    const headOf = function (m) { return s.slice(0, m.index); };
+    const lastTok = function (head) { const t = head.trim().split(' '); return t[t.length - 1] || ''; };
+    let toks = null, m;
+    // 1) '-아/어 주다'
+    // '달라, 다오'는 앞말이 조사로 끝나지 않는 동사 연결형일 때만(알려 달라). '뭐가 달라?'는 다르냐는 물음이다
+    const strictOk = function (mm) { const x = lastTok(headOf(mm)); return !/[가와에게께나라데대네래다까]$/.test(x) && isConnectiveVerb(x); };
+    if ((m = s.match(GIVE_TAIL_RE)) || ((m = s.match(GIVE_STRICT_RE)) && strictOk(m))) {
+      toks = headOf(m).trim().split(' ').filter(Boolean);
+      const x = toks[toks.length - 1] || '';
+      if (isConnectiveVerb(x)) { toks.pop(); if (x === '해') popVerbalObject(toks); }
+    // 2) '-아/어 보다' 명령
+    } else if ((m = s.match(TRY_TAIL_RE)) && isConnectiveVerb(lastTok(headOf(m)))) {
+      toks = headOf(m).trim().split(' ').filter(Boolean);
+      const x = toks.pop();
+      if (x === '해') popVerbalObject(toks);
+    // 3) '(명사) 부탁'
+    } else if ((m = s.match(BEG_TAIL_RE))) {
+      toks = headOf(m).trim().split(' ').filter(Boolean);
+      if (toks.length > 1 && isVerbalNoun(toks[toks.length - 1].replace(/(?:을|를)$/, ''))) toks.pop();
+    // 4) 알고 싶다, 알 수 있다, 궁금하다
+    } else if ((m = s.match(KNOW_TAIL_RE))) {
+      toks = headOf(m).trim().split(' ').filter(Boolean);
+    }
+    if (toks) {
+      // 부탁하는 말 앞에 딸린 조각: '찾아서', '있으면', '뭐가', '자세히', '한번', '싹 다'
+      let askedAll = false;
+      for (let k = 0; k < 6 && toks.length; k++) {
+        const t = toks[toks.length - 1];
+        if (t === '좀' || ASK_ADVERB_RE.test(t)) { toks.pop(); continue; }
+        if (t === '번' && toks[toks.length - 2] === '한') { toks.pop(); toks.pop(); continue; }
+        if (ASK_ALL_RE.test(t)) { toks.pop(); askedAll = true; continue; }
+        if (t.length >= 2 && t[t.length - 1] === '서' && isConnectiveVerb(t.slice(0, -1)) && !usedAsNoun(t)) { toks.pop(); if (t === '해서') popVerbalObject(toks); continue; }
+        if (EXIST_FRAG_RE.test(t) && toks[toks.length - 2] !== '수') { toks.pop(); continue; }
+        const joined = toks.join(' ');
+        const wf = joined.match(WHAT_FRAG_RE);
+        if (wf) { toks = joined.slice(0, wf.index).trim().split(' ').filter(Boolean); continue; }
+        if (/^[가-힣]{1,5}(?:히|하게|없이)$/.test(t) && !titleWordCount(t)) { toks.pop(); continue; }
+        if (/^[가-힣]{1,3}(?:게|리)$/.test(t) && !usedAsNoun(t)) { toks.pop(); continue; }   // 쉽게, 널리. 명사(동아리, 무게)는 둔다
+        break;
+      }
+      if (!toks.length) return src;
+      if (askedAll && !/^(?:전부|모두|전체)$/.test(toks[toks.length - 1])) toks.push('전부');   // '모두'는 공지 제목에도 나오는 말이라 쓰지 않는다
+      const n = toks.length - 1;
+      toks[n] = toks[n].replace(/^(목록|리스트|표)(?:으로|로)$/, '목록');     // 답의 모양을 말한 것: 목록으로 정리해줘
+      return toks.join(' ') + ' 알려줘' + qm;
+    }
+    // 5) 물음말 + 있다/이다, '있다/없다'의 여러 끝맺음
+    if ((m = s.match(WHAT_EXIST_RE)) && headOf(m).trim()) return headOf(m).trim() + ' 뭐 있어' + qm;
+    if ((m = s.match(WHAT_IS_RE)) && headOf(m).trim()) return headOf(m).trim() + ' 알려줘' + qm;
+    const all = s.split(' ');
+    if (all.length > 1 && EXIST_END_RE.test(all[all.length - 1])) { all[all.length - 1] = '있어'; return all.join(' ') + qm; }
+    return src;
+  }
+
+  // ───────── 꾸밈말을 한 가지 꼴로 ─────────
+  /* 같은 조건을 다르게 말한 꾸밈말(접수 상태, 교내·외부, 대상, 게시판)을 뒤 단계가 아는 한 가지 말로 바꾼다.
+   *   접수 상태: '아직 마감 안 된', '접수 중인', '기간 남은', '지금 넣을 수 있는' → '신청 가능한'
+   *   교내:      '학교 자체', '자체 주최', '우리 대학이 여는', '본교가 직접 주최하는' → '교내'
+   *   외부:      '대외', '학교 바깥', '타 기관 주최', '학교 말고 다른 곳에서 여는' → '외부'
+   *   대상:      '재학생 대상', '학생이 (신청할 수 있는)'처럼 누구나 해당하는 대상은 조건이 아니므로 뺀다
+   * 주최 쪽을 가리키는 말은 (학교를 가리키는 말)+(안/자체 또는 밖/바깥)+(주최·주관·여는) 꼴로 읽는다. */
+  const F_ACT = '(?:참가\\s*신청|참여\\s*신청|지원\\s*접수|신청|접수|지원|응모|모집|참가|참여)';
+  const F_NOW = '(?:(?:아직|지금|현재|오늘)(?:도)?\\s*)?';
+  const F_SCHOOL = '(?:우리\\s*)?(?:학교|대학교?|본교|한국항공대학교|한국항공대|항공대학교|항공대|KAU|kau)';
+  const F_HOST = '(?:(?:직접\\s*)?(?:주최|주관|개최|진행|운영)\\s*(?:하는|한|하고\\s*있는|인|의)?|(?:직접\\s*)?(?:여는|열리는|하는|만든))';
+  const F_ORG = '(?:기관|단체|기업|회사|부서|곳|데)';
+  const F_ACT2 = '(?:참가\\s*신청|참여\\s*신청|지원\\s*접수|접수|지원|응모|모집|참가|참여)';   // '신청'이 아닌 말로 한 것. '신청 가능한'은 이미 아는 꼴이라 건드리지 않는다
+  const OPEN_TO = function (m) { return (/(아직|지금|현재|오늘)/.test(m) ? ' 지금' : '') + ' 신청 가능한 '; };
+  const FILTER_RULES = [
+    // 게시판: '일반공지에 올라온' → '일반공지에서'
+    [new RegExp('((?:일반|학사|행사|장학(?:\\s*\\/?\\s*대출)?)\\s*공지(?:사항)?)\\s*(?:에|에는)?\\s*(?:올라온|올라와\\s*있는|올라간|게시된|게재된|올린|뜬|나온|실린)', 'g'), '$1에서'],
+    // 대상: 누구나 해당하는 대상
+    [/(?<![가-힣])(?:우리\s*(?:학교|대학교?)\s*)?(?:재학생|학부생|대학생|학생)(?:들)?\s*(?:대상|전용)(?:으로\s*하는|으로|의|인)?(?![가-힣])/g, ' '],
+    // '재학생이 신청할 수 있는 공모전'처럼 뒤의 말을 꾸미는 절일 때만. '어떤 학생이 참여할 수 있어?'는 대상을 묻는 말이라 둔다
+    [new RegExp('(?<![가-힣])(?<!(?:어떤|어느|무슨|누구|몇)\\s*)(?:우리\\s*(?:학교|대학교?)\\s*)?(?:재학생|학부생|대학생|학생)(?:들)?(?:이|도|은|는)\\s*(?=' + F_NOW + '(?:' + F_ACT + '|넣|내|도전|나갈)[가-힣]{0,2}\\s*(?:수\\s*있는|가능한)\\s+[가-힣A-Za-z])', 'g'), ' '],
+    // 접수 상태
+    [new RegExp(F_NOW + '(?:' + F_ACT + '\\s*)?(?:마감|종료)\\s*(?:이|은|도)?\\s*(?:안\\s*(?:된|됐는|한|난|끝난)|(?:되지|하지|나지)\\s*않은)', 'g'), OPEN_TO],
+    [new RegExp('(?:(?:' + F_ACT + '\\s*)?(?:기간|기한|마감일?)\\s*(?:이|은|도)?\\s*)?' + F_NOW + '(?:안\\s*(?:끝난|닫힌|지난)|끝나지\\s*않은|닫히지\\s*않은|지나지\\s*않은)', 'g'), OPEN_TO],
+    [new RegExp('(?:' + F_ACT + '\\s*)?(?:마감|종료)\\s*(?:이전|전)\\s*인', 'g'), OPEN_TO],
+    [new RegExp(F_NOW + '(?:' + F_ACT + '\\s*)?(?:기간|기한|날짜|시간)\\s*(?:이|은|도)?\\s*(?:아직\\s*)?남(?:은|아\\s*있는)', 'g'), OPEN_TO],
+    [new RegExp(F_NOW + '(?:' + F_ACT + '\\s*(?:이|가)?\\s*)?(?:열려\\s*있는|오픈\\s*(?:된|되어\\s*있는|돼\\s*있는))', 'g'), OPEN_TO],
+    [new RegExp(F_NOW + '(?:' + F_ACT + '\\s*(?:이|가)?\\s*)?진행\\s*(?:중인|되고\\s*있는|하고\\s*있는)', 'g'), OPEN_TO],
+    [new RegExp(F_NOW + '(?:넣을|낼|도전할|나갈|' + F_ACT2 + '\\s*할)\\s*수\\s*있는', 'g'), OPEN_TO],
+    [new RegExp(F_NOW + F_ACT2 + '\\s*(?:을|를|이|가|도)?\\s*' + F_NOW + '(?:받는|받고\\s*있는|하는\\s*중인|중인|가능한)', 'g'), OPEN_TO],
+    // 외부
+    [new RegExp(F_SCHOOL + '\\s*(?:말고|(?:이|가)?\\s*아닌)\\s*(?:다른\\s*)?' + F_ORG + '?\\s*(?:에서|이|가)?\\s*' + F_HOST + '?', 'g'), ' 외부 '],
+    [new RegExp(F_SCHOOL + '\\s*(?:밖|바깥|외부|이외|외(?=\\s|의|에서|$))(?:의)?\\s*' + F_ORG + '?\\s*(?:에서|이|가|의)?\\s*' + F_HOST + '?', 'g'), ' 외부 '],
+    [new RegExp('(?<![가-힣])(?:교외|외부(?!인)|대외(?!협력|\\s*활동)|타\\s*' + F_ORG + '|다른\\s*' + F_ORG + ')\\s*' + F_ORG + '?\\s*(?:에서|이|가|의)?\\s*' + F_HOST + '?', 'g'), ' 외부 '],
+    // 다른 대학이 여는 것. 학점교류처럼 다른 대학과 하는 제도를 가리킬 때는 둔다
+    [new RegExp('(?<![가-힣])(?:타\\s*대학교?|타교|다른\\s*대학교?)(?!\\s*(?:학점|교류|수강|학생|편입|출신|재학))\\s*(?:에서|이|가|의)?\\s*' + F_HOST + '?', 'g'), ' 외부 '],
+    // 교내
+    [new RegExp(F_SCHOOL + '\\s*(?:자체적으로|자체|내부|내(?=\\s|의|에서|$)|안(?=\\s|의|에서|$))\\s*(?:에서|의)?\\s*' + F_HOST + '?', 'g'), ' 교내 '],
+    [new RegExp('(?<![가-힣])(?:자체적으로|자체)\\s*' + F_HOST + '?', 'g'), ' 교내 '],
+    [new RegExp(F_SCHOOL + '\\s*(?:에서|이|가|측에서|측이)?\\s*' + F_HOST, 'g'), ' 교내 '],
+    [new RegExp('(?<![가-힣])(?:교내|학내)\\s*' + F_ORG + '?\\s*(?:에서|이|가)?\\s*' + F_HOST, 'g'), ' 교내 '],
+    [/(?<![가-힣])우리\s*(?:학교|대학교?)(?:의)?(?![가-힣])/g, ' 교내 '],
+    // 그 밖의 주최 기관을 말한 경우: 기관 이름은 남기고 '주최'만 뺀다
+    [/(?<=[가-힣A-Za-z0-9])\s*(?:에서|이|가)?\s*(?:주최|주관)\s*(?:하는|한|의|인)?\s+(?!기관|측|사\b|단체|부서|처\b|자\b)(?=[가-힣A-Za-z])/g, ' '],
+    // '것만', '거만' → '것'
+    [/(?<![가-힣])(것|거)(?:들)?만(?![가-힣])/g, '$1'],
+  ];
+  function canonicalFilters(q) {
+    let s = String(q || '');
+    if (!s) return s;
+    // '대외활동'은 뒤에 종류를 말한 낱말이 이어질 때만 범위로 읽는다('대외활동 공모전'). 혼자 쓰이면 그 자체가 찾는 것이다
+    s = s.replace(/(?<![가-힣])대외\s*활동(?=\s+(?!알려줘|뭐\s*있어|있어)[가-힣A-Za-z]{2,})/g, ' 외부 ');
+    for (let i = 0; i < FILTER_RULES.length; i++) s = s.replace(FILTER_RULES[i][0], FILTER_RULES[i][1]);
+    s = s.replace(/\s+/g, ' ').replace(/((?:지금 )?신청 가능한)(?: (?:지금 )?신청 가능한)+/g, '$1').replace(/(^| )(교내|외부)(?: \2)+(?= |$)/g, '$1$2');
+    return s.replace(/\s+/g, ' ').trim();
+  }
+  /* 한 학기에 들을 수 있는 학점을 묻는 말은 수강신청 안내에 답이 있다. '수강신청'이라는 말 없이 물어도 그 주제로 읽는다.
+   * 다른 제도(계절학기, 졸업, 학점교류, 재수강, 장학 등)를 함께 말했으면 그 제도의 학점을 묻는 것이라 건드리지 않는다. */
+  const R_CREDIT_CAP = /몇\s*학점\s*(?:까지|이나|씩|을|이)?\s*(?:들을|듣|수강|신청|넣|담|채울|가능|할\s*수|돼|되|이수)|(?:최대|최고|최소)\s*(?:로\s*)?(?:몇\s*)?(?:수강\s*신청|수강|신청|이수)?\s*(?:가능\s*)?학점|학점\s*(?:상한선?|한도|제한|최대치?)|(?:수강|신청|이수)\s*(?:신청\s*)?(?:가능|최대|제한|한도)\s*학점/;
+  const R_CREDIT_OTHER = /수강\s*신청|계절|졸업|교류|재수강|장학|인정|복수전공|부전공|마이크로디그리|현장실습|인턴|조기|학기재수|편입|전과|평점|성적|취득|초과\s*학기|휴학|복학|교환|연수|봉사|비교과|마일리지/;
+  const R_TERM_HEAD = /((?:20\d{2}\s*(?:학년도|년도|년)\s*)?(?:제\s*)?[12]\s*학기|(?:이번|다음|지난|올해|내년)\s*(?:[12]\s*)?학기)(?:에는|에|의|은|는|엔)?/;
+  // 학점 질문에서 주제가 되지 못하는 낱말: 학점과 그 뒤에 붙은 조사·서술격, 수업을 두루 가리키는 말, 양의 끝을 가리키는 말
+  const R_CREDIT_WORD = /^(?:학점(?:이야|이에요|이예요|인가요?|인지|이니|이냐|입니까|일까요?|까지|이나|씩|으로|[이가은는을를도만의])?|(?:수업|과목|강의|교과목|수강|이수|신청|학기)(?:[은는을를이가도에]|으로|로)?|(?:최대|최고|최소|한도|제한|상한선?|하한선?|최대치)(?:[은는이가]|으로|로)?)$/;
+  let addingCourseTopic = false;
+  function addCourseTopic(q) {
+    const s = String(q || '');
+    if (addingCourseTopic || !R_CREDIT_CAP.test(s) || R_CREDIT_OTHER.test(s)) return s;
+    // 학점, 학기, 수업을 두루 가리키는 말과 양을 묻는 말을 빼고도 주제 낱말이 남으면(사이버강좌, 교직 …) 그 주제의 학점을 묻는 것이다
+    addingCourseTopic = true;
+    let other = [];
+    try { other = extractSubjectTokens(s); } finally { addingCourseTopic = false; }
+    other = other.filter(function (w) { return !R_CREDIT_WORD.test(w); });
+    if (other.length) return s;
+    // '이수 가능 학점', '최대 수강 학점'의 '이수·수강·신청'은 덧붙인 주제와 같은 말이라 뺀다
+    const t = s.replace(/(?:수강|신청|이수)\s*(?:신청\s*)?(가능|최대|제한|한도)\s*학점/, '$1 학점').replace(/(최대|최고|최소)\s*(?:로\s*)?(몇\s*)?(?:수강\s*신청|수강|신청|이수)\s*(가능\s*)?학점/, '$1 $2$3학점');
+    return R_TERM_HEAD.test(t) ? t.replace(R_TERM_HEAD, '$1 수강신청') : '수강신청 ' + t;
+  }
+  // 얼마나 자주 그런지를 말하는 부사는 조건이 아니다(보통 몇 학점까지, 대개 언제쯤)
+  const R_USUAL_ADV = /(?<![가-힣])(?:보통은?|대개는?|대체로|일반적으로|통상적으로|통상|원래는?|평소에?는?|주로)(?![가-힣])/g;
+  /* 질문을 뒤 단계가 늘 같은 꼴로 보게 다듬는다: 끝말, 그다음 꾸밈말 */
+  function canonicalQuestion(q) { return canonicalFilters(canonicalAskTail(q)); }
+
+  function normalizeColloquialQuery(rawQ, keepTail) {
     let s = String(rawQ || '').trim();
     if (!s) return '';
     s = s.replace(/[ㅠㅜㅋㅎ]+/g, ' ');
@@ -330,6 +545,7 @@
       .replace(/\b좀(?=\s|$|\?)/g, '')
       .replace(/\s+/g, ' ')
       .trim();
+    if (!keepTail) s = addCourseTopic(canonicalQuestion(s.replace(R_USUAL_ADV, ' ')));
     return s;
   }
 
@@ -866,6 +1082,19 @@
     };
   }
 
+  /* 물은 학년도·학기가 기준일보다 앞날의 학기인지. 한 해를 1학기, 하계, 2학기, 동계 순으로 놓고 기준일이 속한 때와 견준다.
+   * 앞날이면 '아직 안 올라왔다'고 말하고, 지났거나 지금이면 '찾지 못했다'고 말한다. */
+  function isFutureTerm(reqYS, refDateIso) {
+    const ord = { '1학기': 0, '하계': 1, '2학기': 2, '동계': 3 };
+    const y = Number(reqYS && reqYS.year);
+    if (!y || !(reqYS.sem in ord)) return true;
+    const ref = String(refDateIso || currentAsof);
+    const ry = Number(ref.slice(0, 4)), rm = Number(ref.slice(5, 7));
+    if (!ry || !rm) return true;
+    const cur = rm <= 2 ? (ry - 1) * 4 + 3 : rm <= 6 ? ry * 4 : rm <= 8 ? ry * 4 + 1 : ry * 4 + 2;
+    return y * 4 + ord[reqYS.sem] > cur;
+  }
+
   function docMatchesRequestedYearSem(docOrCard, reqYS) {
     if (!docOrCard || !reqYS) return true;
     const t = String(docOrCard.title || '');
@@ -1249,7 +1478,8 @@
 
     const asksAttachment = /첨부\s*파일|첨부|양식|신청서\s*파일/.test(q);
     const asksEligibility = callerConds.length > 0 || /자격|지원\s*대상|신청\s*대상|대상자|누가|학점\s*제한|평점|몇\s*이상/.test(q);
-    const asksCost = /비용|교육비|참가비|등록비|수강료|얼마/.test(q);
+    // '얼마'는 값을 묻는 말이지만, 돈이 아닌 양(학점, 인원, 기간 …)을 가리킬 때는 비용 질문이 아니다
+    const asksCost = /비용|교육비|참가비|등록비|수강료/.test(q) || (/얼마/.test(q) && !R_AMOUNT_NOT_COST.test(q));
     const asksWhereHow = /어디서|어디로|어디에|어디\s*가|어디야|어디인가|어떻게|신청\s*경로|접수\s*경로|창구|사이트|링크|장소|제출\s*처|방법|절차|취소하려면|인터넷으로|온라인으로|카드로/.test(q);
     const asksContact = /전화|번호|연락처|직통|누구한테|어디로\s*문의|문의처|담당\s*부서|담당자|행정실/.test(q);
     const asksBenefitCredit = /뭐\s*좋아|뭐\s*나와|혜택|장학금.*연결|이수하면|학점\s*몇|몇\s*점\s*인정|몇\s*학점|학점\s*인정/.test(q);
@@ -1711,7 +1941,7 @@
       }
 
       // 1b. Casual Off-Topic Lifestyle / Food / Entertainment Guardrail (when zero campus/notice intent exists)
-      const normPre = normalizeColloquialQuery(rawQ);
+      const normPre = normalizeColloquialQuery(rawQ, true);   // 잡담 가르기는 끝말(추천해줘 등)까지 본다
       if (!DOMAIN_TOPIC_NOUN_RE.test(normPre) && !/공지|학사|학교|항공대|캠퍼스|행정|신청|접수|마감|일정|모집|전화|번호|부서/.test(normPre)) {
         if (/치킨|피자|점심|저녁\s*메뉴|맛집|배고파|날씨|주식|코인|비트코인|로또|연애|운세|사주|게임|롤|유튜브|영화\s*추천|노래\s*추천/.test(normPre)) {
           return {
@@ -1829,7 +2059,7 @@
       const subjectTokens = extractSubjectTokens(normQ);
       const asksOpenAll = (
         /(지금|현재|오늘|금일|내일|익일|모레|글피|이번\s*주말|주말|[월화수목금토일](?:요일|욜)|(?:동계|겨울|하계|여름)?\s*방학|\d{1,2}\s*일|이번\s*주|금주|일주일|다음\s*주|차주|이번\s*달|이달|다음\s*달|내달|\d{1,2}\s*(?:월|\/)\s*\d{1,2}).*(신청|접수|제출|지원|마감|열려|열리는|개최|진행|참여|프로그램|행사|가능|해야)/.test(normQ) &&
-        /(공지|일반공지|학사공지|장학|행사공지|프로그램|행사|활동|것|거|전체|다|모두|뭐|있어|있나)/.test(normQ)
+        /(공지|일반공지|학사공지|장학|행사공지|프로그램|행사|활동|것|거|전체|전부|다|모두|뭐|있어|있나)/.test(normQ)
       );
       if (!subjectTokens.length && !asksOpenAll && !/(전화|번호|연락처|직통)/.test(normQ)) {
         return {
@@ -2676,7 +2906,7 @@
         const noticeCards = cards.filter(function (c) { return c && c.kind !== 'menu'; });
         const exactYSNotices = noticeCards.filter(function (c) { return docMatchesRequestedYearSem(c, reqYS); });
         if (exactYSNotices.length === 0) {
-          unpostedTarget = { label: reqYS.label, topic: specTokens.join(' ') };
+          unpostedTarget = { label: reqYS.label, topic: specTokens.join(' '), past: !isFutureTerm(reqYS, asOf) };
           const matchedMenus = matchPortalMenus(normQ);
           if (matchedMenus.length) {
             const menuCards = matchedMenus.map(buildMenuCardObject);
@@ -2718,7 +2948,9 @@
         const pastPeriodHint = (datedRefNotice && datedRefNotice.period)
           ? (' 참고로 지난 공지 ‘' + datedRefNotice.title + '’ ' + ((datedRefNotice.period.label || '신청기간').replace(/[\s:：]+$/, '')) + ': ' + datedRefNotice.period.text + '.')
           : '';
-        answer = '[공지 아직 없음] 한국항공대 공지 게시판에 ‘' + unpostedTarget.label + ' ' + unpostedTarget.topic + '’ 공지는 아직 올라오지 않았어요.' + pastPeriodHint + (facetInsight ? (' ' + facetInsight) : '') + (cards.length ? ' 학교 홈페이지 메뉴와 지난 공지를 참고해 주세요.' : '');
+        answer = (unpostedTarget.past
+          ? '[공지 없음] 한국항공대 공지 게시판에서 ‘' + unpostedTarget.label + ' ' + unpostedTarget.topic + '’ 공지를 찾지 못했어요.'
+          : '[공지 아직 없음] 한국항공대 공지 게시판에 ‘' + unpostedTarget.label + ' ' + unpostedTarget.topic + '’ 공지는 아직 올라오지 않았어요.') + pastPeriodHint + (facetInsight ? (' ' + facetInsight) : '') + (cards.length ? ' 학교 홈페이지 메뉴와 지난 공지를 참고해 주세요.' : '');
       } else if (/생활관비/.test(cleanTopicLabel) && !noticeOnlyCards.length) {
         const dormFeeSub = /카드/.test(rawQ)
           ? (/분할|근로/.test(rawQ) ? '생활관비 카드·분할·근로장학 납부' : '생활관비 신용카드 납부')
@@ -2821,6 +3053,7 @@
         today: today,
         hm: hm,
         rawQ: rawQ,
+        askQ: canonicalQuestion(rawQ.replace(R_USUAL_ADV, ' ')),   // 끝말과 꾸밈말을 한 가지 꼴로 바꾼 질문. 낱말을 뽑을 때 쓴다
         normQ: trace.normQ || normalizeColloquialQuery(rawQ),
         raw: trace.raw || null,
         via: trace.via || '',
@@ -2873,6 +3106,9 @@
     matchAdvisorContacts: matchAdvisorContacts,
     matchPortalMenus: matchPortalMenus,
     normalizeColloquialQuery: normalizeColloquialQuery,
+    canonicalAskTail: canonicalAskTail,
+    canonicalFilters: canonicalFilters,
+    canonicalQuestion: canonicalQuestion,
     isFollowUp: isFollowUpToPreviousTurn,
     get asof() { return currentAsof; },
     get hm() { return currentHm; },

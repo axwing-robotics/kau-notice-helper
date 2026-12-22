@@ -33,7 +33,7 @@ BOARD = {"kau_notice": ("일반공지", "s1101", "notice.php"), "kau_acdnoti": (
 # 검증(개인정보 스캔, 전체 시험, 구/신 측정)을 마친 게시판만 말뭉치에 올린다. 환경변수 KAU_BACKFILL_BOARDS(쉼표 구분)로 덮어쓸 수 있다.
 EVENTS_BF = Path(os.environ.get("KAU_EVENTS_BF") or ROOT / "data_v2/events_backfill.jsonl")
 BACKFILL_BOARDS_DEFAULT = "kau_notice,kau_acdnoti,kau_scholnoti,kau_event"  # 검증을 마친 게시판(2026-12-16: 일반·학사·장학/대출·행사 4곳 모두. 개인정보 점검, 전체 시험, 블라인드·변형·개발·홀드아웃 측정을 통과)
-BODY_MAX = 3200
+BODY_MAX = 8000   # 본문을 자르는 길이. 가장 긴 공지(수강신청 안내)가 6,500자쯤이라 그보다 넉넉히 둔다. 3,200자였을 때는 긴 안내문의 뒤쪽 절반이 빠졌다
 
 
 def mask_pii(t):
