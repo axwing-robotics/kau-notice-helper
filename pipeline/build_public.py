@@ -10,6 +10,7 @@
        data/corpus_index.json   제목·게시일·부서·원문 링크·신청 구간(periods)·상태 계산 값·검색용 키워드(첫 화면에 필요)
        data/bodies/<버킷>.json  근거 인용용 짧은 발췌(공지당 최대 N자), 첨부 파일명·주소, 구간 원문 줄(답 카드를 그릴 때만 받는다)
      발췌는 agent.js 의 근거 고르기 코드를 그대로 돌려(evidence_oracle.js) 질문 종류별로 실제 뽑히는 줄을 우선으로 남긴다.
+     그보다 먼저 값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명)을 원문 줄 그대로 담는다(value_lines.js, 공지당 110자까지).
      검색용 키워드는 본문에서 뽑은 상위 어휘 몇 개(순서·문장 없음)라서 원문을 복원할 수 없다.
 
 사용 예
@@ -135,6 +136,19 @@ def run_oracle(src, corpus_path):
     return json.loads(r.stdout)
 
 
+def run_values(src, corpus_path):
+    """값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명)을 화면의 답 읽기 코드로 찾는다. 실패하면 빈 결과로 넘어간다(발췌는 그대로 만들어진다)."""
+    cmd = ["node", str(Path(__file__).resolve().parent / "value_lines.js"), str(src), str(corpus_path)]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        print("[values] 건너뜀: " + r.stderr[:200])
+        return {}
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {}
+
+
 def pos_of(body, text):
     t = text.rstrip("…")
     for n in (24, 14, 8):
@@ -144,12 +158,16 @@ def pos_of(body, text):
     return 10 ** 9
 
 
-def make_excerpt(d, cands, budget):
+BULLET_HEAD = re.compile(r"^[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ]+")  # js/agent.js가 근거 문장을 만들 때 떼는 글머리표와 같다
+VALUE_BUDGET = int(os.environ.get("KAU_VALUE_BUDGET", "110"))  # 값이 적힌 줄에 쓰는 글자 수(공지당). 전체 예산 안에서 쓴다
+
+
+def make_excerpt(d, cands, budget, values=None):
     """공지 한 건의 발췌: ①주최 줄(교내·교외 판정에 필요) ②신청·행사 구간 원문 줄 ③근거로 자주 뽑히는 줄 순서로, 예산(글자 수) 안에서."""
     body = mask_contacts(d["body"])
     lines, used, seen = [], 0, set()
 
-    def add(t, force=False):
+    def add(t, force=False, pos=None):
         nonlocal used
         t = t.strip()
         key = re.sub(r"\s+", "", t)
@@ -158,7 +176,7 @@ def make_excerpt(d, cands, budget):
         if not force and used + len(t) + 1 > budget:
             return False
         seen.add(key)
-        lines.append((pos_of(body, t), t))
+        lines.append((pos_of(body, t) if pos is None else pos, t))
         used += len(t) + 1
         return True
 
@@ -176,6 +194,19 @@ def make_excerpt(d, cands, budget):
     for t in plines[:3]:
         if not add(mask_contacts(t)):
             break
+    def add_values():
+        # 값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명): 본문 순서로, 묶음(이름 줄과 값 줄)은 통째로. 정해 둔 글자 수까지만
+        vused = 0
+        for grp in (values or {}).get(d["id"]) or []:
+            texts = [BULLET_HEAD.sub("", mask_contacts(x["t"])) for x in grp]  # 근거 문장과 같게 줄 앞 글머리표는 뗀다
+            need = sum(len(t.strip()) + 1 for t in texts if re.sub(r"\s+", "", t) not in seen)
+            if vused + need > VALUE_BUDGET or used + need > budget:
+                continue
+            for x, t in zip(grp, texts):
+                add(t, pos=x["p"])
+            vused += need
+
+    add_values()  # 구간 줄 다음, 근거 줄보다 먼저(종류별 1위 줄 뒤에 담는 쪽보다 시험 문항에서 나았다)
     # 질문 종류(날짜·방법·대상·문의·장소·혜택)마다 1위 줄을 먼저 고르게 담고(rank0), 남는 예산은 여러 질문 조합에서 자주 뽑힌 줄 순서로 채운다
     order = ("when", "how", "who", "contact", "where", "benefit")
     rr = SELECT_RR
@@ -262,6 +293,7 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
     kwd = [t for t, _ in sorted(fq.items(), key=lambda x: (-x[1], x[0]))]
     kwi = {t: i for i, t in enumerate(kwd)}
     cands = run_oracle(src, corpus_path) if a.excerpt_chars > 0 else {}
+    values = run_values(src, corpus_path) if a.excerpt_chars > 0 else {}
     pos = {d["id"]: i for i, d in enumerate(docs)}
     hb_rows, buckets, bucket_n = [], {}, collections.Counter()
     stats = collections.Counter()
@@ -272,7 +304,7 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
         budget = a.excerpt_chars
         if a.max_ratio > 0:
             budget = max(min(budget, a.min_chars), min(budget, int(len(d["body"]) * a.max_ratio)))
-        ex, org = make_excerpt(d, cands, budget) if a.excerpt_chars > 0 else ("", "")
+        ex, org = make_excerpt(d, cands, budget, values) if a.excerpt_chars > 0 else ("", "")
         if a.excerpt_chars <= 0:
             m = ORG_RE.search(d["body"])
             org = mask_contacts(m.group(0)) if m else ""

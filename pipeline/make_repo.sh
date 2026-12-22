@@ -21,7 +21,7 @@ cp -R "$DIST"/. "$OUT"/                     # 사이트 파일 + data/ + .nojeky
 echo "[3/7] 코드: engine, pipeline, tests, labeling, reports, worker"
 mkdir -p "$OUT/engine" "$OUT/pipeline" "$OUT/tests" "$OUT/labeling" "$OUT/reports"
 cp "$ROOT"/engine/*.py "$OUT/engine/"
-for f in build_public.py pii_scan.py evidence_oracle.js make_repo.sh check_repo.sh measure_transfer.py analyze_corpus_fields.js refresh.sh refresh_server.sh demo_incremental.py; do
+for f in build_public.py pii_scan.py evidence_oracle.js value_lines.js make_repo.sh check_repo.sh measure_transfer.py analyze_corpus_fields.js refresh.sh refresh_server.sh demo_incremental.py; do
   [ -f "$ROOT/pipeline/$f" ] && cp "$ROOT/pipeline/$f" "$OUT/pipeline/"
 done
 cp "$ROOT"/prototype/tests/*.js "$OUT/tests/"
