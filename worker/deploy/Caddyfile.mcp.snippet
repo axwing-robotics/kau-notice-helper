@@ -1,5 +1,5 @@
-    # BEGIN kau-mcp (개인 AI 에이전트용 MCP, 읽기 전용, 127.0.0.1:8795)
-    @mcp path /mcp /mcp/ /mcp/health
+    # BEGIN kau-mcp (개인 AI 에이전트용 MCP와 질문 API /ask, 읽기 전용, 127.0.0.1:8795)
+    @mcp path /mcp /mcp/ /mcp/health /ask /ask/ /api/ask /mcp/ask
     handle @mcp {
         reverse_proxy 127.0.0.1:8795
     }

@@ -7,6 +7,7 @@
  * 실행
  *   node mcp/server.js                 # stdio (로컬 에이전트가 직접 띄움)
  *   node mcp/server.js --http 8795     # Streamable HTTP, POST /mcp (원격 연결용, 무상태)
+ *                                      # 같은 포트에서 질문 API도 받는다: POST /ask {"question": "..."} → {"answer","source","gen_time"}
  *
  * 언어모델을 부르지 않으므로 호출 비용 0원. 질문 내용은 로그에 남기지 않는다.
  */
@@ -202,11 +203,81 @@ function runStdio() {
   core.ensureLoaded().catch(e => process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'));
 }
 
+/* ───────── 질문 API: POST /ask {"question": "..."} → {"answer", "source", "gen_time"} ─────────
+ * 질문 하나에 답 글(화면과 같은 글), 출처 주소 하나, 답을 만드는 데 걸린 시간(초)을 JSON으로 돌려준다.
+ * 받는 형식: JSON 본문, 폼 본문, 글자 그대로의 본문, GET ?question=. 질문 내용은 로그에 남기지 않는다. */
+const ASK_PATHS = new Set(['/ask', '/api/ask', '/mcp/ask']);
+const ASK_QUESTION_KEYS = ['question', 'q', 'query', 'input', 'message'];
+const ASK_USAGE = '예: POST /ask  본문 {"question": "국가장학금 신청 기간 알려줘"}  또는  GET /ask?question=...';
+
+function pickAskQuestion(obj) {
+  if (typeof obj === 'string') return obj.trim();
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return '';
+  const lower = {};
+  for (const k of Object.keys(obj)) lower[k.toLowerCase()] = obj[k];
+  for (const k of ASK_QUESTION_KEYS) {
+    if (typeof lower[k] === 'string' && lower[k].trim()) return lower[k].trim();
+  }
+  // {"inputs": {"question": "..."}} 처럼 한 겹 싸서 보내는 경우
+  for (const k of ['inputs', 'input', 'data', 'params']) {
+    if (lower[k] && typeof lower[k] === 'object' && !Array.isArray(lower[k])) {
+      const inner = pickAskQuestion(lower[k]);
+      if (inner) return inner;
+    }
+  }
+  return '';
+}
+
+/* 본문 글자를 필드로 바꾼다. JSON 모양인데 깨져 있으면 { bad: true }. */
+function parseAskBody(raw, ctype) {
+  const text = String(raw == null ? '' : raw).replace(/^\uFEFF/, '').trim();
+  if (!text) return {};
+  if (/^[\[{"]/.test(text)) {
+    try {
+      const j = JSON.parse(text);
+      if (typeof j === 'string') return { question: j };
+      if (j && typeof j === 'object' && !Array.isArray(j)) return j;
+      return { bad: true };
+    } catch (_) {
+      if (/^[\[{]/.test(text)) return { bad: true };
+    }
+  }
+  if (/x-www-form-urlencoded/i.test(String(ctype || '')) || /^[A-Za-z_][\w.-]*=/.test(text)) {
+    const o = {};
+    for (const [k, v] of new URLSearchParams(text)) o[k] = v;
+    if (pickAskQuestion(o)) return o;
+  }
+  return { question: text };
+}
+
+const askTruthy = v => v === true || v === 1 || /^(1|true|yes|y)$/i.test(String(v == null ? '' : v));
+
+/* 필드 → { status, body }. 엔진이 한 번 실패하면 한 번 더 해 본다(자료를 다시 읽는 순간과 겹친 경우). */
+async function answerAsk(fields) {
+  if (fields && fields.bad) return { status: 400, body: { error: 'JSON 형식이 올바르지 않습니다. ' + ASK_USAGE } };
+  const question = pickAskQuestion(fields);
+  if (!question) return { status: 400, body: { error: 'question이 비어 있습니다. ' + ASK_USAGE } };
+  let out = null;
+  for (let attempt = 0; attempt < 2 && !out; attempt++) {
+    try {
+      out = await core.answerQuestion({ question, as_of: fields.as_of, time: fields.time });
+    } catch (e) {
+      if (e && e.code === 'EMPTY_QUESTION') return { status: 400, body: { error: 'question이 비어 있습니다. ' + ASK_USAGE } };
+    }
+  }
+  if (!out) return { status: 500, body: { error: '답을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.' } };
+  const body = { answer: out.answer, source: out.source, gen_time: out.gen_time };
+  if (askTruthy(fields.detail)) Object.assign(body, { sources: out.sources, kind: out.kind, as_of: out.as_of });
+  return { status: 200, body };
+}
+
 /* ───────── Streamable HTTP(무상태): POST /mcp → application/json ───────── */
 function runHttp(port, host) {
   const RATE_MAX = Number(process.env.KAU_MCP_RATE_PER_MIN || 60);
   const hits = new Map();
-  setInterval(() => hits.clear(), 60000).unref();
+  const ASK_RATE_MAX = Number(process.env.KAU_ASK_RATE_PER_MIN || 300);
+  const askHits = new Map();
+  setInterval(() => { hits.clear(); askHits.clear(); }, 60000).unref();
 
   const cors = {
     'Access-Control-Allow-Origin': '*',
@@ -230,6 +301,35 @@ function runHttp(port, host) {
       } catch (_) {
         return send(res, 503, { ok: false, server: SERVER_INFO });
       }
+    }
+    if (ASK_PATHS.has(url.length > 1 ? url.replace(/\/+$/, '') : url)) {
+      if (req.method !== 'POST' && req.method !== 'GET') return send(res, 405, { error: 'POST 또는 GET으로 불러 주세요. ' + ASK_USAGE }, { Allow: 'POST, GET, OPTIONS' });
+      const askIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      const askN = (askHits.get(askIp) || 0) + 1;
+      askHits.set(askIp, askN);
+      if (askN > ASK_RATE_MAX) return send(res, 429, { error: '요청이 너무 많습니다. 1분 뒤 다시 시도하세요.' }, { 'Retry-After': '60' });
+      const fromQuery = {};
+      for (const [k, v] of new URLSearchParams((req.url || '').split('?')[1] || '')) fromQuery[k] = v;
+      if (req.method === 'GET') {
+        const r = await answerAsk(fromQuery);
+        return send(res, r.status, r.body);
+      }
+      let askBody = '';
+      let askTooBig = false;
+      req.setEncoding('utf8');
+      req.on('data', c => { askBody += c; if (askBody.length > 64 * 1024) { askTooBig = true; req.destroy(); } });
+      req.on('end', async () => {
+        if (askTooBig) return;
+        try {
+          const parsed = parseAskBody(askBody, req.headers['content-type']);
+          // 주소의 값은 본문에 없는 것만 채운다(as_of, time, detail 등)
+          const r = await answerAsk(parsed.bad ? parsed : Object.assign({}, fromQuery, parsed));
+          return send(res, r.status, r.body);
+        } catch (_) {
+          return send(res, 500, { error: '답을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.' });
+        }
+      });
+      return;
     }
     if (url !== '/mcp' && url !== '/mcp/') return send(res, 404, { error: 'not found' });
     if (req.method === 'GET') return send(res, 405, { error: 'SSE stream not offered; use POST' }, { Allow: 'POST, OPTIONS' });
@@ -259,7 +359,7 @@ function runHttp(port, host) {
     });
   });
   srv.listen(port, host, () => {
-    process.stderr.write('[kau-mcp] Streamable HTTP on http://' + host + ':' + port + '/mcp\n');
+    process.stderr.write('[kau-mcp] Streamable HTTP on http://' + host + ':' + port + '/mcp, 질문 API /ask\n');
   });
   core.ensureLoaded().catch(e => process.stderr.write('[kau-mcp] 데이터 로드 실패: ' + e.message + '\n'));
   return srv;
@@ -277,4 +377,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { handle, TOOLS, RESOURCES, PROMPTS, runHttp, SUPPORTED_VERSIONS };
+module.exports = { handle, TOOLS, RESOURCES, PROMPTS, runHttp, SUPPORTED_VERSIONS, answerAsk, parseAskBody, pickAskQuestion, ASK_PATHS };

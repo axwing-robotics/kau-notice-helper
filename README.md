@@ -24,7 +24,7 @@ https://axwing-robotics.github.io/kau-notice-helper/
 | `chat/` | 대화 화면. `kau-bridge.js`가 화면과 검색 코드를 이어 줍니다 |
 | `classic.html`, `css/`, `js/app.js` | 예전 화면. 첫 화면에서 연결하지 않습니다 |
 | `agent/` | 개인 AI에 연결하는 방법을 안내하는 화면 |
-| `mcp/` | AI 비서 연결 서버 코드 |
+| `mcp/` | AI 비서 연결 서버 코드. 질문 API `/ask`도 이 서버가 받습니다. 형식은 `mcp/README.md`에 있습니다 |
 | `mahachat/` | 옛 주소 호환. 넘김 쪽지와 서버가 읽는 사본만 있습니다 |
 | `admin.html` | 운영자 화면. 예전 화면에서 이 기기에 쌓인 질문 기록을 보여 줍니다 |
 | `js/`, `assets/`, `config.js` | 검색과 날짜 계산 코드, 아이콘, 설정 |
@@ -57,6 +57,7 @@ node tests/llm_gate_test.js                  # 언어모델 문장 검증기(모
 node tests/llm_e2e_test.js                   # 화면 흐름과 모의 프록시 연결
 python3 worker/kau_llm_proxy_test.py         # 프록시(가짜 상류 서버)
 node tests/mcp_test.js                       # AI 비서 연결 서버
+node tests/ask_api_test.js                   # 질문 API
 node tests/roundtrip_slim.js data corpus.json  # 공개 데이터가 원본 말뭉치와 어긋나지 않는지(원본 corpus.json이 있을 때)
 ```
 

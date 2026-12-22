@@ -217,6 +217,54 @@ async function searchNotices(args) {
   return out;
 }
 
+/* 질문 API(POST /ask)가 쓰는 함수: 질문 하나에 답 글, 출처 주소, 걸린 시간을 돌려준다.
+ * 답 글은 화면이 그리는 KauLab.ask()의 answer 그대로라서 화면과 API의 답이 같다.
+ * 출처는 답이 근거로 삼은 페이지를 앞에서부터 고른다: 답 글이 제목을 댄 공지, 그다음 나머지 공지, 홈페이지 메뉴,
+ * 부서 연락처 답이면 대학기구 안내 페이지. 찾지 못했다고 답한 경우(none, list0 등)는 출처를 비운다. */
+const NO_SOURCE_KINDS = ['none', 'list0', 'refuse', 'hello', 'clarify', 'external_univ'];
+
+function pickSources(r, answer) {
+  const out = [];
+  const seen = new Set();
+  const push = (title, url, type) => {
+    const u = String(url || '').trim();
+    if (!/^https?:\/\//i.test(u) || seen.has(u)) return;
+    seen.add(u);
+    out.push({ title: stripFeff(title || ''), url: u, type });
+  };
+  if (!r || NO_SOURCE_KINDS.includes(String(r.kind))) return out;
+  const cards = (Array.isArray(r.cards) ? r.cards : []).filter(c => c && typeof c === 'object');
+  const named = c => { const t = stripFeff(c.title || ''); return t.length > 0 && answer.indexOf(t) >= 0; };
+  const notices = cards.filter(c => c.kind !== 'menu');
+  const menus = cards.filter(c => c.kind === 'menu');
+  for (const c of notices.filter(named)) push(c.title, c.url, 'notice');
+  for (const c of menus.filter(named)) push(c.title, c.url, 'menu');
+  for (const c of notices) push(c.title, c.url, 'notice');
+  for (const c of menus) push(c.title, c.url, 'menu');
+  if (!out.length && Array.isArray(r.portalMenus)) for (const m of r.portalMenus) if (m) push(m.title, m.url, 'menu');
+  return out.slice(0, 5);
+}
+
+async function answerQuestion(args) {
+  const t0 = process.hrtime.bigint();
+  const q = String((args && args.question) || '').trim().slice(0, 500);
+  if (!q) { const e = new Error('question이 비어 있습니다.'); e.code = 'EMPTY_QUESTION'; throw e; }
+  const st = await ensureLoaded();
+  const asOf = resolveAsOf(st, args);
+  const r = await st.KL.ask(q, { today: asOf.date, hm: asOf.hm });
+  const answer = stripFeff((r && r.answer) || '');
+  const sources = pickSources(r, answer);
+  const sec = Number(process.hrtime.bigint() - t0) / 1e9;
+  return {
+    answer,
+    source: sources.length ? sources[0].url : '',
+    gen_time: Math.round(sec * 1000) / 1000,   // 초
+    sources,
+    kind: String((r && r.kind) || ''),
+    as_of: asOf.date + ' ' + asOf.hm + ' KST',
+  };
+}
+
 /* 도구 2: 지금 신청 가능하고 N일 안에 마감되는 공지(질문 없이 상태로만 고른다) */
 async function listDeadlines(args) {
   const st = await ensureLoaded();
@@ -378,6 +426,8 @@ module.exports = {
   GUIDE_MD,
   SYSTEM_PROMPT_MD,
   ensureLoaded,
+  answerQuestion,
+  pickSources,
   searchNotices,
   listDeadlines,
   getNotice,
