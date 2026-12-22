@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>마하챗 (AI 마하) · 한국항공대학교 공지·학사 일정 도우미</title>
-  <link rel="icon" href="../assets/maha_favicon.png" />
+  <title>KAU 공지 도우미 · 한국항공대 공지·학사 일정 안내</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/app_icon.svg" />
+  <link rel="alternate icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="apple-touch-icon" href="../assets/app_icon_180.png" />
   <style>
     :root {
       --base-fs: 15.5px;
 
-      /* Korea Aerospace University (KAU) Official Aerospace Palette */
+      /* Navy & Sky Color Palette */
       --kau-navy-deep: #04132E;
       --kau-navy: #00205B;
       --kau-navy-mid: #0B3782;
@@ -158,7 +160,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .mahachat-root {
+    .chat-root {
       display: flex;
       flex-direction: column;
       width: 100%;
@@ -167,7 +169,7 @@
       overflow: hidden;
     }
 
-    /* ───────────────── 1. KAU Aerospace Command Header & Maha Wind-Flight Motion Stage ───────────────── */
+    /* ───────────────── 1. Header & Flight Status Motion Stage ───────────────── */
     .kau-aero-header {
       background:
         radial-gradient(640px 140px at 78% 0%, rgba(56, 189, 248, 0.22), transparent 72%),
@@ -319,8 +321,8 @@
       color: var(--kau-navy-deep);
     }
 
-    /* ───────────────── Signature Pilot Maha Wind-Flight Telemetry Motion Bar ───────────────── */
-    .maha-flight-bar {
+    /* ───────────────── Flight Status Motion Bar ───────────────── */
+    .status-flight-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -334,7 +336,7 @@
       position: relative;
       transition: border-color 0.25s ease, box-shadow 0.25s ease;
     }
-    .maha-flight-bar[data-flight="boost"] {
+    .status-flight-bar[data-flight="boost"] {
       border-color: rgba(251, 191, 36, 0.65);
       box-shadow: 0 0 20px rgba(56, 189, 248, 0.28);
     }
@@ -371,8 +373,8 @@
     .aw-bar:nth-child(8) { animation-delay: 0.19s; }
     .aw-bar:nth-child(9) { animation-delay: 0.08s; }
 
-    .maha-flight-bar[data-flight="boost"] .aw-bar,
-    .maha-flight-bar[data-flight="listening"] .aw-bar {
+    .status-flight-bar[data-flight="boost"] .aw-bar,
+    .status-flight-bar[data-flight="listening"] .aw-bar {
       animation-name: aeroWaveBoost;
       animation-duration: 0.42s;
       background: var(--kau-beacon-gold);
@@ -387,8 +389,8 @@
       50% { height: 20px; opacity: 1; }
     }
 
-    /* Animated Vector Stage: Pilot Maha Riding KAU Aircraft on Flowing Wind */
-    .maha-plane-stage {
+    /* Animated Vector Stage: Aircraft on Flowing Wind */
+    .plane-stage {
       width: 206px;
       height: 38px;
       flex-shrink: 0;
@@ -400,7 +402,7 @@
       border: 1px solid rgba(125, 211, 252, 0.34);
       overflow: hidden;
     }
-    .maha-plane-svg {
+    .plane-svg {
       width: 100%;
       height: 100%;
       display: block;
@@ -415,7 +417,7 @@
       animation-duration: 4.8s;
       animation-delay: -2.4s;
     }
-    .maha-flight-bar[data-flight="boost"] .cloud-wisp,
+    .status-flight-bar[data-flight="boost"] .cloud-wisp,
     .inline-flight-loader .cloud-wisp {
       animation-duration: 1.15s;
       fill: rgba(224, 242, 254, 0.26);
@@ -446,12 +448,12 @@
       animation-delay: -0.9s;
     }
 
-    .maha-flight-bar[data-flight="boost"] .wind-ribbon,
+    .status-flight-bar[data-flight="boost"] .wind-ribbon,
     .inline-flight-loader .wind-ribbon {
       stroke: rgba(251, 191, 36, 0.85);
       animation-duration: 0.32s;
     }
-    .maha-flight-bar[data-flight="boost"] .wind-ribbon.w2,
+    .status-flight-bar[data-flight="boost"] .wind-ribbon.w2,
     .inline-flight-loader .wind-ribbon.w2 {
       stroke: rgba(125, 211, 252, 0.95);
       animation-duration: 0.26s;
@@ -462,32 +464,23 @@
       to { stroke-dashoffset: 112; }
     }
 
-    .maha-aircraft-group {
+    .aircraft-group {
       transform-origin: 102px 19px;
-      animation: mahaCruiseGlide 2.4s ease-in-out infinite;
+      animation: cruiseGlide 2.4s ease-in-out infinite;
       transition: transform 0.28s ease;
     }
-    .maha-flight-bar[data-flight="boost"] .maha-aircraft-group,
-    .inline-flight-loader .maha-aircraft-group {
-      animation: mahaSupersonicDash 0.48s ease-in-out infinite;
+    .status-flight-bar[data-flight="boost"] .aircraft-group,
+    .inline-flight-loader .aircraft-group {
+      animation: supersonicDash 0.48s ease-in-out infinite;
     }
 
-    @keyframes mahaCruiseGlide {
+    @keyframes cruiseGlide {
       0%, 100% { transform: translate(-1px, 1.3px) rotate(0.6deg); }
       50% { transform: translate(4px, -1.8px) rotate(-1.7deg); }
     }
-    @keyframes mahaSupersonicDash {
+    @keyframes supersonicDash {
       0%, 100% { transform: translate(11px, -0.6px) rotate(-2.4deg) scale(1.03); }
       50% { transform: translate(17px, -2.2px) rotate(-3.4deg) scale(1.04); }
-    }
-
-    .maha-scarf-tail {
-      transform-origin: 91px 16px;
-      animation: scarfFlutter 0.52s ease-in-out infinite alternate;
-    }
-    @keyframes scarfFlutter {
-      from { transform: rotate(-5deg) scaleX(0.95); }
-      to { transform: rotate(8deg) scaleX(1.08); }
     }
 
     .prop-disc {
@@ -499,16 +492,16 @@
       to { opacity: 0.95; transform: scaleY(1.1); }
     }
 
-    .mach-shockwave {
+    .boost-shockwave {
       opacity: 0;
       transition: opacity 0.2s ease;
     }
-    .maha-flight-bar[data-flight="boost"] .mach-shockwave,
-    .inline-flight-loader .mach-shockwave {
+    .status-flight-bar[data-flight="boost"] .boost-shockwave,
+    .inline-flight-loader .boost-shockwave {
       opacity: 1;
-      animation: machPulse 0.48s ease-out infinite;
+      animation: shockPulse 0.48s ease-out infinite;
     }
-    @keyframes machPulse {
+    @keyframes shockPulse {
       0% { opacity: 0.95; transform: translateX(2px); }
       100% { opacity: 0.15; transform: translateX(-8px); }
     }
@@ -1311,7 +1304,7 @@
       gap: 20px;
     }
 
-    .maha-user-turn {
+    .user-turn {
       align-self: flex-end;
       max-width: min(84%, calc(100% - 16px));
       margin-right: 2px;
@@ -1328,7 +1321,7 @@
       box-shadow: 0 4px 12px rgba(0, 32, 91, 0.14);
     }
 
-    /* In-Thread Supersonic Maha Wind-Flight Search Pass */
+    /* In-Thread Search Loading Card (Aircraft Boost Animation) */
     .inline-flight-loader {
       background: linear-gradient(105deg, var(--kau-navy-deep) 0%, var(--kau-navy) 55%, var(--kau-navy-mid) 100%);
       color: #FFFFFF;
@@ -1362,7 +1355,7 @@
     }
 
     /* Assistant Answer Turn */
-    .maha-assistant-turn {
+    .assistant-turn {
       width: 100%;
       max-width: 100%;
       min-width: 0;
@@ -1378,7 +1371,7 @@
       overflow-wrap: anywhere;
       animation: turnFadeSlide 0.2s ease-out;
     }
-    body[data-view="dock"] .maha-assistant-turn {
+    body[data-view="dock"] .assistant-turn {
       padding: 12px 13px;
       gap: 9px;
     }
@@ -2232,7 +2225,7 @@
       box-shadow: 0 0 0 3px rgba(19, 83, 184, 0.15), var(--shadow-composer);
     }
 
-    .maha-textarea {
+    .ask-textarea {
       flex: 1;
       min-width: 0;
       border: none;
@@ -2247,12 +2240,12 @@
       max-height: 108px;
       padding: 3px 0;
     }
-    .maha-textarea::placeholder {
+    .ask-textarea::placeholder {
       color: var(--ink-400);
       font-weight: 500;
     }
 
-    .maha-send-btn {
+    .ask-send-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -2269,13 +2262,13 @@
       flex-shrink: 0;
       transition: filter 0.15s ease, transform 0.12s ease;
     }
-    html[data-theme="dark"] .maha-send-btn {
+    html[data-theme="dark"] .ask-send-btn {
       background: linear-gradient(135deg, #1D4ED8 0%, #3B82F6 100%);
     }
-    .maha-send-btn:hover {
+    .ask-send-btn:hover {
       filter: brightness(1.08);
     }
-    .maha-send-btn:active {
+    .ask-send-btn:active {
       transform: scale(0.97);
     }
 
@@ -2490,11 +2483,10 @@
       .aw-bar,
       .cloud-wisp,
       .wind-ribbon,
-      .maha-aircraft-group,
-      .maha-scarf-tail,
+      .aircraft-group,
       .prop-disc,
-      .mach-shockwave,
-      .maha-assistant-turn {
+      .boost-shockwave,
+      .assistant-turn {
         animation: none !important;
       }
     }
@@ -2550,9 +2542,9 @@
         padding: 4px 8px;
         font-size: 0.71rem;
       }
-      .maha-flight-bar { padding: 5px 9px; gap: 7px; }
+      .status-flight-bar { padding: 5px 9px; gap: 7px; }
       .aero-wave-eq { display: none; }
-      .maha-plane-stage { width: 112px; height: 31px; }
+      .plane-stage { width: 112px; height: 31px; }
       #btnTodayBriefing { display: none; }
       #voiceBtnLabel { display: none; }
       #btnVoiceAsk { padding: 6px 8px; }
@@ -2594,7 +2586,7 @@
     /* Low-Height Viewport Protection (e.g. 811x570) - Guarantees starters, keywords, sync badge & answer summary stay visible! */
     @media (max-height: 680px) {
       .kau-aero-header { padding: 6px 14px; gap: 4px; }
-      .brand-sub-strip, .maha-flight-bar, .schedule-carousel-band { display: none !important; }
+      .brand-sub-strip, .status-flight-bar, .schedule-carousel-band { display: none !important; }
       .brand-avatar-crest { width: 32px; height: 32px; }
       body[data-view="dock"]:not(.dock-minimized) .stage-container { padding: 6px 10px; gap: 10px; }
       .dock-expand-bar { padding: 6px 11px; }
@@ -2612,27 +2604,27 @@
       .hot-kw-chip { padding: 2.5px 7.5px; font-size: 0.68rem; }
       .composer-dock { padding: 5px 10px 7px !important; }
       .composer-box { padding: 5px 7px 5px 12px; border-radius: 15px; }
-      .maha-send-btn { height: 32px; padding: 0 12px; font-size: 0.78rem; }
+      .ask-send-btn { height: 32px; padding: 0 12px; font-size: 0.78rem; }
       .micro-disclaimer { font-size: 0.64rem; line-height: 1.25; }
     }
   </style>
 </head>
 <body data-view="focus">
-  <div class="mahachat-root">
-    <!-- 1. KAU Official Aerospace Header + Pilot Maha Wind-Flight Motion Bar (No 기준일 UI) -->
+  <div class="chat-root">
+    <!-- 1. Header + Flight Status Motion Bar (No 기준일 UI) -->
     <header class="kau-aero-header">
       <div class="header-top-row">
         <div class="brand-left">
-          <div class="brand-avatar-crest" id="brandHomeBtn" title="마하챗 첫 화면으로 초기화">
-            <img src="../assets/maha_avatar.png" alt="AI 마하 아바타" />
+          <div class="brand-avatar-crest" id="brandHomeBtn" title="첫 화면으로 돌아가기">
+            <img src="../assets/app_icon.svg" alt="KAU 공지 도우미 아이콘" />
           </div>
           <div class="brand-titles">
             <div class="brand-title-line">
-              <span class="brand-wordmark">마하챗</span>
-              <span class="brand-kau-pill">KOREA AEROSPACE UNIV · AI 마하</span>
-              <span class="brand-kau-pill" id="headerSyncPill" style="background:rgba(16,185,129,0.22);border-color:rgba(110,231,183,0.45);color:#A7F3D0;">12.16 동기화 완료</span>
+              <span class="brand-wordmark">KAU 공지 도우미</span>
+              <span class="brand-kau-pill" title="한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.">학생 팀 시제품</span>
+              <span class="brand-kau-pill" id="headerSyncPill" style="background:rgba(16,185,129,0.22);border-color:rgba(110,231,183,0.45);color:#A7F3D0;">자료 불러오는 중</span>
             </div>
-            <p class="brand-sub-strip">한국항공대 공지 7,880건 · 신청 마감일 자동 계산 · 캘린더 저장 · 행정실 33곳 안내</p>
+            <p class="brand-sub-strip" id="brandSubStrip">한국항공대 공지 · 신청 마감일 자동 계산 · 캘린더 저장 · 행정실 안내</p>
           </div>
         </div>
 
@@ -2651,17 +2643,14 @@
           <button type="button" class="util-pill-btn" id="btnDrawerToggle" data-kau-drawer-toggle aria-pressed="false">
             발췌·부서 연락처
           </button>
-          <a class="util-pill-link" href="../index.html" title="KAU 공지 도우미 기본 화면 열기">
-            기본 화면 ↗
-          </a>
-          <a class="util-pill-link util-pill-agent" href="../agent/" title="Gemini·Claude·ChatGPT 같은 내 AI 에이전트에 마하챗 연결(MCP·프롬프트)">
+          <a class="util-pill-link util-pill-agent" href="../agent/" title="Gemini·Claude·ChatGPT 같은 내 AI 에이전트에 공지 도우미 연결(MCP·프롬프트)">
             내 AI 에이전트 연결 ↗
           </a>
         </div>
       </div>
 
-      <!-- Signature Motion Graphic Bar: Pilot Maha Flying an Airplane on Flowing Wind -->
-      <div class="maha-flight-bar" id="mahaFlightBar" data-flight="cruise" role="status" aria-live="polite">
+      <!-- Status Motion Bar: Airplane Flying on Flowing Wind -->
+      <div class="status-flight-bar" id="statusFlightBar" data-flight="cruise" role="status" aria-live="polite">
         <div class="flight-left">
           <div class="aero-wave-eq" aria-hidden="true">
             <span class="aw-bar"></span><span class="aw-bar"></span><span class="aw-bar"></span>
@@ -2669,8 +2658,8 @@
             <span class="aw-bar"></span><span class="aw-bar"></span><span class="aw-bar"></span>
           </div>
 
-          <div class="maha-plane-stage" aria-hidden="true">
-            <svg class="maha-plane-svg" viewBox="0 0 206 38" xmlns="http://www.w3.org/2000/svg">
+          <div class="plane-stage" aria-hidden="true">
+            <svg class="plane-svg" viewBox="0 0 206 38" xmlns="http://www.w3.org/2000/svg">
               <!-- Drifting High-Altitude Cloud Wisps -->
               <g class="cloud-wisp c1">
                 <path d="M 148 9.5 C 148 7.5, 151 6.2, 154 7 C 155.8 5, 160 5.2, 161.5 7.4 C 164 7.6, 165.5 9.2, 165 10.8 L 148.4 10.8 Z" />
@@ -2684,56 +2673,33 @@
               <path class="wind-ribbon w2" d="M 206 21 Q 154 27.2, 98 21 T 0 22" />
               <path class="wind-ribbon w3" d="M 202 31.5 Q 142 26.5, 86 31.5 T 4 30.5" />
 
-              <!-- Pilot Maha Riding KAU Swept-Wing Aircraft -->
-              <g class="maha-aircraft-group">
-                <!-- Twin Aerodynamic Contrail Streams -->
+              <!-- Swept-Wing Propeller Aircraft -->
+              <g class="aircraft-group">
+                <!-- Twin Contrail Streams -->
                 <path d="M 10 22 L 68 22" stroke="#7DD3FC" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="7 4" opacity="0.88" />
                 <path d="M 28 25.6 L 74 24.5" stroke="#38BDF8" stroke-width="1.25" stroke-linecap="round" opacity="0.65" />
 
-                <!-- KAU Swept Vertical Stabilizer Tailfin & Sky-Blue Insignia -->
+                <!-- Swept Vertical Tailfin with Two Stripes -->
                 <polygon points="69,21.5 57.5,8.2 69.5,8.2 79.5,20.2" fill="#1353B8" stroke="#E0F2FE" stroke-width="0.9" />
                 <line x1="61" y1="11.8" x2="71.5" y2="11.8" stroke="#38BDF8" stroke-width="1.6" stroke-linecap="round" />
                 <line x1="63" y1="14.6" x2="73.5" y2="14.6" stroke="#FBBF24" stroke-width="1.1" stroke-linecap="round" />
 
-                <!-- Fluttering KAU Royal-Blue Pilot Scarf Riding the Slipstream -->
-                <path class="maha-scarf-tail" d="M 96 17.2 C 86 13.4, 76 14.2, 69.5 16.8 C 76.5 18.8, 84 19.6, 95.5 18.9 Z" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.55" />
+                <!-- Simple Cockpit Window (drawn first so the fuselage outline covers its base) -->
+                <path d="M 96 18.6 C 98.5 11.2, 109.5 10.6, 118 18.6 Z" fill="#7DD3FC" stroke="#00205B" stroke-width="0.9" stroke-linejoin="round" />
 
-                <!-- Sleek KAU White-and-Navy Fuselage -->
+                <!-- White-and-Navy Fuselage -->
                 <path d="M 65.5 21.5 C 72 16.6, 121 15.6, 140 20.8 C 128 26.2, 77 26.4, 65.5 21.5 Z" fill="#F8FAFC" stroke="#00205B" stroke-width="1.2" />
                 <path d="M 72 21.8 L 134 21.3" stroke="#1353B8" stroke-width="1.9" stroke-linecap="round" />
-                <!-- Open Cockpit Rim -->
-                <ellipse cx="103.5" cy="17.8" rx="9.6" ry="2.2" fill="#04132E" stroke="#60A5FA" stroke-width="0.7" />
 
-                <!-- Authentic Pilot Maha Mascot (Feathered Tuft, Goggle Strap, Gold-Rimmed Cyan Goggles, Smiling Amber Beak) -->
-                <!-- Maha Royal-Blue Pilot Vest / Collar -->
-                <path d="M 96.2 17.8 C 97.2 15.4, 109.8 15.4, 110.8 17.8 Z" fill="#1D4ED8" stroke="#00205B" stroke-width="0.85" />
-                <!-- Maha Plump Cream-White Head & Iconic Curved Feather Crest -->
-                <path d="M 101.2 5.4 C 100.4 2.4, 102.6 1.2, 104.2 3.1 C 105.4 4.3, 106.5 4.8, 107.2 5.6" fill="#FFFFFF" stroke="#00205B" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" />
-                <ellipse cx="103.6" cy="11.9" rx="7.2" ry="6.4" fill="#FFFFFF" stroke="#00205B" stroke-width="1.2" />
-                <!-- Little White Wing Resting on Cockpit Edge -->
-                <path d="M 97.5 16.5 C 95.4 17.2, 95.6 19.3, 98.4 19.1" fill="#FFFFFF" stroke="#00205B" stroke-width="0.95" stroke-linecap="round" />
-                <!-- Leather Goggle Strap -->
-                <path d="M 96.6 10.2 L 110.5 10.1" stroke="#92400E" stroke-width="1.7" stroke-linecap="round" />
-                <!-- Twin Gold-Rimmed Sky-Cyan Aviator Goggles with Lens Glint -->
-                <rect x="97.8" y="6.8" width="5.3" height="3.6" rx="1.6" fill="#38BDF8" stroke="#D97706" stroke-width="0.95" />
-                <rect x="104.1" y="6.8" width="5.3" height="3.6" rx="1.6" fill="#38BDF8" stroke="#D97706" stroke-width="0.95" />
-                <line x1="99.1" y1="7.9" x2="101.3" y2="7.9" stroke="#FFFFFF" stroke-width="0.8" stroke-linecap="round" />
-                <line x1="105.4" y1="7.9" x2="107.6" y2="7.9" stroke="#FFFFFF" stroke-width="0.8" stroke-linecap="round" />
-                <!-- Maha Dark-Navy Eyes & Smiling Golden-Amber Beak -->
-                <ellipse cx="101.2" cy="12.6" rx="0.9" ry="1.15" fill="#00205B" />
-                <ellipse cx="106.8" cy="12.6" rx="0.9" ry="1.15" fill="#00205B" />
-                <path d="M 102.5 13.5 C 103.8 12.1, 106.2 12.1, 108.5 13.4 C 107.8 15.3, 103.5 15.5, 102.5 13.5 Z" fill="#FBBF24" stroke="#B45309" stroke-width="0.45" />
-                <path d="M 103.5 13.8 Q 105.4 14.6, 107.3 13.7" fill="none" stroke="#00205B" stroke-width="0.65" stroke-linecap="round" />
-
-                <!-- KAU Blue Swept Main Wing -->
+                <!-- Blue Swept Main Wing -->
                 <polygon points="92,22 115,21.5 104,30.6 84.5,29.8" fill="#1D4ED8" stroke="#BAE6FD" stroke-width="0.9" />
 
                 <!-- Golden Nose Cone Spinner & High-Speed Propeller Blur -->
                 <polygon points="139,18.9 144.6,20.9 139,22.9" fill="#FBBF24" stroke="#00205B" stroke-width="0.55" />
                 <ellipse class="prop-disc" cx="145.4" cy="20.9" rx="1.45" ry="7.6" fill="#E0F2FE" opacity="0.88" />
 
-                <!-- Supersonic Mach Shockwave Cones (Active on Search Boost) -->
-                <g class="mach-shockwave">
+                <!-- Shockwave Arcs (Active on Search Boost) -->
+                <g class="boost-shockwave">
                   <path d="M 149.5 11.5 Q 159 20.9, 149.5 30.3" fill="none" stroke="#FBBF24" stroke-width="1.7" stroke-linecap="round" />
                   <path d="M 155.5 14.5 Q 163 20.9, 155.5 27.3" fill="none" stroke="#7DD3FC" stroke-width="1.35" stroke-linecap="round" />
                 </g>
@@ -2742,7 +2708,7 @@
           </div>
 
           <span class="flight-status-text" id="flightStatusText">
-            마하 순항 대기 중 · 학사 일정, 장학금·공모전 마감, 담당 행정실 번호를 질문해 보세요
+            질문 대기 중 · 학사 일정, 장학금·공모전 마감, 담당 행정실 번호를 질문해 보세요
           </span>
         </div>
 
@@ -2788,11 +2754,11 @@
 
     <!-- Main Stage Container -->
     <div class="stage-container">
-      <!-- Simulated kau.ac.kr Aerospace Portal Backdrop (Dock Mode) -->
-      <section class="kau-homepage-backdrop" aria-label="한국항공대학교 홈페이지 도크 미리보기">
+      <!-- Example School-Homepage Backdrop for Dock Mode (illustration only, not the real site) -->
+      <section class="kau-homepage-backdrop" aria-label="학교 홈페이지에 붙인 예시 화면">
         <div class="portal-sim-wrap">
           <div class="portal-sim-nav">
-            <strong>KOREA AEROSPACE UNIVERSITY · 한국항공대학교</strong>
+            <strong>학교 홈페이지 예시 화면</strong>
             <div class="portal-sim-links">
               <span>대학안내</span>
               <span>학사·수강</span>
@@ -2803,17 +2769,17 @@
           </div>
 
           <div class="portal-sim-hero">
-            <span class="kicker">KAU.AC.KR EMBEDDED AI ADVISOR</span>
-            <h2>우주항공 시대를 선도하는 한국항공대학교 스마트 학사 포털</h2>
+            <span class="kicker">이렇게 붙일 수 있어요</span>
+            <h2>학교 홈페이지 오른쪽 아래에 붙였을 때의 모습</h2>
             <p>
-              우측 하단에 도킹된 <strong>마하챗 (AI 마하)</strong>에서 로그인 없이 일반·학사·장학·행사 공지 마감일과
-              원문 발췌 근거, 담당 행정실 직통 연락처를 즉시 확인하세요.
+              실제 학교 홈페이지가 아니라 예시로 그린 화면이에요. 오른쪽 아래 <strong>공지 도우미</strong>에서 로그인 없이
+              공지 마감일과 담당 부서 연락처를 확인할 수 있어요.
             </p>
           </div>
 
           <div class="portal-sim-boards">
             <div class="portal-board-box">
-              <h3><span>학사·장학 주요 일정 바로 확인</span><span style="font-size:0.74rem;color:#1353B8;">마하챗 연동</span></h3>
+              <h3><span>학사·장학 주요 일정 바로 확인</span><span style="font-size:0.74rem;color:#1353B8;">눌러서 물어보기</span></h3>
               <button type="button" class="portal-sample-btn" data-portal-ask="일반공지에서 이번 주 마감인 것 알려줘">
                 · 이번 주 마감되는 일반공지·장학금 전체 브리핑
               </button>
@@ -2825,7 +2791,7 @@
               </button>
             </div>
             <div class="portal-board-box">
-              <h3><span>국가장학·휴복학·부서 연락처</span><span style="font-size:0.74rem;color:#1353B8;">마하챗 연동</span></h3>
+              <h3><span>국가장학·휴복학·부서 연락처</span><span style="font-size:0.74rem;color:#1353B8;">눌러서 물어보기</span></h3>
               <button type="button" class="portal-sample-btn" data-portal-ask="국가장학금 신청 기간 알려줘">
                 · 국가장학금 및 교내 장학금 신청 기간 확인
               </button>
@@ -2841,17 +2807,17 @@
       </section>
 
       <!-- Floating Launcher when Dock is Minimized -->
-      <button type="button" class="dock-launcher-fab" id="btnDockReopen" aria-label="마하챗 상담 도크 다시 열기">
-        <img src="../assets/maha_avatar.png" alt="" />
-        <span>마하챗 상담 열기</span>
+      <button type="button" class="dock-launcher-fab" id="btnDockReopen" aria-label="공지 도우미 다시 열기">
+        <img src="../assets/app_icon.svg" alt="" />
+        <span>공지 도우미 열기</span>
       </button>
 
       <!-- Main Single-Canvas Chat Area -->
       <main class="chat-canvas-pane">
         <div class="dock-expand-bar">
           <strong style="display:inline-flex;align-items:center;gap:6px;">
-            <span>마하챗 · KAU 학사 상담</span>
-            <span id="dockSyncPill" style="font-size:0.66rem;font-weight:700;padding:1.5px 6.5px;border-radius:999px;background:rgba(56,189,248,0.22);border:1px solid rgba(125,211,252,0.4);color:#E0F2FE;">12.16 동기화</span>
+            <span>KAU 공지 도우미</span>
+            <span id="dockSyncPill" style="font-size:0.66rem;font-weight:700;padding:1.5px 6.5px;border-radius:999px;background:rgba(56,189,248,0.22);border:1px solid rgba(125,211,252,0.4);color:#E0F2FE;">불러오는 중</span>
           </strong>
           <div class="dock-head-actions">
             <button type="button" class="btn-expand-fullscreen" id="btnDockNewChat" title="대화 초기화 및 첫 화면으로">
@@ -2899,18 +2865,19 @@
                 <div class="welcome-head">
                   <div class="welcome-head-left">
                     <div class="welcome-avatar">
-                      <img src="../assets/maha_avatar.png" alt="AI 마하" />
+                      <img src="../assets/app_icon.svg" alt="KAU 공지 도우미 아이콘" />
                     </div>
                     <div>
-                      <h1 class="welcome-title">한국항공대 공지·학사 일정, 마하가 원문 근거로 간결하게 찾아드려요</h1>
+                      <h1 class="welcome-title">한국항공대 공지·학사 일정, 원문 근거로 간결하게 찾아드려요</h1>
                       <p class="welcome-sub">공지 본문에서 읽은 신청 기한을 자동 계산하고, 원문 발췌·캘린더 일정 저장·담당 부서를 한 번에 안내합니다.</p>
                     </div>
                   </div>
                   <div class="corpus-stat-pills">
-                    <span class="cstat-pill"><i class="cstat-dot"></i><span id="statTotalDocs">공지 7,880건</span></span>
-                    <span class="cstat-pill"><span id="statOffices">행정실 33곳</span></span>
-                    <span class="cstat-pill"><span id="statMenus">공식메뉴 209개</span></span>
-                    <span class="cstat-pill"><span id="statSyncFreshness">12.16 동기화 완료</span></span>
+                    <span class="cstat-pill" title="한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.">학생 팀 시제품</span>
+                    <span class="cstat-pill"><i class="cstat-dot"></i><span id="statTotalDocs">학교 공지</span></span>
+                    <span class="cstat-pill"><span id="statOffices">행정실 연락처</span></span>
+                    <span class="cstat-pill"><span id="statMenus">공식메뉴</span></span>
+                    <span class="cstat-pill"><span id="statSyncFreshness">자료 불러오는 중</span></span>
                   </div>
                 </div>
 
@@ -2936,17 +2903,17 @@
               궁금한 학사 일정이나 키워드(예: 국가장학금, 복수전공, 휴학)를 입력해 주세요.
             </div>
 
-            <form class="composer-box" id="mahaForm" autocomplete="off">
+            <form class="composer-box" id="askForm" autocomplete="off">
               <textarea
                 id="kauInput"
-                class="maha-textarea"
+                class="ask-textarea"
                 data-kau-input
                 rows="1"
                 maxlength="300"
                 placeholder="장학·휴복학·복수전공·부서번호"
-                aria-label="마하챗 질문 입력"
+                aria-label="공지 도우미 질문 입력"
               ></textarea>
-              <button type="submit" class="maha-send-btn" id="kauSend" data-kau-send>
+              <button type="submit" class="ask-send-btn" id="kauSend" data-kau-send>
                 <span>질문하기</span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M5 12h14M13 5l7 7-7 7"/>
@@ -2955,7 +2922,7 @@
             </form>
 
             <p class="micro-disclaimer">
-              한국항공대 공개 공지 본문 기준 자동 계산 결과입니다. 중요한 학적·장학 신청 전 반드시 원문과 첨부파일을 확인하세요.
+              한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요. 자동 계산 결과라서, 중요한 신청 전에는 원문과 첨부파일을 꼭 확인해 주세요.
             </p>
           </div>
         </footer>
@@ -2981,7 +2948,7 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="./kau-bridge.js?v=10"></script>
+  <script src="./kau-bridge.js?v=11"></script>
   <script>
     (function () {
       'use strict';
@@ -3063,7 +3030,7 @@
           label: '기숙사(은익관)·등록',
           query: '생활관생 모집 신청 일정 알려줘',
           drills: [
-            { label: '생활관(은익관) 공식 안내', query: '생활관 은익관 안내' },
+            { label: '생활관(은익관) 홈페이지 안내', query: '생활관 은익관 안내' },
             { label: '등록금 납부·분할납부', query: '등록금 납부 일정 알려줘' },
             { label: '생활관 행정실 번호', query: '생활관 전화번호 알려줘' }
           ]
@@ -3177,10 +3144,10 @@
       const subtopicDrillBar = document.getElementById('subtopicDrillBar');
       const scheduleCarouselBand = document.getElementById('scheduleCarouselBand');
       const schedTrack = document.getElementById('schedTrack');
-      const mahaFlightBar = document.getElementById('mahaFlightBar');
+      const statusFlightBar = document.getElementById('statusFlightBar');
       const flightStatusText = document.getElementById('flightStatusText');
       const inputEl = document.getElementById('kauInput');
-      const mahaForm = document.getElementById('mahaForm');
+      const askForm = document.getElementById('askForm');
       const inspectorDrawer = document.getElementById('inspectorDrawer');
       const drawerScrollBody = document.getElementById('drawerScrollBody');
       const drawerDocTag = document.getElementById('drawerDocTag');
@@ -3193,6 +3160,54 @@
       const statTotalDocs = document.getElementById('statTotalDocs');
       const statOffices = document.getElementById('statOffices');
       const statMenus = document.getElementById('statMenus');
+      const brandSubStrip = document.getElementById('brandSubStrip');
+
+      /* Notice / office / menu counts in the header strip, welcome pills and search-status copy all come from
+       * KauLab.init() meta, so every label shows the same live value. Until the data arrives (or if it fails
+       * to load) the labels stay number-free. */
+      let liveMeta = null;
+
+      function fmtLiveCount(n) {
+        const v = Number(n);
+        return (Number.isFinite(v) && v > 0) ? v.toLocaleString('ko-KR') : '';
+      }
+
+      function applyLiveMeta(meta) {
+        liveMeta = meta || null;
+        const docs = fmtLiveCount(meta && meta.totalDocs);
+        const offices = fmtLiveCount(meta && meta.offices);
+        const menus = fmtLiveCount(meta && meta.menus);
+        statTotalDocs.textContent = docs ? ('공지 ' + docs + '건') : '학교 공지';
+        statOffices.textContent = offices ? ('행정실 ' + offices + '곳') : '행정실 연락처';
+        statMenus.textContent = menus ? ('공식메뉴 ' + menus + '개') : '공식메뉴';
+        if (brandSubStrip) {
+          brandSubStrip.textContent = '한국항공대 공지' + (docs ? ' ' + docs + '건' : '')
+            + ' · 신청 마감일 자동 계산 · 캘린더 저장 · 행정실' + (offices ? ' ' + offices + '곳' : '') + ' 안내';
+        }
+      }
+
+      function setSyncLabels(longText, shortText) {
+        const cardSyncEl = document.getElementById('statSyncFreshness');
+        const hdrSyncEl = document.getElementById('headerSyncPill');
+        const dockSyncEl = document.getElementById('dockSyncPill');
+        if (cardSyncEl) cardSyncEl.textContent = longText;
+        if (hdrSyncEl) hdrSyncEl.textContent = longText;
+        if (dockSyncEl) dockSyncEl.textContent = shortText;
+      }
+
+      function searchingStatusText() {
+        const docs = liveMeta ? fmtLiveCount(liveMeta.totalDocs) : '';
+        return docs
+          ? ('공지 ' + docs + '건에서 신청 마감 기한을 확인하는 중...')
+          : '공지에서 신청 마감 기한을 확인하는 중...';
+      }
+
+      function searchingDetailText() {
+        const menus = liveMeta ? fmtLiveCount(liveMeta.menus) : '';
+        const offices = liveMeta ? fmtLiveCount(liveMeta.offices) : '';
+        return '신청기간 자동 계산 · 공식 메뉴' + (menus ? ' ' + menus + '개' : '')
+          + ' · 담당 행정실' + (offices ? ' ' + offices + '곳' : '') + ' 대조 중';
+      }
 
       function el(tag, attrs, ...children) {
         const node = document.createElement(tag);
@@ -3260,7 +3275,7 @@
 
       function buildInlineFlightSvg() {
         const holder = el('div', { class: 'ifl-stage', 'aria-hidden': 'true' });
-        const templateStage = mahaFlightBar.querySelector('.maha-plane-svg');
+        const templateStage = statusFlightBar.querySelector('.plane-svg');
         if (templateStage) {
           holder.appendChild(templateStage.cloneNode(true));
         }
@@ -3319,7 +3334,7 @@
       }
 
       /* General Clock & Operating-Hours Reasoning for Conversational Time/Remaining-Hours Queries
-       * Works across ALL 7,880 KAU notices using extracted card.period + live KST clock (zero hardcoded questions).
+       * Works across all notices using extracted card.period + live KST clock (zero hardcoded questions).
        */
       const REMAINING_HOURS_Q_RE = /(?:마감|종료|끝나기|접수\s*마감|신청\s*마감)?\s*(?:까지|전까지)?\s*(?:몇\s*(?:시간|분|일)|얼마나)\s*남았[어니나요을까지의]*\s*\?*$/;
       const HOUR_ELIGIBILITY_Q_RE = /(?:오늘|내일|모레|지금)?\s*(?:(오전|오후|낮|밤|저녁|새벽|야간|심야|자정)\s*)?(?:(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?(?:쯤|경|에|에도|부터|까지)?\s*)?(?:신청|접수|제출|지원)?\s*(?:해도\s*(?:돼|되나|될까|되나요|괜찮)|가능(?:해|한가|할까|한가요)|열려\s*있|할\s*수\s*있)\s*[어니나요을까]*\s*\?*$/;
@@ -3683,7 +3698,7 @@
         }
         return s
           .replace(/^오래된 공지\(([^)]+)\)\s*·\s*신청 여부는 원문 확인$/, '$1 · 원문 확인')
-          .replace(/\s*·\s*이미지에서 읽음,\s*확인 필요/g, ' · 이미지판독')
+          .replace(/\s*·\s*이미지에서 읽음,\s*확인 필요/g, ' · 이미지 읽음')
           .replace(/신청 여부는 원문 확인/g, '원문 확인');
       }
 
@@ -3700,9 +3715,9 @@
         if (Array.isArray(card.flags)) {
           card.flags.forEach(f => {
             const s = String(f || '');
-            if (s.includes('여러 개')) out.push('신청 구간 복수 · 원문 확인');
+            if (s.includes('여러 개')) out.push('신청 기간이 여러 개 · 원문 확인');
             else if (s.includes('연도를 글에서 못 찾아')) out.push('연도 추정 · 원문 확인');
-            else if (s.includes('이미지') && !out.includes('이미지 판독 · 원문 확인')) out.push('이미지 판독 · 원문 확인');
+            else if (s.includes('이미지') && !out.includes('이미지에서 읽음 · 원문 확인')) out.push('이미지에서 읽음 · 원문 확인');
             else if (s.includes('첨부파일')) out.push('첨부파일 일정 확인');
             else if (s.includes('변경·연장·정정')) out.push('변경·연장 공지');
           });
@@ -3710,17 +3725,24 @@
         return [...new Set(out)].slice(0, 2);
       }
 
+      /* Display-only wording cleanup for the raw engine flag sentences listed in the drawer (engine strings stay untouched) */
+      function easyFlagText(flag) {
+        return String(flag || '')
+          .replace(/신청 구간이 여러 개예요/g, '신청 기간이 여러 개예요')
+          .replace(/글자 인식\(OCR\)으로/g, '글자 인식으로');
+      }
+
       function triggerFlightBoost(statusMsg, holdMs) {
         if (flightBoostTimer) {
           clearTimeout(flightBoostTimer);
           flightBoostTimer = null;
         }
-        mahaFlightBar.setAttribute('data-flight', 'boost');
+        statusFlightBar.setAttribute('data-flight', 'boost');
         if (statusMsg) flightStatusText.textContent = statusMsg;
         if (holdMs && holdMs > 0) {
           flightBoostTimer = setTimeout(() => {
-            if (mahaFlightBar.getAttribute('data-flight') === 'boost') {
-              mahaFlightBar.setAttribute('data-flight', 'cruise');
+            if (statusFlightBar.getAttribute('data-flight') === 'boost') {
+              statusFlightBar.setAttribute('data-flight', 'cruise');
             }
           }, holdMs);
         }
@@ -3731,8 +3753,8 @@
           clearTimeout(flightBoostTimer);
           flightBoostTimer = null;
         }
-        if (mahaFlightBar.getAttribute('data-flight') === 'boost') {
-          mahaFlightBar.setAttribute('data-flight', 'cruise');
+        if (statusFlightBar.getAttribute('data-flight') === 'boost') {
+          statusFlightBar.setAttribute('data-flight', 'cruise');
         }
         if (statusMsg) flightStatusText.textContent = statusMsg;
       }
@@ -3913,7 +3935,7 @@
           const stState = (card.status && card.status.state) ? String(card.status.state) : '';
           const perText = (card.period && card.period.text)
             ? formatDisplayPeriodText(card)
-            : ((stState === 'na' || stState === 'result') ? '별도 신청기간 없음 · 본문 안내 참조' : '본문 정형 기간 미표기 · 원문 확인 필요');
+            : ((stState === 'na' || stState === 'result') ? '신청 기간이 따로 없어요 · 공지 내용 확인' : '신청 기간이 공지에 따로 없어요 · 원문 확인');
           const evLines = extractEvidenceLines(card);
           const atts = (card.attachments || []).filter(a => a && safeKauUrl(a.url));
           const hasIcs = hasValidIcs(card);
@@ -3926,9 +3948,9 @@
               ),
               el('h3', { class: 'd-title', text: card.title || '제목 없음' }),
               el('p', { style: 'font-size:0.75rem;color:var(--ink-500);', text: [card.board, card.date, card.dept].filter(Boolean).join(' · ') }),
-              el('p', { style: 'font-size:0.83rem;font-weight:700;color:var(--ink-900);', text: ((stState === 'na' || stState === 'result') ? '안내 구분: ' : '신청기간: ') + perText }),
+              el('p', { style: 'font-size:0.83rem;font-weight:700;color:var(--ink-900);', text: ((stState === 'na' || stState === 'result') ? '안내 구분: ' : ((card.period && card.period.text) ? '신청기간: ' : '')) + perText }),
               (Array.isArray(card.otherPeriods) && card.otherPeriods.length)
-                ? el('p', { style: 'font-size:0.75rem;color:var(--ink-500);', text: '다른 구간: ' + card.otherPeriods.join(' / ') })
+                ? el('p', { style: 'font-size:0.75rem;color:var(--ink-500);', text: '다른 기간: ' + card.otherPeriods.join(' / ') })
                 : null,
               el('div', { class: 'drawer-action-bar', style: 'margin-top:3px;' },
                 url ? el('a', { class: 'krc-btn krc-btn-primary', href: url, target: '_blank', rel: 'noopener noreferrer', text: '원문 보기 ↗' }) : null,
@@ -3954,14 +3976,14 @@
                     evLines.map(line =>
                       el('div', { class: 'd-verbatim-item' },
                         el('p', { text: '“' + line + '”' }),
-                        el('p', { class: 'd-verbatim-note', text: card.fromImage ? '공지 이미지 OCR 판독 문장 (원문 대조 권장)' : 'kau.ac.kr 공지 본문 직접 발췌' })
+                        el('p', { class: 'd-verbatim-note', text: card.fromImage ? '공지 이미지에서 읽은 문장이에요. 원문과 꼭 비교해 보세요.' : '학교 공지 원문에서 그대로 가져온 문장' })
                       )
                     )
                   )
                 : el('p', { style: 'font-size:0.79rem;color:var(--ink-500);line-height:1.48;', text: '포스터 이미지 또는 첨부 문서 중심 공지입니다. 원문 링크나 첨부파일에서 세부 내용을 확인해 주세요.' }),
               (Array.isArray(card.flags) && card.flags.length)
                 ? el('ul', { style: 'padding-left:16px;font-size:0.75rem;color:var(--st-unk-fg);line-height:1.48;' },
-                    card.flags.map(f => el('li', { text: f }))
+                    card.flags.map(f => el('li', { text: easyFlagText(f) }))
                   )
                 : null,
               atts.length
@@ -4045,8 +4067,8 @@
           : ((card.period && card.period.text && stState !== 'result')
               ? (perKey + ': ' + formatDisplayPeriodText(card))
               : ((stState === 'na' || stState === 'result')
-                  ? '안내 공지: 별도 신청 기한 없음 · 본문 원문 참조'
-                  : '일정 확인: 본문 정형 신청기간 미표기 · 원문 참조'));
+                  ? '안내 공지: 신청 기간이 따로 없어요 · 공지 내용 확인'
+                  : '신청 기간: 공지에 따로 없어요 · 원문 확인'));
 
         const hasIcs = !menuCard && hasValidIcs(card);
         const evLines = menuCard ? [] : extractEvidenceLines(card);
@@ -4057,7 +4079,7 @@
 
         let quoteText = '';
         if (evLines.length) {
-          quoteText = '“' + evLines[0] + '”' + (card.fromImage ? ' (이미지 OCR 판독)' : '');
+          quoteText = '“' + evLines[0] + '”' + (card.fromImage ? ' · 이미지에서 읽음' : '');
         }
 
         const shortFlags = menuCard ? [] : compactFlagLabels(card);
@@ -4182,7 +4204,7 @@
           const rowCnt = Array.isArray(res.rows) ? res.rows.length : 0;
           return {
             tone: '',
-            badge: 'KAU 공식 대학기구 직통 안내',
+            badge: '학교 홈페이지 부서 연락처 기준',
             summary: rowCnt ? ('연락처 ' + rowCnt + '건') : ''
           };
         }
@@ -4203,7 +4225,7 @@
         if (kind === 'refuse' || kind === 'hello') {
           return {
             tone: ' tone-muted',
-            badge: 'AI 마하 안내',
+            badge: '도우미 안내',
             summary: ''
           };
         }
@@ -4253,19 +4275,19 @@
         if (kind === 'near') {
           return {
             tone: '',
-            badge: '한국항공대 공식 공지 대조 완료',
+            badge: '학교 공지 원문 기준 · 대조 완료',
             summary: countParts.join(' · ')
           };
         }
         return {
           tone: '',
-          badge: '한국항공대 공식 공지 · 일정 확인 완료',
+          badge: '학교 공지 원문 기준 · 일정 확인 완료',
           summary: countParts.join(' · ')
         };
       }
 
       function renderAssistantTurn(queryText, res) {
-        const wrap = el('div', { class: 'maha-assistant-turn', 'data-kau-msg': 'assistant' });
+        const wrap = el('div', { class: 'assistant-turn', 'data-kau-msg': 'assistant' });
 
         const refDate = res.asOf || currentDate;
         const rawPrimary = Array.isArray(res.cards) ? res.cards : [];
@@ -4577,7 +4599,7 @@
         if (unknownCards.length) {
           wrap.appendChild(
             el('details', { class: 'progressive-details' },
-              el('summary', { text: '본문 신청기간 미표기 최근 공지 (' + unknownCards.length + '건 · 원문 확인)' }),
+              el('summary', { text: '신청 기간이 따로 없는 최근 공지 ' + unknownCards.length + '건' }),
               el('div', { class: 'kau-cards-stack', style: 'margin-top:9px;' },
                 unknownCards.map(c => renderSwissNoticeCard(c, queryText, res))
               )
@@ -4790,15 +4812,15 @@
 
         welcomePanel.classList.add('collapsed');
 
-        // Activate Pilot Maha Supersonic Wind-Flight Motion Stage
-        triggerFlightBoost('마하가 공지 7,880건과 신청 마감 기한을 확인하는 중...', 0);
+        // Switch the status bar aircraft to boost flight while searching
+        triggerFlightBoost(searchingStatusText(), 0);
 
-        const userBubble = el('div', { class: 'maha-user-turn', 'data-kau-msg': 'user', text: finalQ });
+        const userBubble = el('div', { class: 'user-turn', 'data-kau-msg': 'user', text: finalQ });
         const loadingFlightCard = el('div', { class: 'inline-flight-loader', 'data-kau-flight-loader': '1', role: 'status', 'aria-live': 'polite' },
           buildInlineFlightSvg(),
           el('div', { class: 'ifl-copy' },
             el('strong', { text: '공지 원문과 신청 일정을 확인하고 있어요...' }),
-            el('span', { text: '신청기간 자동 계산 · 공식 메뉴 209개 · 담당 행정실 33곳 대조 중' })
+            el('span', { text: searchingDetailText() })
           )
         );
 
@@ -4872,11 +4894,11 @@
           setTimeout(updateScrollMoreHint, 340);
         } catch (err) {
           console.error(err);
-          const errNode = el('div', { class: 'maha-assistant-turn', 'data-kau-msg': 'assistant' },
+          const errNode = el('div', { class: 'assistant-turn', 'data-kau-msg': 'assistant' },
             el('p', { class: 'editorial-prose', text: '공지 데이터를 조회하는 중 일시적인 문제가 발생했습니다. 잠시 후 다시 질문해 주세요.' })
           );
           loadingFlightCard.replaceWith(errNode);
-          settleFlightCruise('마하 순항 대기 중 · 다시 질문을 입력해 주세요');
+          settleFlightCruise('질문 대기 중 · 다시 질문을 입력해 주세요');
         } finally {
           isBusy = false;
           if (sendBtnEl) sendBtnEl.disabled = false;
@@ -5019,8 +5041,8 @@
             listening = true;
             btnVoice.classList.add('listening');
             lblVoice.textContent = '듣는 중...';
-            mahaFlightBar.setAttribute('data-flight', 'listening');
-            flightStatusText.textContent = '마하가 음성을 듣고 있어요 · 예: "이번 주 마감되는 장학금 알려줘"';
+            statusFlightBar.setAttribute('data-flight', 'listening');
+            flightStatusText.textContent = '음성을 듣고 있어요 · 예: "이번 주 마감되는 장학금 알려줘"';
           };
           rec.onresult = (ev) => {
             const said = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
@@ -5033,8 +5055,8 @@
             listening = false;
             btnVoice.classList.remove('listening');
             lblVoice.textContent = '음성 질문';
-            if (mahaFlightBar.getAttribute('data-flight') === 'listening') {
-              mahaFlightBar.setAttribute('data-flight', 'cruise');
+            if (statusFlightBar.getAttribute('data-flight') === 'listening') {
+              statusFlightBar.setAttribute('data-flight', 'cruise');
             }
           };
           try { rec.start(); } catch (_) {}
@@ -5165,7 +5187,7 @@
         welcomePanel.classList.remove('collapsed');
         setDrawerOpen(false);
         scrollMoreBtn.classList.remove('visible');
-        settleFlightCruise('마하 순항 대기 중 · 학사 일정, 장학금·공모전 마감, 담당 행정실 번호를 질문해 보세요');
+        settleFlightCruise('질문 대기 중 · 학사 일정, 장학금·공모전 마감, 담당 행정실 번호를 질문해 보세요');
         chatScrollArea.scrollTo({ top: 0, behavior: 'smooth' });
       }
       document.getElementById('btnResetChat').addEventListener('click', resetConversation);
@@ -5216,7 +5238,7 @@
         });
       });
 
-      mahaForm.addEventListener('submit', e => {
+      askForm.addEventListener('submit', e => {
         e.preventDefault();
         const v = inputEl.value;
         inputEl.value = '';
@@ -5290,21 +5312,12 @@
           if (info && info.hm) currentHm = info.hm;
 
           if (info && info.meta) {
-            statTotalDocs.textContent = '공지 ' + Number(info.meta.totalDocs || 7880).toLocaleString('ko-KR') + '건';
-            statOffices.textContent = '행정실 ' + Number(info.meta.offices || 33).toLocaleString('ko-KR') + '곳';
-            statMenus.textContent = '공식메뉴 ' + Number(info.meta.menus || 209).toLocaleString('ko-KR') + '개';
-            const syncEl = document.getElementById('statSyncFreshness');
-            if (syncEl) {
-              const latestIso = String(info.meta.latestPostDate || '');
-              const crawlIso = String(info.meta.lastCrawl || '');
-              const bestIso = (crawlIso >= latestIso ? crawlIso : latestIso) || currentDate;
-              const mmdd = bestIso.length >= 10 ? bestIso.slice(5, 10).replace('-', '.') : currentDate.slice(5).replace('-', '.');
-              syncEl.textContent = mmdd + ' 동기화 완료';
-              const dockSyncEl = document.getElementById('dockSyncPill');
-              if (dockSyncEl) dockSyncEl.textContent = mmdd + ' 동기화';
-              const hdrSyncEl = document.getElementById('headerSyncPill');
-              if (hdrSyncEl) hdrSyncEl.textContent = mmdd + ' 동기화 완료';
-            }
+            applyLiveMeta(info.meta);
+            const latestIso = String(info.meta.latestPostDate || '');
+            const crawlIso = String(info.meta.lastCrawl || '');
+            const bestIso = (crawlIso >= latestIso ? crawlIso : latestIso) || currentDate;
+            const mmdd = bestIso.length >= 10 ? bestIso.slice(5, 10).replace('-', '.') : currentDate.slice(5).replace('-', '.');
+            setSyncLabels(mmdd + ' 동기화 완료', mmdd + ' 동기화');
           }
 
           await enrichScheduleCounts();
@@ -5313,7 +5326,8 @@
             await submitQuestion(window.KauLab.autoQuery, { ignoreScope: true, instant: true });
           }
         } catch (err) {
-          console.error('마하챗 초기화 오류:', err);
+          console.error('공지 도우미 초기화 오류:', err);
+          if (!liveMeta) setSyncLabels('자료를 못 불러왔어요', '불러오기 실패');
         }
       }
 
