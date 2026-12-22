@@ -301,12 +301,62 @@ function pickSources(r, answer, byId) {
   return out.slice(0, MAX_SOURCES);
 }
 
+/* 질문 글에 기준 날짜를 적은 경우('2026년 10월 1일 기준으로 …', '10월 1일 현재', '오늘이 10월 1일이라면 …', '기준일: 2026-10-01'):
+ * 그날을 기준일로 삼고 그 말은 질문에서 뺀다. /api/chat은 question 하나만 받으므로 기준일을 주려면 질문에 적는 수밖에 없다.
+ * 해를 안 적었으면 오늘에 가장 가까운 해로 본다. 해가 없을 때 점이나 붙임표로 쓴 수('평점 3.5 기준')는 날짜로 보지 않고,
+ * 빗금으로 쓴 수는 질문 맨 앞이나 괄호·쉼표 바로 뒤에 있을 때만 날짜로 본다('수업일수 2/3 기준'은 날짜가 아니다).
+ * 마감 조건('10월 1일까지 신청')이나 게시일('10월 1일에 올라온')은 '기준', '현재'가 붙지 않으므로 여기 해당하지 않는다. */
+const BD_WD = '(?:\\s*[(（][월화수목금토일](?:요일)?[)）])?';
+const BD_DATES = [
+  '(?<y>20\\d{2})\\s*(?:년|[.\\-\\/])\\s*(?<m>\\d{1,2})\\s*(?:월|[.\\-\\/])\\s*(?<d>\\d{1,2})\\s*(?:일|\\.)?' + BD_WD,   // 2026년 10월 1일, 2026.10.1., 2026-10-01
+  '(?<m>\\d{1,2})\\s*월\\s*(?<d>\\d{1,2})\\s*일' + BD_WD,                                                               // 10월 1일
+  '(?<=^\\s*|[(（\\[,，]\\s*)(?<m>\\d{1,2})\\/(?<d>\\d{1,2})(?![\\d\\/])' + BD_WD,                                        // 12/20
+];
+// 날짜 뒤에 붙는 말: 기준, 현재, 시점
+const BD_AFTER = '\\s*(?:자\\s*)?(?:(?:현재\\s*)?(?:을|를)?\\s*기준(?:으로는|으로|에서는|에서|일\\s*때|이라면|이면|일)?|현재|시점(?:\\s*기준)?(?:으로는|으로|에서는|에서|에는|에)?)(?![가-힣])';
+// 날짜 앞에 붙는 말: 기준일, 오늘(이)
+const BD_LEAD_BASIS = '기준\\s*(?:일자|일|날짜|시점)\\s*(?:은|는|이|가|을|를)?\\s*[:：]?\\s*';
+const BD_LEAD_TODAY = '(?:오늘|현재)\\s*(?:날짜|일자)?\\s*(?:이|가|은|는|을|를)?\\s*';
+// '오늘이 ○월 ○일'에 이어지는 말: 이라면, 이라고 하면, 이야
+const BD_SUPPOSE = '\\s*(?:(?:이라고|라고|이라|라|으로|로)\\s*(?:하면|하고|치면|치고|가정하면|가정하고|가정할\\s*때|한다면|친다면|했을\\s*때|할\\s*때|보면|보고|생각하면|생각하고)|이라면|라면|이면|일\\s*때|인\\s*경우(?:에는|에)?|인데|이고|이야|야|입니다|이에요|예요|이다|임)(?![가-힣])';
+const BD_FORMS = [];
+for (const d of BD_DATES) {
+  BD_FORMS.push(new RegExp(BD_LEAD_TODAY + d + BD_SUPPOSE + '\\s*[.,!]?\\s*'));
+  BD_FORMS.push(new RegExp(BD_LEAD_BASIS + d + '(?:' + BD_SUPPOSE + ')?\\s*[.,!]?\\s*'));
+  BD_FORMS.push(new RegExp(d + BD_AFTER + '\\s*,?\\s*'));
+}
+function basisDateOf(q, today) {
+  q = String(q || '');
+  let m = null;
+  for (const re of BD_FORMS) { m = q.match(re); if (m) break; }
+  if (!m) return null;
+  const mo = +m.groups.m, da = +m.groups.d;
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+  let y = m.groups.y ? +m.groups.y : 0;
+  if (!y) {
+    const ty = +String(today).slice(0, 4), t = Date.parse(today + 'T00:00:00Z');
+    let best = Infinity;
+    for (const c of [ty - 1, ty, ty + 1]) { const diff = Math.abs(Date.UTC(c, mo - 1, da) - t); if (diff < best) { best = diff; y = c; } }
+  }
+  const dt = new Date(Date.UTC(y, mo - 1, da));
+  if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== da) return null;   // 2월 30일처럼 없는 날짜
+  const rest = (q.slice(0, m.index) + ' ' + q.slice(m.index + m[0].length))
+    .replace(/[(（\[]\s*[)）\]]/g, ' ')                 // 날짜를 빼고 남은 빈 괄호
+    .replace(/\s+/g, ' ').replace(/^[\s,.·:;]+/, '').replace(/[\s,·:;]+$/, '').trim();
+  if (!/[가-힣A-Za-z]/.test(rest)) return null;
+  return { date: y + '-' + String(mo).padStart(2, '0') + '-' + String(da).padStart(2, '0'), rest };
+}
+
 async function answerQuestion(args) {
   const t0 = process.hrtime.bigint();
-  const q = String((args && args.question) || '').trim().slice(0, 500);
+  let q = String((args && args.question) || '').trim().slice(0, 500);
   if (!q) { const e = new Error('question이 비어 있습니다.'); e.code = 'EMPTY_QUESTION'; throw e; }
   const st0 = await ensureLoaded();
-  const asOf = resolveAsOf(st0, args);
+  let asOf = resolveAsOf(st0, args);
+  if (!ISO_RE.test(String((args && args.as_of) || ''))) {
+    const basis = basisDateOf(q, asOf.date);
+    if (basis) { asOf = resolveAsOf(st0, Object.assign({}, args, { as_of: basis.date })); q = basis.rest; }
+  }
   const st = await stateAsOf(st0, asOf.date);
   const r = await st.KL.ask(q, { today: asOf.date, hm: asOf.hm });
   const answer = stripFeff((r && r.answer) || '');
@@ -518,6 +568,7 @@ module.exports = {
   searchNotices,
   listDeadlines,
   getNotice,
+  basisDateOf,
   findContact,
   briefingMarkdown,
   healthInfo,

@@ -184,13 +184,13 @@
     { key: 'where', q: /어디서|어디에서|어디야|장소|위치|몇\s*호|어디로|어디에|어디(?=\s|$|\?)/, label: /장소|위치|제출처|접수처|반납/, line: /장소|위치|\d+\s*호|센터|강당|홀|회관|\d\s*층/, lineW: 0.8 },
     { key: 'docs', q: /서류|제출물|준비물|양식|(?:뭐|뭘|무엇을?|무얼)\s*(?:어디[가-힣]*\s*)?(?:내|제출|준비|챙|가져|들고)|필요한/, label: /서류|제출물|준비물|양식|제출\s*자료|구비/, line: /서류|신청서|증명서|사본|계획서|동의서|양식|보고서|서약서|전역증|초본|등본/, lineW: 1.0 },
     { key: 'limit', q: /최대|최소|한도|상한|하한|제한|몇\s*[가-힣]{0,3}\s*(?:까지|이상|이하|이내)|얼마\s*까지/, label: /최대|최소|한도|제한/, line: /최대|최소|까지|이상|이하|이내|한도/, lineW: 0.6 },
-    { key: 'cost', q: /(?<!(?:학점|인원|정원|기간|기한|시간|한도|상한선?|하한선?|점수|평점|횟수|경쟁률|분량|나이|비율)(?:이|가|은|는|도)?\s*(?:대략|보통|최대|최소|총)?\s*)얼마|비용|금액|환불|유료|무료|공짜|참가비|수강료|응시료|등록비|회비|상금|시급|급여|수당|돈(?=\s|[은을이도]|$)/, label: /비용|금액|수강료|등록금|참가비|회비|납부|환불|반환|상금|시상|시급|급여|지원|장학|혜택|응시료|관비|사용료/, line: /\d[\d,]*\s*(?:만\s*)?원|무료|전액|환급|환불|\d\s*\/\s*\d/, lineW: 1.0 },
+    { key: 'cost', q: /(?<!(?:학점|인원|정원|기간|기한|시간|한도|상한선?|하한선?|점수|평점|횟수|경쟁률|분량|나이|비율)(?:이|가|은|는|도|을|를)?\s*(?:대략|보통|최대|최소|총)?\s*)얼마|비용|금액|환불|유료|무료|공짜|참가비|수강료|응시료|등록비|회비|상금|시급|급여|수당|돈(?=\s|[은을이도]|$)/, label: /비용|금액|수강료|등록금|참가비|회비|납부|환불|반환|상금|시상|시급|급여|지원|장학|혜택|응시료|관비|사용료/, line: /\d[\d,]*\s*(?:만\s*)?원|무료|전액|환급|환불|\d\s*\/\s*\d/, lineW: 1.0 },
     { key: 'contact', q: /문의|연락처|연락|전화|담당|누구한테|물어보|물어볼/, label: /문의|연락처|담당/, line: /문의|☎|02-\d|@|담당/, lineW: 0.5 },
     { key: 'benefit', q: /혜택|특전|인센티브|마일리지|뭐\s*(?:줘|받)/, label: /혜택|특전|지원\s*내용|시상|상금|인센티브|마일리지/, line: /혜택|지급|부여|수여/, lineW: 0.5 },
     { key: 'count', q: /몇\s*(?:명|팀)|인원|정원/, label: /인원|정원|규모/, line: /\d+\s*(?:명|팀)/, lineW: 1.0 },
   ];
   /* 주제가 아니라 질문 종류나 범위를 나타내는 낱말. 공지를 고르는 점수에는 넣지 않는다 */
-  const FACET_WORDS = new Set(['신청', '접수', '기간', '일정', '방법', '마감', '안내', '공지', '서류', '대상', '자격', '장소', '문의', '시간', '날짜', '절차', '제출', '모집', '지원', '참가', '참여', '기한', '일시', '위치', '연락처', '조건', '요건', '금액', '비용', '가능', '현재', '지금', '보통', '최대', '최소', '한도', '상한', '상한선', '하한', '제한', '기준', '공지사항', '일반공지', '학사공지', '행사공지', '장학공지', '게시판', '학교', '우리', '관련', '정보', '내용', '확인', '언제', '어디', '얼마', '교내', '학점', '요일', '무슨', '어떤', '몇', '알려줘', '알려', '궁금', '있어', '있나', '해야', '하려면', '전화', '연락', '메일', '이메일', '주소', '번호', '홈페이지', '사이트', '링크', '이유', '관련',
+  const FACET_WORDS = new Set(['신청', '접수', '기간', '일정', '방법', '마감', '안내', '공지', '서류', '대상', '자격', '장소', '문의', '시간', '날짜', '절차', '제출', '모집', '지원', '참가', '참여', '기한', '일시', '위치', '연락처', '조건', '요건', '금액', '비용', '가능', '현재', '지금', '보통', '최대', '최소', '한도', '상한', '상한선', '하한', '제한', '기준', '공지사항', '일반공지', '학사공지', '행사공지', '장학공지', '게시판', '목록', '리스트', '학교', '우리', '관련', '정보', '내용', '확인', '언제', '어디', '얼마', '교내', '학점', '요일', '무슨', '어떤', '몇', '알려줘', '알려', '궁금', '있어', '있나', '해야', '하려면', '전화', '연락', '메일', '이메일', '주소', '번호', '홈페이지', '사이트', '링크', '이유', '관련',
     '동안', '때', '경우', '이후', '이전', '다음', '정도', '사이', '이번', '올해', '내년', '작년', '요즘', '최근', '아직', '이미', '혹시', '제일', '가장', '얼마나', '뭐부터', '무엇', '어느', '하나', '먼저', '나서', '동시', '같이', '따로', '그냥', '바로', '계속', '다시', '처음', '원래', '대략', '정확히', '자세히', '마지막으로', '한번', '여기', '거기', '이거', '그거', '뭔가', '어디서', '언제까지', '어떻게', '찾아가', '찾아가야', '물어보', '여쭤보', '문의하', '알아보']);
   const R_STATUS_Q = /(지금|현재|아직|오늘|요즘).{0,24}(신청|접수|모집|지원|참가|참여|제출|등록|할\s*수|낼\s*수|넣을\s*수|가능|기간|받|(?:해|내|넣어)도\s*(?:돼|되))|(신청|접수|모집|지원|참가|참여|제출|등록)\s*(?:이|은|는|도)?\s*(?:가능|할\s*수\s*있|중|되)|받고\s*있/;
   const R_APPLY_Q = /신청|접수|마감|모집|지원|제출|등록|납부|참가|참여|응모|입사/;
@@ -250,10 +250,30 @@
     return out;
   }
 
+  /* '○○를 대상으로 해?'처럼 '대상으로 하다'가 서술어인 질문: 본문에 '…를 대상으로'라고 적힌 줄이 물은 것이다. 참가 자격을 적은 항목보다 앞에 둔다.
+   * 사람을 물은 말(누구를 대상으로)은 자격 항목이 답이라 해당하지 않는다. 꾸미는 말로 쓴 '○○를 대상으로 하는 △△'는 조건이라 해당하지 않는다.
+   * 앞말이 사람이나 집단을 가리키면(학생, 지원자, 학년, 학과) 자격 항목도 답이 되므로 남기고, 본문에 같은 낱말로 적힌 줄만 친다. */
+  function targetFacet(q) {
+    const tm = String(q || '').match(/(?:(뭘|무얼)|([가-힣A-Za-z0-9]+)(?:을|를))\s*대상으로\s*(?:해|하나|하니|하지|하는지|하는\s*(?:거|건|것|게)|한\s*(?:거|건|것|게)|합니|함|삼)[가-힣]{0,5}[\s?？!.]*$/);
+    if (!tm || /^(?:누구|누굴|사람)$/.test(tm[2] || '')) return null;
+    const person = /(?:생|자|인|원|민|년|명|분|사람|학년|학과|학부|전공|대학|대학원|팀|들)$/.test(tm[2] || '');
+    const line = person ? new RegExp(tm[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:을|를)\\s*대상으로') : /[가-힣A-Za-z0-9)）](?:을|를)\s*대상으로/;
+    return { dropWho: !person, facet: { key: 'target', q: /대상으로/, label: null, line, lineW: 3.9, block: 12, front: true } };
+  }
+
+  /* 공지에 적힌 올린 부서 이름(긴 것부터). 엔진이 질문에서 부서를 읽을 때 쓰는 목록과 같다 */
+  const deptMemo = new WeakMap();
+  function deptNamesOf(agent) {
+    const docs = agent && agent.docs;
+    if (!Array.isArray(docs)) return [];
+    let v = deptMemo.get(docs);
+    if (!v) { const set = new Set(); for (const d of docs) if (d && d.dept && d.dept.length >= 2) set.add(d.dept); v = [...set].sort((a, b) => b.length - a.length); deptMemo.set(docs, v); }
+    return v;
+  }
   function analyze(env) {
     const q = env.rawQ, info = env.info, flat = env.flat;
     const U = env.KS.understand(env.normQ, env.agent.ix) || {};
-    const P = env.agent.parseQuery(env.normQ) || {};
+    const P = env.agent.parseQuery(env.normQ, deptNamesOf(env.agent)) || {};   // 엔진이 답을 고를 때와 같게, 올린 부서 이름을 함께 넘긴다
     // 문의처를 묻는 말의 '어디로'(문의는 어디로 해, 어디로 전화해)는 장소나 신청 방법을 묻는 것이 아니다
     const qPlace = q.replace(/(문의|연락|전화)([가-힣 ]{0,8})어디[가-힣]*(?:\s*(?:해|하|걸)[가-힣]*)?/g, '$1').replace(/어디[가-힣]*\s*(문의|연락|전화)/g, '$1');
     const qWho = q.replace(/(지금|아직|오늘|현재|이제|내일|올해|요즘|이번에|다음에)도/g, '$1');
@@ -272,9 +292,15 @@
         const ppl = /몇\s*(?:명|사람)|인원|정원/.test(q), team = /몇\s*(?:개\s*)?팀/.test(q);
         if (ppl !== team) facets[ci] = Object.assign({}, facets[ci], { line: ppl ? /\d+\s*(?:명|인(?![가-힣]))/ : /\d+\s*(?:개\s*)?팀/ });
       } }
+    // '○○를 대상으로 해?'처럼 '대상으로 하다'가 서술어인 질문
+    { const tf = targetFacet(q); if (tf) { if (tf.dropWho) facets = facets.filter(f => f.key !== 'who'); facets.push(tf.facet); } }
     // 수량을 묻는 말(몇 대, 몇 년): 그 단위가 붙은 숫자가 있는 줄이 답이다
     { let m; R_QTY_Q.lastIndex = 0; const units = new Set(); while ((m = R_QTY_Q.exec(q))) units.add(m[1]);
       for (const u of units) { const re = new RegExp('(?:^|[^\\d.])\\d{1,3}(?:,\\d{3})*\\s*' + u + '(?![가-힣]*\\d)'); facets.push({ key: 'qty:' + u, q: new RegExp('몇\\s*' + u), label: null, line: re, lineW: 1.6, value: re }); } }
+    const scopeList = !!(P && P.scope && P.time === 'open');
+    // 올린 부서로 좁혀 물은 질문('△△팀에서 올린 공지 중')에서 부서 이름이 놓인 자리. 그 안에서 나온 낱말은 주제 낱말이 아니다
+    let deptSpan = null;
+    if (P && P.dept) { const at = String(env.normQ || '').indexOf(P.dept); if (at >= 0) deptSpan = [at, at + P.dept.length]; }
     const groups = [];
     const seen = new Set();
     const addGroup = (label, terms, wt, said, aux, lit) => {
@@ -311,6 +337,10 @@
       if (!terms.length) continue;
       const head = flat(g.label || terms[0][0]);
       if (FACET_WORDS.has(head) || R_YEARISH.test(head)) continue;
+      // 교내·교외로 좁혀 물은 목록 질문에서 범위를 가리킨 낱말은 주제 낱말이 아니다(본문에 '외부전문가'가 있다고 그 글이 가까운 글이 되지 않게)
+      if (scopeList && R_SCOPE_WORD.test(head)) continue;
+      // 부서 이름과 그 안의 낱말(대학일자리센터의 '일자리'), 글을 올렸다는 말은 주제 낱말이 아니다(제목에 그 부서 이름이 든 옛 글이 가까운 글이 되지 않게)
+      if (deptSpan && ((typeof g.pos === 'number' && g.pos >= deptSpan[0] && g.pos < deptSpan[1]) || /^(?:올린|게시한|공지한|작성한|등록한)$/.test(head))) continue;
       if (terms.every(([t]) => FACET_WORDS.has(t) || R_YEARISH.test(t))) continue;
       if (R_UNIT_TAIL.test(head) || R_DATE_NOUN.test(head)) continue;
       if (absorbed.length) { const sw = (Array.isArray(g.said) && g.said.length) ? g.said.map(flat) : [head]; if (sw.every(s => absorbed.some(a => a.includes(s)))) continue; }
@@ -678,6 +708,38 @@
     }
     return out;
   }
+  /* 모서리 칸(구분) 뒤에 칸 이름 c개, 그 뒤로 (행 이름 + 숫자 c개)가 되풀이되는 표가 한 칸씩 줄로 풀린 곳을 '행 이름 : 칸 이름 값, …' 줄로 되돌린다.
+   *   구분 / 우수상 / 장려상 / 선정팀 / 1 / 2 / 장학금 / 500,000 / 300,000  →  선정팀 : 우수상 1, 장려상 2  /  장학금 : 우수상 500,000, 장려상 300,000
+   * 단위가 붙은 값(100만원, 6개팀)은 뒤의 행 읽기가 맡는다. 여기서는 숫자만 적힌 칸이 있어 행으로 읽히지 않던 표만 다룬다. */
+  const R_GRID_CORNER = /^(?:구분|분류|항목|종류|부문|유형|[가-힣]{2,4}구분)$/;
+  function pairGrid(lines, ocr, made) {
+    const plain = s => !classify(s, ocr);
+    const numCell = s => /^(?:약\s*)?\d[\d,]*(?:\.\d+)?\s*(?:만\s*원|천\s*원|원|명|개\s*팀|팀|개|건|회|점|학점|시간|%|인|대|석|곳)?(?:\s*\/\s*(?:인|명|팀|개|회|월|학기|년))?$/.test(s);
+    const nameCell = s => { const c = collapseSpaced(s); return c.length >= 2 && c.length <= 22 && /[가-힣A-Za-z]/.test(c) && !/[:：|]/.test(c) && !R_PREDICATE_END.test(c) && !numCell(c) && !isValueCell(c) && plain(s); };
+    const out = [];
+    for (let j = 0; j < lines.length; j++) {
+      out.push(lines[j]);
+      if (!R_GRID_CORNER.test(collapseSpaced(lines[j])) || !plain(lines[j])) continue;
+      let n = 0; while (n < 8 && j + 1 + n < lines.length && nameCell(lines[j + 1 + n])) n++;
+      const c = n - 1;                                                   // 이름 줄의 마지막은 첫 행의 이름이다
+      if (c < 2) continue;
+      const names = lines.slice(j + 1, j + 1 + c).map(collapseSpaced);
+      const rows = [];
+      let k = j + 1 + c, bare = false;
+      while (k + c < lines.length && nameCell(lines[k]) && !R_GRID_CORNER.test(collapseSpaced(lines[k]))) {
+        const vals = lines.slice(k + 1, k + 1 + c);
+        if (!vals.every(v => numCell(v) && plain(v))) break;
+        if (vals.some(v => !isValueCell(v))) bare = true;
+        rows.push(collapseSpaced(lines[k]) + ' : ' + vals.map((v, x) => names[x] + ' ' + v).join(', '));
+        k += 1 + c;
+      }
+      if (!rows.length || !bare || (k < lines.length && numCell(lines[k]))) continue;   // 뒤에 숫자 칸이 더 있으면 칸 수를 잘못 센 것이다
+      out.pop();
+      for (const r of rows) { out.push(r); if (made) made.add(r); }
+      j = k - 1;
+    }
+    return out;
+  }
   /* 번호만 따로 떨어진 줄을 다시 잇는다.
    *  (가) 연번으로 시작하는 표가 한 칸씩 줄로 풀린 곳: 번호 줄과 다음 번호 줄 사이를 한 행으로 묶어 '둘째 칸 : 나머지 칸' 줄로 만든다
    *  (나) "1" / "지원 자격" / ○ … 처럼 번호와 제목이 두 줄로 나뉜 곳: "1. 지원 자격" 한 줄로 합친다 */
@@ -755,7 +817,8 @@
       if (p != null && (/^(?:~|→|->|⇒)/.test(s) || /(?:~|→|->|⇒)$/.test(p))) lines[lines.length - 1] = p + ' ' + s;
       else lines.push(s);
     }
-    lines = pairColumns(joinNumbered(lines, ocr), ocr);
+    const gridRows = new Set();
+    lines = pairColumns(joinNumbered(pairGrid(lines, ocr, gridRows), ocr), ocr);
     const items = [], at = new Map();
     for (let i = 0; i < lines.length; i++) { const it = classify(lines[i], ocr); if (it) { it.i = i; it.bodyStart = i + 1; items.push(it); at.set(i, it); } }
     // 양쪽 기호 제목 줄이 여러 번 나오면 가장 큰 묶음(그 사이에 번호 항목이 다시 시작한다), 한 번이면 번호 항목 아래의 작은 묶음
@@ -766,7 +829,7 @@
       const A = items[a];
       if (A.lv !== 3 || A.label || !A.value || A.value.length > 20 || R_PREDICATE_END.test(A.value) || isCaption(A.value) || A.i + 1 >= lines.length) continue;
       const nx = at.get(A.i + 1);
-      if (!nx || (nx.lv >= 3 && nx.sym && nx.sym !== A.sym)) { A.label = A.value; A.value = ''; A.head = true; }
+      if (!nx || (nx.lv >= 3 && nx.sym && nx.sym !== A.sym) || gridRows.has(lines[A.i + 1])) { A.label = A.value; A.value = ''; A.head = true; }   // 바로 아래가 되돌린 표의 행이어도 그 표의 제목이다
     }
     // 내용 없는 이름표 바로 아래에 다른 글머리가 오면 그 글머리는 더 깊은 단계다(• 제출서류 : 아래의 ①②③)
     const deeper = new Map();
@@ -783,7 +846,10 @@
       if (c.length < 2 || c.length > 14) return false;
       if (!hdrOk && (HEADER_WORDS.has(c) || HEADER_WORDS.has(s))) return false;
       if (first && /^[(（]/.test(c)) return false;
-      if (/[:：,|]/.test(c) || R_PREDICATE_END.test(c) || isValueCell(c) || !/[가-힣A-Za-z]/.test(c)) return false;
+      // 값 칸이 둘 이상 이어지는 행의 이름에는 쉼표가 들 수 있다(미주, 유럽, 오세아니아 / 300만원 / 450만원)
+      // 낱말 사이의 쉼표만이다. 숫자에 든 쉼표(80,000원)나 값을 늘어놓은 줄(3학점, *2학점)은 이름이 아니다
+      const listed = /,/.test(c) && hdrOk && !/\d/.test(c) && c.split(',').every(w => /^\s*[가-힣A-Za-z][가-힣A-Za-z ]*$/.test(w));
+      if (/[:：|]/.test(c) || (/,/.test(c) && !listed) || R_PREDICATE_END.test(c.replace(/,/g, '')) || isValueCell(c) || !/[가-힣A-Za-z]/.test(c)) return false;
       return true;
     };
     const hdrCell = s => { const c = collapseSpaced(s); return c.length >= 2 && c.length <= 10 && /[가-힣A-Za-z]/.test(c) && !/[:：,.()|]/.test(c) && !/\d/.test(c); };
@@ -903,7 +969,7 @@
     const rows = parsed.items.filter(x => x.kind === 'row' && x.i > it.i && x.i < it.end);
     const table = it.kind !== 'row' && rows.length >= 3;              // 표: 행마다 이름과 값만 남긴다
     const skip = new Set();
-    if (rows.length) for (let h = rows[0].i - 1; h >= it.bodyStart && !at.has(h) && collapseSpaced(lines[h]).length <= 10; h--) skip.add(h);   // 표 머리 칸
+    if (rows.length) for (let h = rows[0].i - 1; h >= it.bodyStart && !at.has(h) && collapseSpaced(lines[h]).length <= 10 && !isValueCell(lines[h]); h--) skip.add(h);   // 표 머리 칸. 값 칸은 앞 행의 내용이라 건너뛰지 않는다
     const segs = [];
     let cur = it.value || '';
     let k = it.bodyStart;
@@ -1043,7 +1109,55 @@
   /* 질문과 맞는 본문 항목을 고른다.
    * 항목마다 어떤 질문 낱말, 질문 종류와 맞았는지를 적어 두고, 두 번째 항목부터는 아직 답하지 못한 것을 새로 덮는 항목만 고른다. */
   /* 값(수, 양, 돈)을 묻는 질문 종류 */
+  const R_SCOPE_WORD = /^(?:교내|학내|본교|교외|외부)$/;
   const FACET_ASKS_VALUE = new Set(['count', 'qty', 'cost', 'limit', 'credit', 'times']);
+  const FACET_COUNTS = new Set(['count', 'qty', 'times']);
+  /* 값을 물은 질문(몇 학점, 얼마, 몇 명)에서 곁가지 묶음 가리기.
+   * 한 공지에 같은 종류의 값이 여러 곳에 적혀 있을 때가 있다: 공지 전체에 해당하는 값(수강신청 가능학점 최대 7학점)과,
+   * 그 공지 안의 다른 소주제에 딸린 값(현장실습교과목 관련 안내 아래의 학점, 교외 사이버 과목 안내 아래의 신청가능학점).
+   * 질문이 그 소주제를 말하지 않았으면 소주제에 딸린 값은 물은 것이 아니다. 점수를 낮춰서, 새로 답하는 것이 없으면 고르지 않게 한다.
+   * 소주제인지는 윗제목으로 본다: 윗제목에 질문·공지 제목·흔한 제목 말로 풀리지 않는 낱말이 있으면 다른 소주제다.
+   * 모든 후보가 소주제 아래에 있으면(과정별 모집 인원 등) 가를 수 없으므로 건드리지 않는다. */
+  const HEAD_GENERIC = ['기본', '유의', '주의', '참고', '기타', '공통', '일반', '주요', '세부', '상세', '전체', '추가', '필수', '중요', '사항', '개요', '요약', '내용', '정보', '안내', '관련', '알림', '수강', '이수', '취득', '등록'];
+  function markSideTopics(env, an, d, ask, scored) {
+    const flat = env.flat;
+    const vKeys = new Set(an.facets.filter(f => FACET_ASKS_VALUE.has(String(f.key).split(':')[0])).map(f => 'f:' + f.key));
+    if (!vKeys.size) return;
+    const cand = scored.filter(x => x.why.some(w => w.sure && vKeys.has(w.k)));
+    if (cand.length < 2) return;
+    const qN = flat(String(env.askQ || env.rawQ || '') + ' ' + String(env.normQ || '')), tN = flat(d.title || '');
+    const known = new Set(HEAD_GENERIC);
+    for (const w of FACET_WORDS) known.add(w);
+    for (const w of (an.words || [])) known.add(w);
+    for (const w of ask.strong) known.add(w);
+    for (const w of ask.weak) known.add(w);
+    for (const [, alts] of (an.saidOf || [])) for (const a of alts) if (a && a.length >= 2) known.add(a);
+    const byLen = [...known].filter(w => w && w.length >= 2).sort((a, b) => b.length - a.length);
+    const explained = tok => {
+      if (tok.length < 2 || /^[\d.]+$/.test(tok) || qN.includes(tok) || tN.includes(tok)) return true;
+      let left = tok;
+      for (const w of byLen) if (left.includes(w)) left = left.split(w).join('');
+      return left.length <= 1;
+    };
+    const headOf = a => a.label || (((a.end - a.i) >= 2 && a.value && a.value.length <= 60) ? a.value : '');
+    const foreign = it => {
+      for (let a = it.parent; a; a = a.parent) {
+        const h = String(headOf(a)).replace(/[(（\[][^)）\]]*[)）\]]/g, ' ');
+        const toks = h.split(/[^가-힣A-Za-z0-9]+/).map(flat).filter(t => t.length >= 2);
+        if (toks.some(t => !explained(t))) return true;
+      }
+      return false;
+    };
+    // 질문이 짚은 낱말이 이름표나 윗제목에 있는 묶음은 물은 것이다
+    const named = x => x.why.some(w => w.k[0] === 't' && w.sure && w.v >= 1.4);
+    const side = cand.filter(x => !named(x) && foreign(x.it));
+    if (!side.length || side.length === cand.length) return;
+    for (const x of side) {
+      x.side = true;
+      for (const w of x.why) { w.v *= 0.4; w.lab = false; }
+      x.v = x.base + x.why.reduce((a, w) => a + w.v, 0);
+    }
+  }
   function pickBlocks(env, an, d, parsed, ask, budget, dbg) {
     const flat = env.flat;
     const docsAsked = an.facets.some(f => f.key === 'docs');
@@ -1057,13 +1171,14 @@
       if (it.label && R_ATTACH_LABEL.test(it.label) && !docsAsked) continue;
       const raw = it.kind === 'para' ? it.value : parsed.lines.slice(it.i, it.end).join(' ');
       const rawHead = (it.kind === 'para' || it.end - it.i <= 8) ? raw : parsed.lines.slice(it.i, it.i + 8).join(' ');   // 이름표가 약속한 값은 항목 앞쪽에 있어야 한다(큰 묶음 끝에 우연히 든 값은 치지 않는다)
-      const own = it.label + ' ' + it.value;
+      // 표의 한 행은 끝 칸까지가 그 행의 내용이다(일정표의 '주요 내용' 칸처럼 값 칸 뒤에 이어지는 칸)
+      const own = it.label + ' ' + it.value + ((it.kind === 'row' && it.end - it.i <= 4 && it.bodyStart < it.end) ? ' ' + parsed.lines.slice(it.bodyStart, it.end).join(' ') : '');
       const labelN = flat(it.label), ownN = flat(own), blockN = flat(raw);
       let ancN = ''; for (let a = it.parent; a; a = a.parent) ancN += ' ' + flat(a.label);
       const why = [];                                                   // { k: 열쇠, v: 점수, sure: 확실히 답했는가 }
       for (const t of ask.strong) {
-        if (labelN && labelN.includes(t)) why.push({ k: 't:' + t, v: 3 * (0.6 + 0.4 * Math.min(1, t.length / labelN.length)), sure: true, lab: true });   // 이름표가 그 낱말뿐일수록 높게
-        else if (ownN.includes(t)) why.push({ k: 't:' + t, v: 1.4, sure: true });
+        if (labelN && labelN.includes(t)) why.push({ k: 't:' + t, v: 3 * (0.6 + 0.4 * Math.min(1, t.length / labelN.length)), sure: true, lab: true, own: true });   // 이름표가 그 낱말뿐일수록 높게
+        else if (ownN.includes(t)) why.push({ k: 't:' + t, v: 1.4, sure: true, own: true });
         else if (ancN.includes(t)) why.push({ k: 't:' + t, v: 2.0, sure: true });
         else if (blockN.includes(t)) why.push({ k: 't:' + t, v: 0.7, sure: false });
       }
@@ -1078,7 +1193,12 @@
           const num = FACET_NUMERIC[f.key];
           why.push({ k: 'f:' + f.key, v: 2.5 + ((fq.get(f.key) && labelN.includes(fq.get(f.key))) ? 1.2 : 0) + ((num && num.test(rawHead)) ? 0.8 : 0), sure: true, lab: true });   // 질문에 쓴 말이 이름표에 그대로 있으면 더 높게
         }
-        else if (f.line.test(own) && (!need || need.test(own))) why.push({ k: 'f:' + f.key, v: f.lineW, sure: f.lineW >= 1 || named });   // 질문이 짚은 이름의 항목이면 그 줄의 값이 곧 답이다
+        else if (f.block && it.end - it.i <= f.block && f.line.test(raw)) why.push({ k: 'f:' + f.key, v: f.lineW, sure: true, front: !!f.front });   // 질문의 서술 표현이 그대로 적힌 작은 묶음
+        else if (f.line.test(own) && (!need || need.test(own))) {
+          // 수를 물은 질문(몇 팀, 몇 명, 몇 회)에서 질문이 짚은 낱말과 물은 값이 한 줄에 함께 있으면 그 줄이 답이다. 낱말만 맞고 값이 없는 이름표보다 앞세운다
+          const both = FACET_COUNTS.has(String(f.key).split(':')[0]) && why.some(w => w.k[0] === 't' && w.sure && w.own);
+          why.push({ k: 'f:' + f.key, v: both ? Math.max(f.lineW, 2.5) : f.lineW, sure: f.lineW >= 1 || named });   // 질문이 짚은 이름의 항목이면 그 줄의 값이 곧 답이다
+        }
         else if (small && f.line.test(raw) && hasVal) why.push({ k: 'f:' + f.key, v: f.lineW * 0.5, sure: false });
       }
       // '최대', '이상' 같은 말만 맞은 항목은 고르지 않는다
@@ -1094,6 +1214,7 @@
       if (v < 1.0) continue;
       scored.push({ it, v, base, why, size: it.end - it.i });
     }
+    markSideTopics(env, an, d, ask, scored);
     scored.sort((a, b) => (b.v - a.v) || (a.size - b.size) || (a.it.i - b.it.i));
     if (dbg) dbg.blocks = scored.slice(0, 8).map(x => x.v.toFixed(1) + ' ' + (x.it.kind === 'row' ? '행 ' : x.it.kind === 'para' ? '줄 ' : '') + (x.it.label || x.it.value).slice(0, 26) + ' (' + x.size + '줄) ' + x.why.map(w => w.k + (w.sure ? '' : '?')).join(','));
     const hot = s => { const n = flat(s); let h = 0; for (const t of ask.strong) if (n.includes(t)) h += 2; for (const f of an.facets) if (f.line.test(s)) h += 1; return h; };
@@ -1128,7 +1249,7 @@
       if (seenText.has(key)) continue;
       seenText.add(key);
       if (!picked.length) first = v0;
-      picked.push({ it, text, v: x0.v, keys: x0.why.filter(w => w.sure).map(w => w.k) });
+      picked.push({ it, text, v: x0.v, keys: x0.why.filter(w => w.sure).map(w => w.k), front: x0.why.some(w => w.front) });
       for (const w of x0.why) if (w.sure) covered.add(w.k);
       // 묶음째 보여 주면 그 안의 다른 항목이 덮는 것도 덮은 것으로 친다
       if (it !== x0.it) for (const y of scored) if (y.it.i >= it.i && y.it.i < it.end) for (const w of y.why) if (w.sure && (w.lab || w.k[0] === 't')) covered.add(w.k);
@@ -1142,6 +1263,7 @@
       const k = sets.findIndex((s, i) => sets.every((o, j) => j === i || (o.size < s.size && [...o].every(x => s.has(x)))));
       if (k > 0) picked.unshift(picked.splice(k, 1)[0]);
     }
+    { const fi = picked.findIndex(p => p.front); if (fi > 0) picked.unshift(picked.splice(fi, 1)[0]); }   // 질문의 서술 표현이 그대로 적힌 묶음이 맨 앞
     return { picked, covered, used };
   }
 
@@ -1450,6 +1572,11 @@
       const part = partOf(own, b.text, '공지 내용');
       const up = upOf(b);
       if (up && part.tag === cleanTag(own)) { if (up.length + part.tag.length <= 30) part.tag = up + ' ' + part.tag; else part.text = '(' + up + ') ' + part.text; }
+      else if (!up && b.it.label && b.it.parent && part.tag === cleanTag(own)) {
+        // 윗제목이 이름표로 끝나는 한 낱말이면(우수활동장학금 아래 표의 '장학금' 행) 윗제목이 더 또렷한 이름이다
+        const P = b.it.parent, pn = cleanTag(cleanHeading(P.label || (P.value && P.value.length <= 20 ? P.value : ''))).trim();
+        if (pn && pn.length <= 20 && !/\s/.test(pn) && flat(pn) !== flat(own) && flat(pn).endsWith(flat(own))) part.tag = pn;
+      }
       return part;
     });
     const shown = t => { const n = flat(t).slice(0, 36); return n.length >= 8 && parts.concat(blockParts).some(b => flat(b.text).includes(n)); };
@@ -1602,6 +1729,28 @@
     return { parts, ids };
   }
 
+  /* 글이 올라온 때로 좁힌 목록의 답. 첫 문장은 엔진이 센 범위와 건수 그대로 쓰고, 공지마다 올라온 날과 신청 기간을 붙인다 */
+  function composePosted(env, an, raw, cards, total) {
+    const show = cards.slice(0, LIST_MAX);
+    let lead = String(raw.answer || '').replace(/\s*최신순으로 보여 드려요\.?/, '').trim();
+    const dept = an.P && an.P.dept;
+    if (dept && !lead.includes(dept)) lead = lead.replace('에 올라온', '에 ' + dept + '에서 올린');
+    if (!lead) lead = '찾은 공지는 ' + total + '건이에요.';
+    lead += total > show.length ? ' 최신순으로 먼저 ' + show.length + '건을 보여 드려요.' : /최신순/.test(lead) ? '' : ' 최신순이에요.';
+    const parts = [{ tag: '', text: lead }];
+    const ids = [];
+    show.forEach((c, i) => {
+      const d = env.agent.byId.get(c.id); if (!d) return;
+      const p = c.period;
+      let t = '‘' + c.title + '’ ' + env.A.fmt(d.date, env.today) + ' 게시';
+      if (p && p.text) t += ', ' + (perLabel(p.label) || '신청 기간') + ' ' + p.text;
+      if (c.status && c.status.label && p && p.text) t += ' (' + c.status.label + ')';
+      parts.push({ tag: String(i + 1), text: t });
+      ids.push(d.id);
+    });
+    return { parts, ids };
+  }
+
   // ───────── 전체 흐름 ─────────
   const SKIP_KINDS = new Set(['refuse', 'hello', 'contact']);
   const LIST_MAX = 12;                                                  // 목록 답에 싣는 공지 수
@@ -1702,12 +1851,26 @@
       else if (docs.length >= 2) {
         const cards = await env.buildCards(docs.slice(0, LIST_MAX), env.normQ);
         if (cards.length >= 2) {
-          const out = composeList(env, an, cards, docs.length + (rawL.more || 0), (raw.intent && raw.intent.topic) || an.P.topic || '');
+          // '공모전 중 신청 가능한 거'의 '중', '가운데'는 주제 낱말이 아니다
+          const out = composeList(env, an, cards, docs.length + (rawL.more || 0), String((raw.intent && raw.intent.topic) || an.P.topic || '').replace(/\s+(?:중에서|중에|중|가운데서|가운데)\s*$/, ''));
           return Object.assign({}, res, { kind: 'found', answer: joinParts(out.parts), answerParts: out.parts, sourceIds: out.ids, cards, near: [], reader: Object.assign({ mode: 'list' }, dbg || {}) });
         }
       } else if (docs.length === 1) only = docs;
-      else env.listZero = { topic: String((raw.intent && raw.intent.topic) || an.P.topic || '').replace(/(?:\s*(?:신청|접수|지원|참가|참여|등록|제출|모집)?\s*(?:돼|되나요?|되니|되는지|됩니까|가능해|가능한가요?|가능한지|가능|할\s*수\s*있[가-힣]*|해도\s*돼|받아|받나요?|하나요?|해요?|중이야|중인가요?|중))+\s*$/, '').trim() };
+      else env.listZero = { topic: String((raw.intent && raw.intent.topic) || an.P.topic || '').replace(/(?:\s*(?:신청|접수|지원|참가|참여|등록|제출|모집)?\s*(?:돼|되나요?|되니|되는지|됩니까|가능해|가능한가요?|가능한지|가능|할\s*수\s*있[가-힣]*|해도\s*돼|받아|받나요?|하나요?|해요?|중이야|중인가요?|중|가운데서|가운데))+\s*$/, '').trim() };
     } else if (raw && raw.kind === 'list' && an.P.time && an.P.time !== 'open' && !emptyRange) return keep('목록(다른 시간 조건)');
+    // 글이 올라온 때로 좁힌 목록('이번 달에 올라온 장학금 공지', '교무팀에서 지난주에 올린 공지')도 목록이 답이다. 항목(기간, 방법 등)을 함께 물었으면 공지 하나를 읽는다
+    else if (raw && raw.kind === 'list' && an.P.post && !an.P.time && !an.facets.length && Array.isArray(raw.cards) && raw.cards.length >= 1 && !emptyRange) {
+      let rawL = raw;
+      if (raw.more > 0) { try { const r2 = await env.agent.askLazy(env.normQ, { today: env.today, hm: env.hm, listMax: LIST_MAX }); if (r2 && r2.kind === 'list' && Array.isArray(r2.cards) && r2.cards.length >= raw.cards.length) rawL = r2; } catch (_) { rawL = raw; } }
+      const docs = rawL.cards.map(c => env.agent.byId.get(c && c.id)).filter(Boolean);
+      if (docs.length >= 2) {
+        const cards = await env.buildCards(docs.slice(0, LIST_MAX), env.normQ);
+        if (cards.length >= 2) {
+          const out = composePosted(env, an, rawL, cards, docs.length + (rawL.more || 0));
+          return Object.assign({}, res, { kind: 'found', answer: joinParts(out.parts), answerParts: out.parts, sourceIds: out.ids, cards, near: [], reader: Object.assign({ mode: 'posted' }, dbg || {}) });
+        }
+      } else if (docs.length === 1) only = docs;
+    }
     // 0건인 날짜 범위 목록: 날짜 말고 다른 것(방법, 장소, 서류 등)을 물었을 때만 공지 하나를 찾아 답한다
     const factAsked = an.facets.some(f => f.key !== 'when' && f.key !== 'limit');
     if (emptyRange && !factAsked && !/방학/.test(env.rawQ)) return keep('날짜 범위 목록 0건');
@@ -1786,6 +1949,6 @@
     });
   }
 
-  const api = { refine, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, stageSelfRow, sideTail };
+  const api = { refine, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, stageSelfRow, markSideTopics, sideTail, targetFacet };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauReader = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -192,6 +192,40 @@ const QUESTIONS = [
     srv2.close();
   }
 
+  // 8. 질문 글에 적은 기준 날짜: 심사용 API는 question 하나만 받으므로 날짜는 질문에 적는 수밖에 없다
+  const TODAY = '2027-01-12';
+  const BASIS = [
+    ['2026년 10월 1일 기준으로 학사공지에서 받는 중인 장학금 알려줘', '2026-10-01', '학사공지에서 받는 중인 장학금 알려줘'],
+    ['12월 20일 기준 일반공지에서 현재 신청 가능한 교내 공모전 알려줘', '2026-12-20', '일반공지에서 현재 신청 가능한 교내 공모전 알려줘'],
+    ['일반공지에서 신청 가능한 공모전 알려줘 (2026.10.1. 기준)', '2026-10-01', '일반공지에서 신청 가능한 공모전 알려줘'],
+    ['2026-10-01 기준 신청 가능한 장학금', '2026-10-01', '신청 가능한 장학금'],
+    ['10/1 기준으로 장학금 뭐 있어?', '2026-10-01', '장학금 뭐 있어?'],
+    ['10월 1일(목) 현재 신청 가능한 공모전 알려줘', '2026-10-01', '신청 가능한 공모전 알려줘'],
+    ['2026년 10월 1일 시점에 신청 가능한 공모전 알려줘', '2026-10-01', '신청 가능한 공모전 알려줘'],
+    ['오늘이 2026년 10월 1일이라면 신청 가능한 공모전 뭐 있어?', '2026-10-01', '신청 가능한 공모전 뭐 있어?'],
+    ['오늘은 10월 1일이야. 지금 신청 가능한 장학금 알려줘', '2026-10-01', '지금 신청 가능한 장학금 알려줘'],
+    ['기준일은 2026년 10월 1일이야. 장학금 뭐 있어?', '2026-10-01', '장학금 뭐 있어?'],
+    ['1월 20일 기준 신청 가능한 장학금', '2027-01-20', '신청 가능한 장학금'],   // 해가 없으면 오늘에 가장 가까운 해
+  ];
+  for (const [q, date, rest] of BASIS) {
+    const b = core.basisDateOf(q, TODAY);
+    ok(b && b.date === date && b.rest === rest, '기준 날짜 읽기: ' + q + ' → ' + JSON.stringify(b));
+  }
+  // 마감 조건, 게시일, 날짜가 아닌 수, 없는 날짜는 기준 날짜가 아니다
+  for (const q of ['10월 1일까지 신청 가능한 공모전 알려줘', '10월 1일에 올라온 공지 알려줘', '성적 기준이 어떻게 돼?', '평점 3.5 기준으로 장학금 받을 수 있어?',
+    '수업일수 2/3 기준으로 출석 인정돼?', '2월 30일 기준 공모전 알려줘', '오늘 기준 신청 가능한 공모전', '2026학년도 2학기 기준으로 수강신청 최대 학점', '오늘 10월 1일까지 마감인 공모전 알려줘', '2026년 10월 1일 기준']) {
+    ok(core.basisDateOf(q, TODAY) === null, '기준 날짜 아님: ' + q + ' → ' + JSON.stringify(core.basisDateOf(q, TODAY)));
+  }
+  // 질문에 적은 날짜로 물은 답은 as_of로 물은 답과 같다. as_of를 따로 주면 그것이 먼저다
+  for (const q of [QUESTIONS[4], QUESTIONS[5]]) {
+    const viaText = await core.answerQuestion({ question: '2026년 12월 1일 기준으로 ' + q });
+    const viaArg = await core.answerQuestion({ question: q, as_of: '2026-12-01' });
+    ok(viaText.as_of === viaArg.as_of && viaText.answer === viaArg.answer && viaText.sources.join() === viaArg.sources.join(), '질문에 적은 날짜 = as_of: ' + q);
+    ok(/^2026-12-01 /.test(viaText.as_of), '기준일이 그 날짜 ' + viaText.as_of);
+    const both = await core.answerQuestion({ question: '2026년 12월 1일 기준으로 ' + q, as_of: D, time: T });
+    ok(both.as_of === D + ' ' + T + ' KST', 'as_of를 주면 그것이 먼저 ' + both.as_of);
+  }
+
   if (fails.length) console.log('실패:\n - ' + fails.slice(0, 30).join('\n - '));
   console.log('SUMMARY ask_api_test pass=' + pass + ' fail=' + fail + ' xfail=0 xpass=0');
   process.exit(fail ? 1 : 0);
