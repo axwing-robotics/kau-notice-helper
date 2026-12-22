@@ -12,7 +12,7 @@ Environment=KAU_MCP_HOST=127.0.0.1
 Environment=KAU_MCP_RATE_PER_MIN=60
 Environment=KAU_ASOF_SNAPSHOT=0
 Environment=TZ=Asia/Seoul
-ExecStart=/opt/node/bin/node --max-old-space-size=320 /opt/kau/app/mcp/server.js --http 8795
+ExecStart=/opt/node/bin/node --max-old-space-size=240 /opt/kau/app/mcp/server.js --http 8795
 ExecStartPost=-/bin/bash /opt/kau/app/worker/deploy/aws/warm.sh
 Restart=always
 RestartSec=2
@@ -20,7 +20,6 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-MemoryHigh=420M
 MemoryMax=520M
 CPUQuota=100%
 

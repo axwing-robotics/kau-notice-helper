@@ -328,6 +328,8 @@ def _role(label, line):
         return "other"  # '수강신청 및 변경 불가: 3. 10.'처럼 이름표에 불가가 있으면 신청 구간이 아니다(신청기간 이름표 제외)
     if RESULT_RE.search(la):
         return "result"
+    if re.search(r"(질의|문의|질문)\s*(접수|응답|등록|기간|기한)", la) and not re.search(r"(신청|모집|원서)", la):
+        return "other"  # '질의 접수 : 10.20 ~ 10.23'은 물어볼 수 있는 기간이지 신청 기간이 아니다
     if re.search(r"(수강료|수업료|등록금|학비)\s*납부", la) and not re.search(r"(신청|접수)\s*(기간|기한)", la):
         return "other"  # 계절학기 '수강료 납부기간'은 수강신청 기간이 아니다
     if re.search(r"(오픈|활성화|배너)", la) and not re.search(r"(기간|기한)", la):
@@ -342,11 +344,22 @@ def _role(label, line):
     la_k = re.sub(r"지원\s*(팀|실|센터|처|과|단|부)", "", la)
     la_k = re.sub(r"지원\s*(조건|자격|대상|서류)", "", la_k) if not re.search(r"(기간|기한|일정|마감)", la_k) else la_k  # '지원자격·지원대상' 같은 조건 이름표 속 '지원'은 신청 신호가 아니다
     if re.search(r"(신청|접수|모집|지원|제출|등록|응모|납부|원서|예약|마감|기한|투표|제안|공모|설문|응답)", la_k):
+        if not re.search(r"(신청|접수|모집|제출|등록|납부|원서|예약|마감|기한)", la_k):
+            # 이름표의 신청 계열 낱말이 '공모전·지원사업·응모작' 같은 이름 속에만 있을 때: 행사 이름이나 심사 단계면 신청 구간이 아니다
+            if re.search(r"(설명회|간담회|오리엔테이션|워크숍|워크샵|시상식|리허설|발대식|수료식)", la):
+                return "event"  # '공모전 참가 예정자 설명회 실시'
+            if re.search(r"심사\s*(기간|일정|일시|일)?$", la):
+                return "result"  # '응모작 심사'
         # "모집 일정" "신청 일시" 등도 신청
         return "apply"
     if EVENT_RE.search(la):
         return "event"
     if re.search(r"(참가|참여)", la):
+        # '참가팀 선발 공지', '참가팀 O.T 실시'처럼 참가자를 뽑은 뒤의 단계는 신청 구간이 아니다
+        if re.search(r"(선발|선정|확정|심사|평가|발표|공지|통보)", la):
+            return "result"
+        if re.search(r"(O\.?T|오티|오리엔테이션|워크숍|워크샵|멘토링|점검|수행|실시)", la, re.I):
+            return "event"
         return "apply"
     # 이름표가 없으면 줄 전체의 단어로
     line_k = re.sub(r"지원\s*(팀|실|센터|처|과|단|부)", "", line)  # 이름표가 없는 줄에서도 부서명 속 '지원'은 뺀다
@@ -395,6 +408,7 @@ def _heading_label(h):
 
 
 GENERIC_LABEL = re.compile(r"^(?:[,\d]*(?:순위|차|회|기|조|군|지망)(?:\(.*\))?|(?:기간|기한|일시|일자|날짜|시간|변경\s*일정|변경\s*후|연장\s*일정|연장\s*기간|연장|변경|정정|조정|~)?)$")
+ENUM_LABEL = re.compile(r"^(?:[가-힣A-Za-z]{0,6}\d{1,2}(?:차|회|기|회차|단계|학기|부|조|주차|라운드)?|(?:상|하)반기|전기|후기|[1-4]분기)$")
 OLD_RE = re.compile(r"(기존|변경\s*전|종전|당초)")
 NEW_RE = re.compile(r"(변경\s*후|변경\s*일정|변경|연장|정정|조정|수정|신규)")
 TITLE_APPLY_RE = re.compile(r"(신청|접수|모집|지원|제출|등록|응모|공모|참가|선발|예약)")
@@ -441,6 +455,36 @@ def _prep_lines(text):
             out[-1] = out[-1] + " " + l
         else:
             out.append(l)
+    return out
+
+
+_CT_HEAD0 = re.compile(r"^(?:구분|항목|내용|일정|단계|절차|구분\s*/\s*일정)$")
+_CT_SAME = re.compile(r"^(?:변경\s*없음|변동\s*없음|동일|좌동|상동|해당\s*없음|미정|[-–])$")
+_CT_DATE = re.compile(r"^[~∼～'’]?\s*(?:20\d{2}\s*[.\-/년]\s*\d|\d{1,2}\s*[./월]\s*\d)")
+
+
+def _change_table(lines):
+    """'구분 / 변경 전 / 변경 후' 머리글 다음에 '이름표, 바뀌기 전 값, 바뀐 뒤 값'이 석 줄씩 이어지는 풀린 표를
+    '이름표 | 바뀌기 전 값 | 바뀐 뒤 값' 한 줄로 되돌린다(뒤 단계의 변경 전·후 칸 읽기가 그대로 쓰인다)."""
+    out, i, n = [], 0, len(lines)
+    sq = lambda x: re.sub(r"\s+", "", x.strip())
+    while i < n:
+        if i + 5 < n and _CT_HEAD0.match(sq(lines[i])):
+            h1, h2 = lines[i + 1].strip(), lines[i + 2].strip()
+            if (COL_OLD_RE.match(h1) and COL_NEW_RE.match(h2)) or (COL_NEW_RE.match(h1) and COL_OLD_RE.match(h2)):
+                rows, j = [], i + 3
+                while j + 2 < n:
+                    lab, v1, v2 = lines[j].strip(), lines[j + 1].strip(), lines[j + 2].strip()
+                    d1, d2 = bool(_CT_DATE.match(v1)) and len(v1) <= 60, bool(_CT_DATE.match(v2)) and len(v2) <= 60
+                    if not (2 <= len(lab) <= 24) or _CT_DATE.match(lab) or " | " in lab or not (d1 or d2) or not ((d1 or _CT_SAME.match(v1)) and (d2 or _CT_SAME.match(v2))):
+                        break
+                    rows.append("%s | %s | %s" % (lab, v1, v2)); j += 3
+                if rows:
+                    out.append("%s | %s | %s" % (lines[i].strip(), h1, h2))
+                    out.extend(rows)
+                    i = j
+                    continue
+        out.append(lines[i]); i += 1
     return out
 
 
@@ -500,6 +544,21 @@ def _labelish(s):
     return bool(_KW.search(s))
 
 
+def _hdr_key(s):
+    s = s.strip()
+    return re.sub(r"\s+", "", s) if len(s) <= 9 else s
+
+
+_SECTION_HEAD = re.compile(r"^(?:[※■□◆◇○●▶☞]|\d{1,2}\s*[.)]\s*[가-힣]|[가-하]\s*[.)]\s*[가-힣]|-{5,})")
+
+
+def _rowish(s):
+    s = s.strip()
+    if not (2 <= len(s) <= 40) or s.startswith(_BULLET) or re.search(r"[.다요함음니]\s*$", s):
+        return False
+    return not (re.search(r"\d{1,2}\s*[./월]\s*\d", s) or _date_only(s))
+
+
 def _link_labels(lines):
     """표가 줄 단위로 풀려 '이름표 줄 다음 줄에 날짜'(또는 날짜 줄 다음 줄에 이름표) 순서로 나온 경우 한 줄 '이름표: 날짜'로 합친다.
     머리글에 '일정'이 '구분·세부내용'보다 앞서면 날짜가 먼저인 표로 본다."""
@@ -507,11 +566,12 @@ def _link_labels(lines):
     date_first = False
     while i < n:
         ln = lines[i].strip()
-        # 머리글 묶음 탐지
-        if ln in _HDR_DATE or ln in _HDR_LABEL:
+        hk = _hdr_key(ln)
+        # 머리글 묶음 탐지('일 정', '내 용'처럼 글자를 띄어 쓴 머리글도 같은 것으로 본다)
+        if hk in _HDR_DATE or hk in _HDR_LABEL:
             j, hdr = i, []
-            while j < n and (lines[j].strip() in _HDR_DATE or lines[j].strip() in _HDR_LABEL or lines[j].strip() == "비고"):
-                hdr.append(lines[j].strip()); j += 1
+            while j < n and (_hdr_key(lines[j]) in _HDR_DATE or _hdr_key(lines[j]) in _HDR_LABEL or _hdr_key(lines[j]) == "비고"):
+                hdr.append(_hdr_key(lines[j])); j += 1
             if len(hdr) >= 2:
                 di = min([k for k, h in enumerate(hdr) if h in _HDR_DATE] or [99])
                 li = min([k for k, h in enumerate(hdr) if h in _HDR_LABEL] or [99])
@@ -535,9 +595,12 @@ def _link_labels(lines):
                 out.append("%s: %s" % (lab, ln))
                 i += 1
                 continue
+        if date_first and not _date_only(ln) and (len(ln) > 60 or _SECTION_HEAD.match(ln)):
+            date_first = False  # 표가 끝나고 새 문단이 시작됐다
         if _date_only(ln) and date_first and i + 1 < n:
             nxt = re.sub(r"^[ㆍ·•\-]\s*", "", lines[i + 1].strip())
-            if _labelish(nxt) and not re.search(r"공고\s*$", nxt):
+            # 이름표 낱말이 없는 설명 줄('예선 진출팀 선발')도, 바로 다음 줄이 다시 날짜면 이 날짜의 설명이다(날짜와 설명이 번갈아 오는 표)
+            if (_labelish(nxt) or (_rowish(nxt) and i + 2 < n and _date_only(lines[i + 2].strip()))) and not re.search(r"공고\s*$", nxt):
                 out.append("%s: %s" % (nxt, ln))
                 i += 2
                 continue
@@ -552,11 +615,12 @@ def extract(body, base_date, title=""):
     title_apply = bool(TITLE_APPLY_RE.search(title_n))
     periods = []
     seen = set()
-    lines = _link_labels(_zip_columns(_prep_lines(text)))
+    lines = _link_labels(_zip_columns(_change_table(_prep_lines(text))))
     ctx = []  # 최근 이름표 후보 줄(날짜 없는 줄)
     prev_pc, prev_dated = None, False  # 바로 앞 줄과 그 줄에 날짜가 있었는지(날짜 없는 짧은 줄이 '소제목'이 될 수 있다)
     title_survey = bool(re.search(r"(설문|조사|수요|만족도|응답)", title_n))
     colhdr = None  # '구분 | 변경 전 | 변경 후' 같은 표 머리글의 칸 번호 -> 'old'|'new'
+    sec_hd = None  # 가장 최근의 날짜 없는 줄이 신청 소제목('■접수기간')이면 그 이름. 날짜 줄이 이어지는 동안만 살아 있다
     for li, ln in enumerate(lines):
         line = ln
         next_ln = lines[li + 1].strip() if li + 1 < len(lines) else ""
@@ -575,11 +639,13 @@ def extract(body, base_date, title=""):
             if not re.search(r"\d", pc):
                 ctx.append(pc[:40]); ctx = ctx[-6:]
                 prev_pc, prev_dated = pc, False
+                sec_hd = _heading_label(pc)
                 continue
             toks = scan_line(pc, base_date)
             if not toks:
                 ctx.append(pc[:40]); ctx = ctx[-6:]
                 prev_pc, prev_dated = pc, False
+                sec_hd = _heading_label(pc)
                 continue
             prev_pc, prev_dated = pc, any(t["k"] in ("date", "month", "dayonly") for t in toks)
             line_old = False
@@ -611,8 +677,12 @@ def extract(body, base_date, title=""):
                     # 변경 전·후 표: '접수기간 | 2026.08.10.(월) ~ 2026.08.31.(월) | ~ 2026.09.09.(수)'처럼 칸마다 이름표는 첫 칸이고, 칸 번호가 머리글의 '변경 전/변경 후'를 정한다
                     _ci = pc[:it["pos"]].count(" | ")
                     _c0 = pc.split(" | ")[0].strip()
-                    if _ci in colhdr and 2 <= len(_c0) <= 24 and _role(re.sub(r"\s+", "", _c0), _c0) == "apply":
-                        label, lab_ns, role, rel, via = _c0, re.sub(r"\s+", "", _c0), "apply", colhdr[_ci], "cols"
+                    if _ci in colhdr and 2 <= len(_c0) <= 24:
+                        _rc0 = _role(re.sub(r"\s+", "", _c0), _c0)
+                        if _rc0 == "apply":
+                            label, lab_ns, role, rel, via = _c0, re.sub(r"\s+", "", _c0), "apply", colhdr[_ci], "cols"
+                        else:
+                            label, lab_ns, role = _c0, re.sub(r"\s+", "", _c0), _rc0  # 신청 줄이 아닌 줄('응모작 심사', '결과발표')도 첫 칸이 이름표다
                 if (role == "other" or (role == "event" and not ("(" in lab_ns and EVENT_RE.search(lab_ns)))) and head_line and GENERIC_LABEL.match(lab_ns) and it["form"] in ("range", "deadline"):
                     # '□ 2026 비전캐프 참여자 수요조사' 다음 줄의 '▫ 기 간 : ...', '8. 서류제출 마감' 다음 줄의 '□ 2025.09.07(일) 자정까지'처럼
                     # 이름표가 없거나 '기간'만 있는 날짜 줄은 바로 위의 짧은 소제목이 신청·접수·제출 계열이면 그 소제목을 이름표로 물려받는다
@@ -622,6 +692,11 @@ def extract(body, base_date, title=""):
                         _role2 = _role(re.sub(r"\s+", "", _lab2), pc)
                         if _role2 == "apply":
                             label, lab_ns, role, via = _lab2, re.sub(r"\s+", "", _lab2), "apply", "heading"
+                if role == "other" and via is None and sec_hd and it["form"] in ("range", "deadline") and ENUM_LABEL.match(lab_ns):
+                    # '■접수기간' 아래 '시즌1 : 8.12 ~ 9.22', '시즌2 : 9.1 ~ 9.22'처럼 갈래 이름만 붙은 날짜 줄들은 위 소제목의 구간이다
+                    _lab3 = (sec_hd + " " + label).strip()
+                    if _role(re.sub(r"\s+", "", _lab3), pc) == "apply":
+                        label, lab_ns, role, via = _lab3, re.sub(r"\s+", "", _lab3), "apply", "heading"
                 if role in ("other", "event") and it["form"] in ("range", "deadline") and (GENERIC_LABEL.match(lab_ns) or re.search(r"일정\s*계획|일정$|진행일정", lab_ns)) and isinstance(it.get("stop"), int):
                     # '일정 계획 : 10.28(수) ~ 11.18(수) 참가신청서 및 아이디어 제안서 접수 / 11.23(월) ~ 12.1(화) 서면심사'처럼 이름표가 날짜 뒤에 붙는 한 줄 일정:
                     # 날짜 바로 뒤 구(다음 날짜·'/'·'|'까지)가 '~ 접수·신청·모집'으로 끝나고 심사·발표·선정·결과·평가가 없으면 신청 기간이다

@@ -67,10 +67,16 @@
     let ap = (pool || (doc.per || []).filter(p => p.role === 'apply' && (p.end || p.start)))
       .filter(p => p.form !== 'month' || (p.lc && isStrongLabel(p.label)))
       .filter(p => !(R_COUNT_LABEL.test(p.label || '') && !R_PERIODISH_LABEL.test(p.label || '')))
+      .filter(p => !(R_QUERY_LABEL.test(p.label || '') && !/(신청|모집|원서)/.test(p.label || ''))) // '질의 접수 : 10.20 ~ 10.23'은 물어볼 수 있는 기간이지 신청 기간이 아니다
       .map(untilFilled);
     // 제목이 신청·모집 공지처럼 보이지 않는데 낮은 확신(표 구조 추측)으로만 뽑힌 날짜는 신청기간으로 쓰지 않는다(예: '비타민 데이 안내'의 운영 기간)
     if (!pool && !R_APPLY_T.test(applyTitle(doc)) && !R_ACAD_T.test(doc.title || '')) { const sp = ap.filter(p => p.src === 'title' || (p.conf === 'high' && isStrongPeriod(p))); ap = sp.length ? sp : ap.filter(isEnrollPeriod); } // 제목이 신청형이 아니면 '신청기간·접수기간' 같은 이름표가 붙은 구간만 신청으로 본다(성적 확인 안내 속 '이의신청' 일정 같은 것을 제외)
-    if (ap.some(p => p.rel === 'new')) ap = ap.filter(p => p.rel !== 'old'); // '기존 일정/변경 일정'이 함께 있으면 변경 후만
+    if (ap.some(p => p.rel === 'new')) { // '기존 일정/변경 일정'이 함께 있으면 변경 후만
+      const olds = ap.filter(p => p.rel === 'old' && p.start && p.end);
+      ap = ap.filter(p => p.rel !== 'old');
+      // 변경 후 칸에 늘어난 날만 적은 표(변경 전 7.10 ~ 7.20, 변경 후 7.20 ~ 7.26): 접수는 끊기지 않고 이어지므로 시작일은 변경 전 것을 잇는다
+      if (olds.length) ap = ap.map(p => { if (p.rel !== 'new' || !p.start || !p.end) return p; const o = olds.find(x => x.label === p.label && x.start < p.start && x.end >= p.start && x.end <= p.end); return o ? Object.assign({}, p, { start: o.start, start_time: o.start_time || null }) : p; });
+    }
     ap = narrowApply(doc, ap);
     // 같은 마감일인데 하나는 '~12/16까지'(시작 없음)이고 다른 하나는 시작일까지 있으면 시작일이 있는 쪽만 둔다
     return ap.filter(p => p.start || !ap.some(q => q !== p && q.start && q.end === p.end));
@@ -86,7 +92,8 @@
   const isStrongLabel = l => { l = l || ''; return ((STRONG_LABEL.test(l) || STRONG_EXTRA.test(l)) && !WEAK_LABEL.test(l)) || COORD_LABEL.test(l); };
   // 2단계(동사형 이름표): '온라인 심리검사 신청 : 10.1 ~ 10.18', '참가신청 : ~ 10.28 17:00까지', '지원서 접수 : 7.13 ~ 8.2'처럼 이름표가 신청 행위로 끝나고 날짜(구간·마감)가 콜론 바로 뒤에 오는 줄.
   // 1단계 이름표가 하나도 없을 때만 쓴다. 문장 속 날짜(콜론 뒤에 설명이 끼는 줄)나 하루짜리 날짜는 시작일인지 마감일인지 알 수 없어 제외한다
-  const VERB_LABEL = /(신청|접수|예약)\s*$|(지원|신청|참가|응모|원서)서?\s*(접수|제출)\s*$/;
+  const VERB_LABEL = /(신청|접수|예약)\s*$|(지원|신청|참가|응모|원서)서?\s*(접수|제출)\s*$|(참가|참여|참가자|참가팀|사전)\s*등록\s*$/;
+  const R_QUERY_LABEL = /(질의|문의|질문)\s*(접수|응답|등록|기간|기한)/;
   const NOT_VERB_LABEL = /(이의|수강|취소)\s*(신청|접수|예약)\s*$/; // 이의신청·수강신청·취소신청은 본 신청이 아니다(룩비하인드를 쓰지 않는 것은 오래된 브라우저에서도 스크립트가 깨지지 않게 하기 위함)
   const isVerbPeriod = p => !!p.lc && !!p.end && (p.form === 'range' || p.form === 'deadline') && VERB_LABEL.test(p.label || '') && !NOT_VERB_LABEL.test(p.label || '') && (!WEAK_LABEL.test(p.label || '') || /(참가|지원|응모|입학)\s*(신청|원서)/.test(p.label || ''));
   // 제목이 신청형이 아닌 안내(예: '편입생 오리엔테이션 실시 안내')의 '나. 수강 신청 : 2026. 2. 24.(화) 14:00 ~ 25.(수) 16:00'처럼 '수강 신청 :' 이름표 뒤에 신청 구간이 바로 오는 줄:
@@ -110,10 +117,20 @@
     const add = ap.filter(q => q.start && q.end && q.start < q.end && !r.includes(q) && r.some(p => !p.start && p.end === q.end));
     return add.length ? r.concat(add) : r;
   }
+  // '공모기간 4.22 ~ 9.30'과 '접수기간 9.1 ~ 9.30'을 따로 적은 글: 접수는 접수기간에만 받으므로 그것을 감싸는 공모·모집 기간은 신청 구간에서 뺀다
+  const R_OUTER_L = /^(공모|모집)(기간|일정)$/, R_INNER_L = /^(접수|신청|제출|응모)(기간|기한|일정)$/;
+  const bareLabel = p => String(p.label || '').replace(/[^가-힣]/g, '');
+  function innerWindow(list) {
+    const inner = list.filter(p => p.start && p.end && R_INNER_L.test(bareLabel(p)));
+    if (!inner.length) return list;
+    const out = list.filter(p => !(p.start && p.end && R_OUTER_L.test(bareLabel(p)) && inner.some(q => q.start > p.start && q.end <= p.end)));
+    return out.length ? out : list;
+  }
   function narrowApply0(doc, ap) {
     if (ap.length < 2) return ap;
     // '접수기간 재연장·연장' 공지: 마감이 가장 늦은 구간이 바뀐 신청기간이다
-    if (/연장/.test(doc.title) && ap.every(p => p.end)) { const pool = ap.filter(p => !WEAK_LABEL.test(p.label || '')); const base = pool.length ? pool : ap; const mx = base.reduce((m, p) => (p.end > m.end ? p : m), base[0]); return base.filter(p => p.end === mx.end); } // 납부·수강 같은 다른 단계 구간은 연장된 '신청 마감'으로 보지 않는다
+    // '연장기간', '변경 후'라고 적힌 구간이 있으면 그것만 본다(같은 글의 주차별 일정표 같은 다른 구간에 밀리지 않게)
+    if (/연장/.test(doc.title) && ap.every(p => p.end)) { const neu = ap.filter(p => p.rel === 'new' && !WEAK_LABEL.test(p.label || '')); const pool = neu.length ? neu : ap.filter(p => !WEAK_LABEL.test(p.label || '')); const base = pool.length ? pool : ap; const mx = base.reduce((m, p) => (p.end > m.end ? p : m), base[0]); return base.filter(p => p.end === mx.end); } // 납부·수강 같은 다른 단계 구간은 연장된 '신청 마감'으로 보지 않는다
     const tm = String(doc.title).match(/[~∼～]\s*(\d{1,2})\s*[\/.]\s*(\d{1,2})/);
     if (tm) {
       const md = String(+tm[1]).padStart(2, '0') + '-' + String(+tm[2]).padStart(2, '0');
@@ -121,7 +138,7 @@
       if (hit.length) return hit;
     }
     const strong = ap.filter(p => p.form !== 'month' && isStrongLabel(p.label));
-    if (strong.length) return strong;
+    if (strong.length) return innerWindow(strong);
     const strongMonth = ap.filter(p => isStrongLabel(p.label));
     if (strongMonth.length) return strongMonth;
     const verb = ap.filter(isVerbPeriod);
