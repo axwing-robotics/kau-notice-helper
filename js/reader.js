@@ -429,6 +429,8 @@
     if (only && only.length) { for (const d of only) stage1.push(scoreTitle(env, an, d, 0)); }
     else { const cands = collectCandidates(env, an, res, raw); for (const [id, c] of cands) { const sc = scoreTitle(env, an, env.agent.byId.get(id), c.prior); sc.deep = c.deep; stage1.push(sc); } }
     if (an.board) { const inBoard = stage1.filter(x => x.d.board === an.board); if (inBoard.length) stage1 = inBoard; }
+    // 목록으로 물은 질문이 교내·교외를 짚었으면 그 범위의 글만 후보로 둔다
+    if (env.scopeOnly) stage1 = stage1.filter(x => x.d && scopeFits(env, env.scopeOnly, x.d));
     stage1.sort((a, b) => b.s - a.s);
     const scored = stage1.filter((sc, i) => i < 60 || sc.deep || (only && only.length)).map(sc => scoreFull(env, an, sc));
     const byScore = (a, b) => (b.s - a.s) || String(b.d.date).localeCompare(String(a.d.date));
@@ -440,6 +442,7 @@
       let added = 0;
       for (const sc of scored.slice(0, 3)) for (const x of env.info.sameTopic(sc.d, 3)) {
         if (have.has(x.id) || !(x.date > sc.d.date) || x.date > env.today || (an.board && x.board !== an.board)) continue;
+        if (env.scopeOnly && !scopeFits(env, env.scopeOnly, x)) continue;
         have.add(x.id); added++;
         scored.push(scoreFull(env, an, scoreTitle(env, an, x, 0)));
       }
@@ -462,6 +465,11 @@
     if (!(only && only.length) && (an.applyQ || an.statusQ || an.facets.some(f => f.key === 'when')) && top.st && top.st.state === 'closed' && !R_RESULT_Q.test(env.rawQ)) {
       const live = scored.filter(x => x !== top && x.st && (x.st.state === 'open' || x.st.state === 'upcoming') && x.titleHit >= top.titleHit && x.titleShare >= top.titleShare - 0.05 && x.lit >= top.lit && top.s - x.s <= 0.1)[0];
       if (live) top = live;
+    }
+    // 질문이 교내·교외를 짚었을 때: 제목이 같은 만큼 맞는 글 가운데 그 범위의 글이 먼저다
+    if (!(only && only.length) && !env.scopeOnly && an.P && an.P.scope && !scopeFits(env, an.P.scope, top.d)) {
+      const inScope = scored.filter(x => x !== top && scopeFits(env, an.P.scope, x.d) && x.titleHit >= top.titleHit && x.titleShare >= top.titleShare - 0.05 && x.lit >= top.lit && top.s - x.s <= 0.1)[0];
+      if (inScope) top = inScope;
     }
     // 같은 글이 여러 게시판에 올라가 있으면 일반공지·학사공지 쪽을 쓴다(질문이 게시판을 말했으면 그 게시판)
     const twins = (env.info.byKey.get(env.info.tAll.get(top.d.id)) || []).filter(x => x.id !== top.d.id && x.date <= env.today && Math.abs(dnumOf(x.date) - dnumOf(top.d.date)) <= 3);
@@ -1269,7 +1277,7 @@
       if (multiRel && multiRel.includes('now') && multiRel.includes('future')) lead = day + ' 기준, ' + T + ' 공지는 지금 신청할 수 있어요. 신청 기간이 여럿으로 나뉘어 있으니 아래 날짜를 확인해 주세요.';
       else lead = statusLead(T, st, (multiRel || !card.status) ? null : card.status.days, day, (String((card.status && card.status.label) || '').match(/^접수 중 · ([^·]+?)\s*(?:·|$)/) || [])[1]);
     }
-    const zero = env.listZero ? day + ' 기준, ' + (an.board ? an.board + '에서 ' : '') + '지금 신청할 수 있는 ' + (env.listZero.topic ? '‘' + env.listZero.topic + '’ ' : '') + '공지는 찾지 못했어요. ' : '';
+    const zero = env.listZero ? day + ' 기준, ' + (an.board ? an.board + '에서 ' : '') + '지금 신청할 수 있는 ' + (scopeWord(env, an) ? scopeWord(env, an) + ' ' : '') + (env.listZero.topic ? '‘' + env.listZero.topic + '’ ' : '') + '공지는 찾지 못했어요. ' : '';
     if (mode === 'status' && !lead) {
       // 신청을 받는 글이 아니거나(결과, 행사 안내 등) 신청 기간을 읽지 못한 글
       lead = zero ? zero + '가장 가까운 공지는 ' + T + '예요.' : day + ' 기준, ' + T + ' 공지에서는 신청 기간을 찾지 못했어요.';
@@ -1369,12 +1377,38 @@
     return { parts, ids: [d.id], found, nBlocks: blocks.length, applyLike, mode, covered: [...covered] };
   }
 
+  /* 질문이 교내·교외를 짚었으면 답 첫 문장에 그 말을 되받는다 */
+  function scopeWord(env, an) {
+    const sc = an && an.P && an.P.scope; if (!sc) return '';
+    const q = String(env.rawQ || '');
+    return sc === 'in' ? ((q.match(/교내|학내|본교/) || ['교내'])[0]) : ((q.match(/교외|외부|학교\s*밖/) || ['학교 밖'])[0]).replace(/\s+/g, ' ');
+  }
+  const scopeFits = (env, sc, d) => !sc || !env.A.scopeOf || (sc === 'in' ? env.A.scopeOf(d) === 'in' : env.A.scopeOf(d) !== 'in');
+
+  /* 제목에서 질문의 주제 낱말 바로 뒤에 다른 일(참관, 관람, 운영진 모집, 설명회 등)이 붙은 글은 그 주제 자체를 신청받는 공지가 아니다.
+   * '공모전'을 물었을 때 '○○ 공모전 참관자 모집', '○○ 공모전 Staff 모집'을 목록에서 빼는 데 쓴다 */
+  const R_SIDE_TAIL = /^[\s\]\)」』”"'’]*(?:의\s*)?(?:staff|스태프|스탭|운영\s*요원|운영진|서포터즈|참관|관람|방청|청중|설명회|심사\s*위원|평가\s*위원)/i;
+  function sideNotice(env, an, d) {
+    const t = String((d && d.title) || '');
+    let found = false;
+    for (const g of an.groups) {
+      if (!(g.known && g.said && !g.aux)) continue;
+      for (const x of g.terms) {
+        if (x[1] < 0.85 || !x[0] || x[0].length < 2) continue;
+        let i = -1;
+        while ((i = t.indexOf(x[0], i + 1)) >= 0) { if (!R_SIDE_TAIL.test(t.slice(i + x[0].length))) return false; found = true; }
+      }
+    }
+    return found;
+  }
+
   function composeList(env, an, cards, total, topicLabel) {
     const day = env.A.fmt(env.today, env.today);
     const show = cards.slice(0, LIST_MAX);
     const howMax = show.length > 5 ? 90 : 130;                          // 건수가 많으면 신청 방법을 짧게
     const where = an.board ? an.board + '에서 ' : '';
-    const parts = [{ tag: '', text: day + ' 기준, ' + where + '지금 신청할 수 있는 ' + (topicLabel ? '‘' + topicLabel + '’ ' : '') + '공지는 ' + total + '건이에요.' + (total > show.length ? ' 먼저 ' + show.length + '건을 보여 드려요.' : '') }];
+    const sw = scopeWord(env, an);
+    const parts = [{ tag: '', text: day + ' 기준, ' + where + '지금 신청할 수 있는 ' + (sw ? sw + ' ' : '') + (topicLabel ? '‘' + topicLabel + '’ ' : '') + '공지는 ' + total + '건이에요.' + (total > show.length ? ' 먼저 ' + show.length + '건을 보여 드려요.' : '') }];
     const ids = [];
     show.forEach((c, i) => {
       const d = env.agent.byId.get(c.id); if (!d) return;
@@ -1412,7 +1446,7 @@
       if (!d || !d.date || d.date > env.today || dnumOf(d.date) < lim) continue;
       if (an.board ? d.board !== an.board : !(d.board === '일반공지' || d.board === '학사공지')) continue;
       if (env.A.isResultNotice && env.A.isResultNotice(d)) continue;
-      if (an.P.scope && env.A.scopeOf) { const sc = env.A.scopeOf(d); if ((an.P.scope === 'in' && sc === 'out') || (an.P.scope === 'out' && sc === 'in')) continue; }
+      if (an.P.scope && env.A.scopeOf) { const sc = env.A.scopeOf(d); if ((an.P.scope === 'in' && sc !== 'in') || (an.P.scope === 'out' && sc === 'in')) continue; }   // 교내를 물으면 교내로 확인된 글만
       let st = null;
       try { st = env.A.statusAt(d, env.today, env.hm); } catch (_) { st = null; }
       if (!st || st.state !== 'open' || stale(env, d)) continue;
@@ -1447,7 +1481,12 @@
     env.info = corpusInfo(env);
     const an = analyze(env);
     const dbg = env.debug ? { gterms: an.groups.map(g => g.terms.map(t => t[0] + (t[1] === 1 ? '' : ':' + t[1])).join(',')), groups: an.groups.map(g => g.label + ':' + g.w.toFixed(2) + (g.known ? '' : '?') + (g.said ? '' : '~') + (g.aux ? '+' : '')), facets: an.facets.map(f => f.key), statusQ: an.statusQ, words: an.words, via: env.via || '' } : null;
-    const keep = why => { if (dbg) { dbg.kept = why; return Object.assign({}, res, { reader: dbg }); } return res; };
+    // 교내·교외를 짚은 목록 질문인데 그 범위에서 접수 중인 공지가 없을 때의 답. 범위가 다른 공지를 끌어오지 않는다
+    const zeroScoped = why => {
+      const text = env.A.fmt(env.today, env.today) + ' 기준, ' + (an.board ? an.board + '에서 ' : '') + '지금 신청할 수 있는 ' + scopeWord(env, an) + ' ' + (env.listZero.topic ? '‘' + env.listZero.topic + '’ ' : '') + '공지는 찾지 못했어요.';
+      return Object.assign({}, res, { kind: 'list0', answer: text, answerParts: [{ tag: '', text }], sourceIds: [], cards: [], near: [], unpostedTarget: null, allClosedOnly: false, clarifyChoices: undefined, reader: Object.assign({ mode: 'list0', kept: why || '' }, dbg || {}) });
+    };
+    const keep = why => { if (env.listZero && env.scopeOnly) return zeroScoped(why); if (dbg) { dbg.kept = why; return Object.assign({}, res, { reader: dbg }); } return res; };
     let raw = env.raw || null;
     if (!raw) { try { raw = await env.agent.askLazy(env.normQ, { today: env.today, hm: env.hm }); } catch (_) { raw = null; } }
     if (dbg && raw) dbg.raw = raw.kind + ' 카드 ' + ((raw.cards || []).map(c => c && c.id).join(',')) + (raw.more ? ' 외 ' + raw.more : '') + (raw.noOpen ? ' noOpen' : '') + ' time=' + (an.P.time || '') + ' topic=' + (an.P.topic || '');
@@ -1456,11 +1495,12 @@
     let only = null;
     if (raw && an.P.time === 'open' && an.statusQ && (raw.kind === 'list' || raw.kind === 'list0' || raw.noOpen)) {
       let rawL = raw;
+      env.scopeOnly = (an.P && an.P.scope) || '';
       // 엔진이 앞의 몇 건만 돌려줬으면 남김없이 다시 받는다(하나라도 빠지면 틀린 답이다)
       if (raw.kind === 'list' && raw.more > 0) { try { const r2 = await env.agent.askLazy(env.normQ, { today: env.today, hm: env.hm, listMax: LIST_MAX * 2 }); if (r2 && r2.kind === 'list' && Array.isArray(r2.cards)) rawL = r2; } catch (_) { rawL = raw; } }
       const all = ((rawL.kind === 'list' && Array.isArray(rawL.cards)) ? rawL.cards : []).map(c => env.agent.byId.get(c && c.id)).filter(Boolean);
-      const docs = all.filter(d => !stale(env, d));
-      for (const d of literalOpen(env, an)) if (!docs.some(x => x.id === d.id)) docs.push(d);
+      const docs = all.filter(d => !stale(env, d) && scopeFits(env, env.scopeOnly, d) && !sideNotice(env, an, d));
+      for (const d of literalOpen(env, an)) if (!docs.some(x => x.id === d.id) && !sideNotice(env, an, d)) docs.push(d);
       // 질문이 짚은 이름(대학, 프로그램 등)이 제목에 든 글이 목록 밖에 따로 있으면 목록 대신 그 글 하나로 답한다
       let named = false;
       if (docs.length && an.groups.length) {
@@ -1489,7 +1529,15 @@
     if (!an.groups.length && !only) return keep('주제 낱말 없음');
     const pk = pickPrimary(env, an, res, raw, only);
     if (!pk) return keep('후보 없음');
-    const top = pk.top;
+    let top = pk.top;
+    // 교내·교외로 좁혀 물었는데 접수 중인 공지가 없을 때 곁들이는 글: 주제가 똑같이 맞는 글 가운데 곧 열릴 글, 없으면 가장 최근에 끝난 글
+    // (범위를 짚은 질문은 '교내 공모전'처럼 종류를 묻는 것이라 제목의 다른 낱말 수로 가까움을 따지지 않는다)
+    if (env.listZero && env.scopeOnly && !only && top.st && top.st.state === 'closed') {
+      const same = pk.scored.filter(x => x.titleHit >= top.titleHit && x.cover >= top.cover - 0.001 && top.s - x.s <= 0.25 && x.st && x.st.period && x.st.period.end);
+      const up = same.filter(x => x.st.state === 'upcoming').sort((a, b) => String(a.st.period.start || a.st.period.end).localeCompare(String(b.st.period.start || b.st.period.end)))[0];
+      const cl = same.filter(x => x.st.state === 'closed').sort((a, b) => String(b.st.period.end).localeCompare(String(a.st.period.end)))[0];
+      if (up || cl) top = up || cl;
+    }
     if (dbg && env.debugId) { const w = pk.scored.find(x => x.d.id === env.debugId); dbg.wanted = w ? (pk.scored.indexOf(w) + 1) + '위 ' + w.s.toFixed(3) + ' c' + w.cover.toFixed(2) + ' e' + w.extra.toFixed(2) + ' a' + w.adj.toFixed(2) + ' hit' + w.titleHit + ' per[' + w.per.map(v => v.toFixed(1)).join(',') + ']' : '후보에 없음'; }
     if (dbg) dbg.cands = pk.scored.slice(0, 6).map(x => x.d.id + ' ' + x.s.toFixed(3) + ' c' + x.cover.toFixed(2) + ' e' + x.extra.toFixed(2) + ' a' + x.adj.toFixed(2) + ' ' + ((x.st && x.st.state) || '-') + ' | ' + x.d.date + ' ' + String(x.d.title).slice(0, 44));
     if (!only) {

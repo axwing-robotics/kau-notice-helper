@@ -347,8 +347,8 @@
     contact: /(문의|연락처|담당|☎|전화|tel|02-\d|031-\d|@)/i,
     benefit: /(혜택|상금|시상|지원금|장학금|금액|비용|상품|\d+\s*만\s*원|포상|인센티브|\d+\s*원)/,
   };
-  const SCOPE_IN = /교내|우리\s*학교|학교\s*(내|에서\s*하는|안)/;
-  const SCOPE_OUT = /교외|외부|다른\s*(기관|학교)/;
+  const SCOPE_IN = /교내|학내|본교|우리\s*학교|학교\s*(?:내|안)(?=\s|에서|의|$)|학교\s*(?:에서|가)\s*(?:하는|여는|주최|주관|개최)/;
+  const SCOPE_OUT = /교외|외부(?!인)|학교\s*밖|다른\s*(?:기관|학교)|타\s*기관/;
 
   const STRIP = [
     /일반\s*공지\s*(에서|의|중\s*에서|에|에는)?/g, /학사\s*공지\s*(에서|의|중\s*에서|에|에는)?/g, /장학\s*(\/\s*대출)?\s*공지\s*(에서|의|중\s*에서|에)?/g, /행사\s*공지\s*(에서|의|중\s*에서|에)?/g,
@@ -369,7 +369,8 @@
     /마감\s*(임박|곧)\s*(한|인)?/g, /곧\s*(?:마감|종료)\s*(되는|하는|인)?/g, /(이번\s*(주|달)|이\s*달(?:\s*말)?|금주|이번주|오늘|내일\s*모레|내일|모레|글피)\s*(안\s*(?:으\s*로|에)?|중\s*(?:으\s*로|에)?|까지|에(?:는)?)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
     /(지금|현재|오늘|요즘|아직|이번\s*(주|달)|이달|금주|다음\s*주|차주)\s*/g,
     /(알려\s*줘요?|알려\s*주세요|알려\s*주라|찾아\s*줘요?|찾아\s*주세요|보여\s*줘요?|뭐\s*있어요?|뭐\s*있니|뭐\s*있나요|있어요?|있나요|있을까요?|궁금해요?|궁금한데|좀|혹시)/g,
-    /(교내|교외|우리\s*학교|학교\s*내)\s*(의|에서)?/g,
+    /(교내|교외|학내|본교|우리\s*학교|학교\s*(?:내|안|밖)(?=\s|에서|의|$)|외부(?!인)|다른\s*(?:기관|학교)|타\s*기관)(?:\s*(?:기관|단체|곳))?(?:\s*(?:재학생|학부생|학생)\s*(?:대상|전용))?\s*(?:의|에서|이|가)?(?:\s*(?:하는|여는|주최\s*하는|주관\s*하는|개최\s*하는))?/g,
+    /학교\s*(?:에서|가)\s*(?:하는|여는|주최\s*하는|주관\s*하는|개최\s*하는)/g,
     /(?:^|\s)(관련\s*)?(공지|공지사항|신청\s*공지|글|게시물|게시글|것|거|중에|중에서|전부|전체|모두|목록|리스트)(?=\s|$|을|를|이|가|은|는)/g, /\s*졌(어요?|나요?|대요?|다던데|는지)\s*$/g,
   ];
   const NEG_SYN = [['장학금', '장학생'], ['계절학기', '계절수업'], ['멘토링', '멘토']];
@@ -438,6 +439,8 @@
       if (lm2) t.limit = Math.max(1, Math.min(20, lm2[1] ? +lm2[1] : KOR_NUM[lm2[2]]));
     }
     t.scope = SCOPE_OUT.test(raw) ? 'out' : SCOPE_IN.test(raw) ? 'in' : '';
+    // 교내·교외로 좁혀서 무엇이 있는지 묻는 말('교내 공모전 뭐 있어')은 지금 신청할 수 있는 것을 묻는 목록 질문으로 읽는다
+    if (!t.time && t.scope && /뭐\s*(?:가\s*)?있|뭐\s*뭐|어떤\s*(?:게|것이|것들이)\s*있|무슨\s*[가-힣]{2,8}\s*(?:이|가)?\s*있|목록|리스트/.test(raw)) t.time = 'open';
     t.facets = Object.keys(FACETS).filter(k => FACETS[k].test(raw));
     t.dept = '';
     if (deptList && deptList.length) {
@@ -507,25 +510,116 @@
   function maskForLog(q) { return KM.maskPII(q, { keepPublic: true }); } // 학교 번호(02-300-xxxx)는 공개 번호라 남긴다
 
   // ───────── 주최 기관, 교내/교외 ─────────
-  const R_INTERNAL = /(한국항공대|항공대|KAU|본교|학생지원팀|미래교육혁신원|교수학습센터|대학혁신|산학협력단|대학일자리|새내기성공센터|[가-힣]+(학과|학부|대학)\s*$)/i;
+  /* 공지가 우리 학교 학생을 대상으로 한 일인지(in), 학교 밖까지 열린 일인지(out)를 공지에 적힌 말로 가른다. 가를 말이 없으면 ''.
+   * 보는 순서: ① 제목의 '교내·교외' ② 대상·자격 줄의 본교 학생 ③ 학교가 주최 ④ 대상·자격 줄의 나머지 ⑤ 학교 시스템으로 받는 접수 ⑥ 본문에 적힌 대상 ⑦ 학교 밖 주최 ⑧ 문의처 ⑨ 제목의 학교 이름과 부서 머리말
+   * 공지 번호나 행사 이름으로 가르지 않는다. */
+  let UNITS = [];                                                        // 공지를 올린 학교 부서 이름. makeAgent가 말뭉치의 부서 값으로 채운다
+  const flatS = s => String(s || '').replace(/[\s·ㆍ・.\-_\/]+/g, '');
+  function setUnits(names) {
+    const out = new Set();
+    for (const n of names || []) { const f = flatS(n); if (f.length >= 4 && /(팀|센터|원|단|실|처|소|관)$/.test(f) && !/^\d/.test(f)) out.add(f); }
+    UNITS = [...out];
+  }
+  const R_OURS_WORD = /한국항공대|항공대|KAU|본교|우리\s*대학|우리\s*학교|총학생회|동아리연합회/i;
+  const isOurs = s => { if (R_OURS_WORD.test(s)) return true; const f = flatS(s); return UNITS.some(u => f.includes(u)); };
   function organizer(doc) {
     const b = doc.body || '';
-    const m = b.match(/(?:주최\s*[\/·]\s*주관|주최|주관|주최기관|주관기관|시행)\s*[:：]\s*([^\n]{2,60})/);
+    let m = b.match(/(?:주최\s*[\/·ㆍ\-,및]\s*주관|주최|주관|주최기관|주관기관|시행)\s*[:：]\s*([^\n]{2,60})/);
+    if (m) return m[1].replace(/\s+/g, ' ').trim();
+    m = b.match(/([^\n.,()「」『』"“”]{2,40}?)\s*(?:이|가|에서)\s*(?:주최|주관)\s*(?:하고|하는|하며|하여|한\s)/);   // 문장으로 적힌 꼴: '○○부가 주최하고 ○○재단이 주관하는'
     return m ? m[1].replace(/\s+/g, ' ').trim() : '';
   }
-  function scopeOf(doc) {
+  const OUR_S = '(?:본교|교내|우리\\s*대학교?|우리\\s*학교|한국항공대학교|한국항공대|항공대학교|항공대|KAU)';
+  const STU_S = '(?:재학생|재\\s*\\(?\\s*휴\\s*\\)?\\s*학생|학부생|휴학생|대학원생|대학생(?!활)|재적생|재학\\s*중|신입생|새내기|학우|구성원)';
+  const R_AUD_OURS = new RegExp(OUR_S + '[^\\n]{0,14}?' + STU_S, 'i');                       // '본교 학부 및 대학원 재학생'처럼 사이에 말이 낄 수 있다
+  // 학교 밖까지 열린 대상. '공과대학 재학생'은 학교 안 단과대학이라 걸리지 않게, 앞에 다른 글자가 붙지 않은 '대학'만 본다
+  const R_AUD_OPEN = /전국|전\s*국민|국민|대한민국|일반인|일반부|시민|도민|주민|청소년|청년|만\s*\d+\s*세|\d+\s*세\s*(?:이상|이하|미만|부터|[~∼\-])|\d\s*년제|국내\s*외?\s*대학|타\s*대학|각\s*대학|회원교|회원\s*대학|컨소시엄|참여\s*대학|소속\s*대학|(?<![가-힣])대학(?:교)?\s*(?:에\s*)?(?:재학|재\s*\(\s*휴\s*\)\s*학|휴학|학부생|소속)|대학\s*\(\s*원\s*\)\s*생|대학생(?!활)|고등학생|중\s*·?\s*고|재직자/;
+  const R_AUD_PLAIN = /재학생|학부생|휴학생|재적생|새내기|신입생|학우/;
+  const R_AUD_LABEL = /^(?:[가-힣A-Za-z·\s]{0,8}?)(?:대\s*상|자\s*격)(?:자)?\s*(?:[:：]\s*(.*))?$/;                // '참가 대상 : …', '조사대상:', 이름표만 있는 '지원자격'
+  const R_PRIZE = /만\s*원|상금|상장|수여|훈격|시상|\d\s*(?:팀|명|점)\s*$/;
+  const R_IN_SYSTEM = /역량관리시스템|scm\.kau\.ac\.kr|학습역량강화\s*홈페이지/i;
+  const R_OPEN_ANY = /전국\s*(?:의\s*)?대학\s*(?:\(\s*원\s*\)\s*)?생|전국\s*(?:의\s*)?대학(?:교)?\s*(?:에\s*)?(?:재학|소속|[·ㆍ,]\s*전문대)|전\s*국민|국민\s*누구나|대한민국\s*국민|만\s*\d+\s*세\s*(?:이상|이하|미만|부터|[~∼\-])|국내\s*외?\s*대학(?:교)?\s*(?:\(\s*원\s*\)\s*)?(?:생|재학|및|소속)/;
+  const R_RELAY = /(?:다고|라고)\s*(?:하니|하오니|합니다|하므로)|홍보\s*(?:협조\s*)?요청/;
+  const R_CONTACT_LABEL = /문\s*의|연\s*락\s*처|담\s*당|접수처|제출처|e-?mail|이메일|메일|전화/i;
+  const stripLead = s => String(s || '').replace(/^[\s\-\*○●◦▶▷■□▫▪◆◇◯※ㅇ❍·•ㆍ]+/, '').replace(/^(?:\(?\d{1,2}[.)]|[가-하][.)]|[①-⑳])\s*/, '').trim();
+  // 대상·자격 줄의 내용. 이름표만 있는 줄이면 아래 세 줄까지(다음 이름표 줄 앞까지) 읽는다
+  function audienceText(doc) {
+    const L = String(doc.body || '').split('\n').map(stripLead);
+    const out = [];
+    for (let i = 0; i < L.length; i++) {
+      const m = L[i].match(R_AUD_LABEL);
+      if (!m) continue;
+      const inline = (m[1] || '').trim();
+      if (inline) { if (!R_PRIZE.test(inline)) out.push(inline); continue; }
+      let n = 0;
+      for (let j = i + 1; j < L.length && n < 3; j++) {
+        const t = L[j]; if (!t) continue;
+        if (/^[^:：]{1,14}[:：]/.test(t) || R_AUD_LABEL.test(t)) break;      // 다음 이름표 줄
+        if (R_PRIZE.test(t)) break;                                         // 상 이름으로 쓰인 '대상' 아래의 인원·상금 칸
+        out.push(t); n++;
+      }
+    }
+    return out.join('\n');
+  }
+  // 문의처에 적힌 메일과 전화가 학교 것인가(in), 학교 밖 것뿐인가(out)
+  function contactSide(doc) {
+    const L = String(doc.body || '').split('\n');
+    let ours = false, others = false;
+    for (let i = 0; i < L.length; i++) {
+      if (!R_CONTACT_LABEL.test(L[i])) continue;
+      const t = L[i] + ' ' + (L[i + 1] || '');
+      for (const m of t.matchAll(/[\w.+\-]+@((?:[\w\-]+\.)+[a-z]{2,})/gi)) { if (/(^|\.)kau\.ac\.kr$/i.test(m[1])) ours = true; else others = true; }
+      for (const m of t.matchAll(/0\d{1,2}[\s.)\-]{1,2}\d{3,4}[\s.\-]\d{4}/g)) { if (/^02[\s.)\-]{1,2}(?:300|2075)[\s.\-]/.test(m[0])) ours = true; else others = true; }
+    }
+    return ours ? 'in' : others ? 'out' : '';
+  }
+  const scopeMemo = new WeakMap();
+  function scopeInfo(doc) {
+    if (!doc || typeof doc !== 'object') return ['', ''];
+    const hit = scopeMemo.get(doc); if (hit && hit.b === doc.body && hit.u === UNITS) return hit.v;
+    const v = scopeCalc(doc); scopeMemo.set(doc, { b: doc.body, u: UNITS, v });
+    return v;
+  }
+  function scopeCalc(doc) {
+    const title = String(doc.title || ''), body = String(doc.body || '');
+    // ① 제목에 교내·교외가 그대로 적힌 글
+    const tIn = /교내/.test(title), tOut = /교외/.test(title);
+    if (tIn !== tOut) return [tIn ? 'in' : 'out', '제목'];
+    // ② 대상·자격 줄에 본교 학생이 적힌 글
+    const aud = audienceText(doc);
+    if (aud && R_AUD_OURS.test(aud)) return ['in', '대상 줄에 본교 학생'];
+    // ③ 학교가 주최·주관하는 일
     const org = organizer(doc);
     if (org) {
-      if (R_INTERNAL.test(org)) return 'in';
-      // 제목 머리말([항공드론 혁신융합대학] 등)의 낱말이 주최 기관 이름에 들어 있으면 학교 안 조직의 공지로 본다
-      const tag = (doc.title.match(/^\s*\[([^\]]+)\]/) || [])[1] || '';
-      if (tag.split(/\s+/).some(w => w.length >= 4 && org.includes(w))) return 'in';
-      return 'out';
+      if (isOurs(org)) return ['in', '주최가 학교'];
+      const tag0 = (title.match(/^\s*\[([^\]]+)\]/) || [])[1] || '';   // 제목 머리말([항공드론 혁신융합대학] 등)의 낱말이 주최 기관 이름에 들어 있으면 학교 안 조직의 공지로 본다
+      if (tag0.split(/\s+/).some(w => w.length >= 4 && org.includes(w))) return ['in', '주최가 머리말 조직'];
     }
-    if (/한국항공대|항공대|\bKAU\b/i.test(doc.title)) return 'in';
-    if (/^\[(학생지원팀|미래교육혁신원|교수학습센터|대학혁신)/.test(doc.title)) return 'in';
-    return '';
+    // ④ 대상·자격 줄의 나머지 꼴
+    if (aud) {
+      if (R_AUD_OPEN.test(aud)) return ['out', '대상 줄이 학교 밖까지'];
+      if (R_AUD_PLAIN.test(aud)) return ['in', '대상 줄에 재학생'];
+      if (/누구나/.test(aud)) return ['out', '대상 줄이 누구나'];
+    }
+    // ⑤ 학교 시스템으로 접수
+    if (R_IN_SYSTEM.test(body)) return ['in', '학교 시스템 접수'];
+    // ⑥ 본문과 제목에 적힌 대상
+    if (R_AUD_OURS.test(body)) return ['in', '본문에 본교 학생'];
+    if (R_OPEN_ANY.test(title + '\n' + body)) return ['out', '본문에 학교 밖 대상'];
+    // ⑦ 학교 밖 기관이 주최·주관하는 일, 다른 곳의 일을 전하는 말투('…하고 있다고 하니', '홍보 요청')
+    if (org) return ['out', '주최가 학교 밖'];
+    if (R_RELAY.test(body)) return ['out', '다른 곳의 일을 전하는 글'];
+    // ⑧ 문의처
+    const cs = contactSide(doc);
+    if (cs) return [cs, cs === 'in' ? '문의처가 학교' : '문의처가 학교 밖'];
+    // ⑨ 제목의 학교 이름, 학교 부서 머리말
+    if (/한국항공대|항공대|\bKAU\b/i.test(title)) return ['in', '제목에 학교 이름'];
+    const tag = (title.match(/^\s*\[([^\]]+)\]/) || [])[1] || '';
+    if (tag && (isOurs(tag) || (doc.dept && flatS(doc.dept).length >= 4 && flatS(tag).includes(flatS(doc.dept))))) return ['in', '제목 머리말이 학교 부서'];
+    return ['', ''];
   }
+  const scopeOf = doc => scopeInfo(doc)[0];
+  const scopeWhy = doc => scopeInfo(doc)[1];
 
   // ───────── 근거 문장 ─────────
   function bodyLines(doc) {
@@ -608,6 +702,7 @@
     for (const d of docs) if (d.dept && d.dept.length >= 2) deptSet.add(d.dept);
     if (contacts && !Array.isArray(contacts)) for (const k of Object.keys(contacts)) if (k.length >= 2) deptSet.add(k);
     const deptList = [...deptSet].sort((a, b) => b.length - a.length);
+    setUnits(deptList);
 
     // ── 글자 2-gram + P1(b) 공백 무시 3-gram 역색인 BM25 (제목 + 학생 표현 + 메뉴 이름). 엔진 v3 순위와 RRF로 합친다.
     const bgr = s => { const x = KS.norm(s).replace(/\s+/g, ''); const o = []; for (let i = 0; i < x.length - 1; i++) o.push(x.slice(i, i + 2)); return o; };
@@ -1125,13 +1220,14 @@
         // 교내·교외 범위
         let ext = [];
         if (P.scope === 'in') {
-          const inn = ranked.filter(x => scopeOf(x.d) === 'in'), unk = ranked.filter(x => scopeOf(x.d) === ''), out = ranked.filter(x => scopeOf(x.d) === 'out');
-          ext = out; ranked = inn.concat(unk);
-          trace.push({ t: '교내 가리기', d: `주최가 학교로 확인된 ${inn.length}건, 주최 표기가 없어 확인 못 한 ${unk.length}건, 교외 기관 주최 ${out.length}건` });
+          // 교내를 물으면 학교 학생이 대상이거나 학교가 주최한 것으로 확인된 공지만 남긴다. 확인하지 못한 공지는 넣지 않는다
+          const inn = ranked.filter(x => scopeOf(x.d) === 'in');
+          ext = ranked.filter(x => scopeOf(x.d) !== 'in'); ranked = inn;
+          trace.push({ t: '교내 가리기', d: `교내로 확인된 ${inn.length}건을 남기고, 학교 밖이거나 확인하지 못한 ${ext.length}건은 뺐어요` });
         } else if (P.scope === 'out') {
-          const out = ranked.filter(x => scopeOf(x.d) === 'out'), unk = ranked.filter(x => scopeOf(x.d) === '');
-          ranked = out.concat(unk);
-          trace.push({ t: '교외 가리기', d: `교외 기관 주최 ${out.length}건, 주최 미표기 ${unk.length}건(교내 전용 제외)` });
+          const n0 = ranked.length;
+          ranked = ranked.filter(x => scopeOf(x.d) !== 'in');
+          trace.push({ t: '교외 가리기', d: `교내로 확인된 ${n0 - ranked.length}건을 뺀 ${ranked.length}건` });
         }
         const orderAsc = x => P.time === 'upcoming' ? (x.st.days == null ? 1e9 : x.st.days) : P.time === 'past' ? (x.st.days == null ? 1e9 : x.st.days) : (x.st.state === 'rolling' ? 1e8 : (x.st.days == null ? 1e7 : x.st.days));
         const orderDesc = x => x.st.state === 'rolling' ? 1e8 : (x.st.days == null ? 1e7 : -x.st.days);
@@ -1181,7 +1277,7 @@
         if (!cards.length && P.topic && !fakeTopic && P.time !== 'event' && !(P.board && P.board !== '일반공지' && P.board !== '학사공지')) {
           const alt = ask(qClean.replace(/(지금|현재|아직|오늘)\s*/g, ' '), Object.assign({}, opt, { _noTime: true }));
           if (alt && (alt.kind === 'found' || alt.kind === 'near')) {
-            if (P.scope === 'in') alt.cards = (alt.cards || []).filter(c => c.scope !== 'out');
+            if (P.scope === 'in') alt.cards = (alt.cards || []).filter(c => c.scope === 'in');
             else if (P.scope === 'out') alt.cards = (alt.cards || []).filter(c => c.scope !== 'in');
           }
           if (alt && (alt.kind === 'found' || alt.kind === 'near') && alt.cards && alt.cards.length) {
@@ -1386,6 +1482,6 @@
     return { ask, card, statusAt, parseQuery, meta, cover, docs, ix, byId, bm25, fuse };
   }
 
-  const api = { makeAgent, isResultNotice, statusAt, statusLabel, periodText, parseQuery, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtRange, scopeOf, organizer };
+  const api = { makeAgent, isResultNotice, statusAt, statusLabel, periodText, parseQuery, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtRange, scopeOf, scopeWhy, organizer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauAgent = api;
 })(typeof self !== 'undefined' ? self : this);
