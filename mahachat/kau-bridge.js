@@ -180,7 +180,7 @@
     { re: /동아리|학생회|봉사|학생증|학생지원팀/, dept: '학생지원팀', hint: '동아리' },
     { re: /장학/, dept: '학생지원팀', hint: '교내장학' },
     { re: /어학연수|교환학생|유학|국제|해외|산동|외국인|아웃바운드|단기과정|국제교류/, dept: '국제교류팀', hint: '아웃바운드' },
-    { re: /공모전|경진대회|빌더스|비교과|학습|튜터링|멘토링|스피치|미래교육|교수학습/, dept: '미래교육혁신원', hint: '프로그램' },
+    { re: /공모전|경진대회|비교과|학습|튜터링|멘토링|스피치|미래교육|교수학습/, dept: '미래교육혁신원', hint: '프로그램' },
     { re: /창업/, dept: '대학일자리플러스센터', hint: '창업' },
     { re: /취업|진로|채용|인턴|리크루팅|일자리|직무코칭/, dept: '대학일자리플러스센터', hint: '취업 지원' },
     { re: /현장실습/, dept: '현장실습지원센터', hint: '현장실습' },
@@ -619,6 +619,17 @@
       out.push(Object.assign({}, DEFAULT_CONTACT));
     }
     return out;
+  }
+
+  /* 공지 하나를 두고 답할 때의 담당 부서: 그 공지를 올린 부서 하나.
+   * 질문 주제로 고른 부서가 같은 부서면 그 기록(업무별 번호)을 쓰고, 다르면 올린 부서의 기록을 쓴다. 표에 없는 부서는 부서 이름과 대표안내 번호가 나온다. */
+  function contactsForNotice(normQ, card) {
+    const dept = String((card && card.dept) || '').trim();
+    if (!dept) return matchAdvisorContacts({ q: normQ, cards: [card] });
+    const same = function (o) { return o && String(o.dept || '').trim() === dept; };
+    const byTopic = matchAdvisorContacts({ q: dept + ' ' + normQ, cards: [card] }).filter(same);
+    if (byTopic.length) return byTopic.slice(0, 1);
+    return matchAdvisorContacts({ q: dept, cards: [card] }).slice(0, 1);
   }
 
   /* Strict relevance gate so unrelated menus (e.g. 드림디자인칼리지) NEVER leak onto answers */
@@ -2817,6 +2828,16 @@
         debugId: o.readerDebugId || '',
         buildCards: function (docs, q) { return hydrateDocsAndBuildCards(docs, today, hm, q); },
       });
+      // 답 계층이 답을 다시 썼으면 담당 부서 연락처도 그 답이 보여 주는 공지에 맞춘다(처음 고른 공지의 부서가 남지 않게)
+      if (out && out !== res && res.kind !== 'contact' && Array.isArray(out.cards)) {
+        const nq = trace.normQ || normalizeColloquialQuery(rawQ);
+        const lead = out.cards.find(function (c) { return c && c.kind !== 'menu'; });
+        const idsOf = function (list) { return (list || []).map(function (c) { return (c && (c.id || c.url)) || ''; }).join(','); };
+        try {
+          if (out.reader && out.reader.mode === 'single' && lead && lead.dept) out.advisorContacts = contactsForNotice(nq, lead);
+          else if (Array.isArray(res.advisorContacts) && res.advisorContacts.length && idsOf(out.cards) !== idsOf(res.cards)) out.advisorContacts = matchAdvisorContacts({ q: nq, cards: out.cards });
+        } catch (e2) { /* 처음 값을 둔다 */ }
+      }
       return out || res;
     } catch (e) {
       return res;
