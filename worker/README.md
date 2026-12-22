@@ -35,7 +35,7 @@ node mock_server.js                # http://127.0.0.1:8787/  모의 서버(키·
 
 # 다른 터미널에서
 cd ../prototype && python3 -m http.server 8772
-# 브라우저: http://127.0.0.1:8772/index.html?llm=http://127.0.0.1:8787/
+# 브라우저: http://127.0.0.1:8772/classic.html?llm=http://127.0.0.1:8787/
 #   시나리오: ...?llm=http://127.0.0.1:8787/?scenario=fabricated   (normal, fabricated, inject, slow, error500, badjson, toolong, empty)
 ```
 

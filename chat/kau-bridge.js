@@ -1265,7 +1265,7 @@
         parts.push('[현재 신청 가능] 진행 중인 ‘' + openCard.title + '’(' + openCard.period.text + ', ' + openCard.status.label + ')이 아직 마감 전이라서 기간 안에 신청할 수 있어요.');
       }
       if (secondRoundPast) {
-        parts.push('[추가 신청] 추가·2차 신청과 관련된 공지(‘' + secondRoundPast.title + '’)가 있어요. 다만 이번 학기에 추가 신청을 받는지는 공지 요약에 나와 있지 않으니 원문이나 담당 부서(한국장학재단 1599-2000 · 학생지원팀)에서 확인해 주세요.');
+        parts.push('[추가 신청] 추가·2차 신청과 관련된 공지(‘' + secondRoundPast.title + '’)가 있어요. 다만 이번 학기에 추가 신청을 받는지는 공지 요약에 나와 있지 않으니 원문이나 ' + (/장학/.test(q + ' ' + (secondRoundPast.title || '')) ? '한국장학재단(1599-2000), ' : '') + officeCite + '에서 확인해 주세요.');
       } else {
         parts.push('[추가 신청] 기한이 지난 뒤에도 추가로 받는지는 공지 요약에 나와 있지 않아요. 원문이나 담당 부서에 확인해 주세요.');
       }
@@ -1902,7 +1902,7 @@
 
           let cmpAns = '';
           if (topA.id === topB.id && !cmp.wantsOverlapCheck) {
-            cmpAns = '한국항공대 홈페이지에서는 ‘' + cmp.labelA + '’, ‘' + cmp.labelB + '’ 둘 다 같은 안내(‘' + topA.title + '’)에서 함께 다루고 있어서 신청 기간이 같아요.';
+            cmpAns = '한국항공대 홈페이지에서는 ‘' + cmp.labelA + '’, ‘' + cmp.labelB + '’ 둘 다 같은 안내(‘' + topA.title + '’)에서 함께 다루고 있어' + ((topA.period && topA.period.text) ? '서 신청 기간이 같아요.' : '요.');
             mergedCards.slice(0, 2).forEach(function (mc) {
               if (mc.period && mc.period.text) {
                 cmpAns += ' ‘' + mc.title + '’: ' + mc.period.text + ' (' + (mc.status ? mc.status.label : '') + ').';
@@ -1964,7 +1964,7 @@
               }
             } else if (cmp.wantsProcedure) {
               if (menusA[0] && menusB[0] && menusA[0].url !== menusB[0].url) {
-                cmpAns += ' [제도 구분] 한국항공대 홈페이지에서 ‘' + cmp.labelA + '’ 안내는 ‘' + (menusA[0].path || menusA[0].title) + '’ 메뉴에 있고 과목 단위 제도예요. ‘' + cmp.labelB + '’ 안내는 ‘' + (menusB[0].path || menusB[0].title) + '’ 메뉴에 있고 학기 단위 제도예요.';
+                cmpAns += ' [제도 구분] 한국항공대 홈페이지에서 ‘' + cmp.labelA + '’ 안내는 ‘' + (menusA[0].path || menusA[0].title) + '’ 메뉴에, ‘' + cmp.labelB + '’ 안내는 ‘' + (menusB[0].path || menusB[0].title) + '’ 메뉴에 있어요.';
               }
               if (/성적|반영/.test(rawQ)) {
                 cmpAns += ' [규정 확인] 재수강한 과목은 성적을 최고 몇 점까지 받을 수 있는지, 성적표에 어떻게 적히는지는 공지 요약에 나와 있지 않아요. 아래 ‘' + ((menusA[0] && menusA[0].title) || '재수강') + '’ 공식 메뉴나 ' + cmpOfficeCite + '에서 확인해 주세요.';
@@ -2740,7 +2740,8 @@
           const dLbl = (datedRefNotice.period.label ? datedRefNotice.period.label.replace(/[\s:：]+$/, '') : '신청기간');
           refSchedNote = ' [최근 공지] 가장 최근 공지(‘' + (topNotice ? topNotice.title : '') + '’)에서는 신청 기간을 찾지 못했어요. 지난 공지(‘' + datedRefNotice.title + '’) ' + dLbl + ': ' + datedRefNotice.period.text + '.';
         } else if (topNotice) {
-          refSchedNote = ' [최근 공지] ‘' + topNotice.title + '’ 공지가 가장 최근이에요. ' + (topNotice.status ? topNotice.status.label : '마감') + '';
+          const recentLbl = topNotice.status ? String(topNotice.status.label || '') : '마감';
+          refSchedNote = ' [최근 공지] 가장 최근 공지는 ‘' + topNotice.title + '’' + (recentLbl ? ('이고 상태는 “' + recentLbl + '”이에요.') : '이에요.');
         }
         answer = (facetInsight ? (facetInsight + ' ') : '') + '[현재 신청] 지금 신청을 받고 있거나 곧 받을 ‘' + cleanTopicLabel + '’ 공지는 없어요.' + refSchedNote;
       } else if (facetInsight) {
