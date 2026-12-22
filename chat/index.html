@@ -860,6 +860,8 @@
       background: var(--st-soon-bg);
       color: var(--st-soon-fg);
     }
+    /* No value yet, or none that fits: the badge takes no room instead of showing filler words */
+    .sched-live-cnt:empty { display: none; }
 
     .sched-card-title {
       font-size: 0.82rem;
@@ -5085,7 +5087,7 @@
         SCHEDULE_CARDS.forEach(sc => {
           const badgeCls = 'sched-badge-inline' + (sc.tone === 'urgent' ? ' urgent' : sc.tone === 'open' ? ' open' : '');
           const cntCls = 'sched-live-cnt' + (sc.tone === 'urgent' ? ' urgent' : '');
-          const cntNode = el('span', { class: cntCls, id: 'cnt-' + sc.id, text: sc.tone === 'normal' ? '일정 안내' : '오늘 기준' });
+          const cntNode = el('span', { class: cntCls, id: 'cnt-' + sc.id });
 
           schedTrack.appendChild(
             el('button', {
@@ -5104,6 +5106,14 @@
         });
       }
 
+      /* A status label cut to what fits in a schedule card: the whole label, else its first two parts,
+       * else the second part alone ("20일 뒤 시작"). Empty when nothing fits, and the badge then stays hidden. */
+      function shortStatusText(label) {
+        const parts = String(label || '').split(' · ');
+        const tries = [parts.join(' · '), parts.slice(0, 2).join(' · '), parts[1] || ''];
+        return tries.find(t => t && t.length <= 12) || '';
+      }
+
       async function enrichScheduleCounts() {
         if (!window.KauLab || typeof window.KauLab.ask !== 'function') return;
         for (const sc of SCHEDULE_CARDS) {
@@ -5111,12 +5121,12 @@
             const r = await window.KauLab.ask(sc.query, { today: currentDate, hm: currentHm });
             const cntEl = document.getElementById('cnt-' + sc.id);
             if (!cntEl || !r) continue;
-            if (r.kind === 'list') {
+            if (r.kind === 'list' || r.kind === 'list0') {
               const total = (Array.isArray(r.cards) ? r.cards.length : 0) + Number(r.more || 0);
-              cntEl.textContent = total + '건 진행';
+              cntEl.textContent = total > 0 ? (total + '건 진행') : '0건';
+              if (!total) cntEl.classList.remove('urgent');
             } else if (Array.isArray(r.cards) && r.cards[0] && r.cards[0].status && r.cards[0].status.label) {
-              const lbl = String(r.cards[0].status.label);
-              cntEl.textContent = lbl.length <= 12 ? lbl : '바로 확인';
+              cntEl.textContent = shortStatusText(r.cards[0].status.label);
             }
           } catch (_) {}
         }
