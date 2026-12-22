@@ -325,7 +325,12 @@ async function answerQuestion(args) {
 /* 자료를 새로 읽었으면 흔한 꼴의 질문 몇 개를 한 번씩 돌려 둔다(낱말 색인 만들기, 코드 데우기).
  * 답을 저장해 두는 것이 아니다. 자동 갱신 직후나 서버를 다시 띄운 직후의 첫 질문이 느려지지 않게 하려는 것이다.
  * 자료가 그대로면 아무 일도 하지 않는다. 데웠으면 true */
-const WARM_QUESTIONS = ['지금 신청할 수 있는 공지 알려줘', '수강신청 기간 알려줘', '장학금 신청 방법 알려줘'];
+// 목록(범위·게시판·주제), 날짜, 방법, 값(돈, 학점), 단계처럼 길이 서로 다른 꼴을 고루 넣는다
+const WARM_QUESTIONS = [
+  '지금 신청할 수 있는 공지 알려줘', '일반공지에서 지금 신청할 수 있는 교내 대회 알려줘', '학사공지에서 신청 가능한 외부 프로그램 찾아줘',
+  '수강신청 기간 알려줘', '장학금 신청 방법 알려줘', '계절학기 수강료 얼마야', '이번 학기 최대 몇 학점까지 들을 수 있어?', '생활관 입사 신청 언제까지야',
+];
+const WARM_ROUNDS = 2;   // 같은 길을 두 번 지나야 코드가 빨라진다
 let warmedKey = '';
 let warming = null;
 async function warmUp() {
@@ -334,7 +339,10 @@ async function warmUp() {
     const st = await ensureLoaded();
     const key = st.dir + '|' + st.mtimeMs + '|' + st.codeDir;
     if (warmedKey === key) return false;
-    for (const q of WARM_QUESTIONS) { try { await answerQuestion({ question: q }); } catch (_) { /* 데우기 실패는 서비스에 영향을 주지 않는다 */ } }
+    for (let r = 0; r < WARM_ROUNDS; r++) for (const q of WARM_QUESTIONS) {
+      try { await answerQuestion({ question: q }); } catch (_) { /* 데우기 실패는 서비스에 영향을 주지 않는다 */ }
+      await new Promise(done => setImmediate(done));                  // 사이사이 기다리던 진짜 질문이 먼저 지나가게 한다
+    }
     warmedKey = key;
     return true;
   })().finally(() => { warming = null; });
