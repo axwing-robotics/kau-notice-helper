@@ -175,33 +175,39 @@
         radial-gradient(640px 140px at 78% 0%, rgba(56, 189, 248, 0.22), transparent 72%),
         linear-gradient(112deg, var(--kau-navy-deep) 0%, var(--kau-navy) 46%, var(--kau-navy-mid) 82%, #124EB0 100%);
       color: #FFFFFF;
-      padding: 10px 22px 11px;
+      padding: 7px 22px 8px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 6px;
       border-bottom: 1px solid rgba(147, 197, 253, 0.22);
       box-shadow: 0 6px 22px rgba(4, 19, 46, 0.18);
+      position: relative;
       z-index: 30;
       flex-shrink: 0;
     }
 
+    /* Name row: brand on the left, controls on the right, always a single line.
+       Sizes inside use em so narrow widths can hold this row steady while the rest of the page grows. */
     .header-top-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      min-width: 0;
+      font-size: 1rem;
     }
 
     .brand-left {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       min-width: 0;
+      flex: 1 1 auto;
     }
 
     .brand-avatar-crest {
-      width: 40px;
-      height: 40px;
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
       background: #FFFFFF;
       padding: 2px;
@@ -228,27 +234,38 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      min-width: 0;
     }
     .brand-wordmark {
-      font-size: 1.08rem;
+      font-size: 1.08em;
       font-weight: 800;
       letter-spacing: -0.025em;
+      line-height: 1.2;
       color: #FFFFFF;
+      white-space: nowrap;
     }
     .brand-kau-pill {
-      font-size: 0.68rem;
+      font-size: 0.68em;
       font-weight: 800;
       letter-spacing: 0.03em;
+      line-height: 1.2;
       padding: 2.5px 9px;
       border-radius: 999px;
       background: rgba(56, 189, 248, 0.18);
       border: 1px solid rgba(125, 211, 252, 0.44);
       color: #E0F2FE;
       white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand-sync-pill {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(110, 231, 183, 0.45);
+      color: #A7F3D0;
     }
     .brand-sub-strip {
-      font-size: 0.72rem;
+      font-size: 0.72em;
+      line-height: 1.25;
       color: #CBD5E1;
       margin-top: 1.5px;
       white-space: nowrap;
@@ -265,6 +282,16 @@
       flex-shrink: 0;
     }
 
+    /* Menu button: shown only where the controls fold into a list (see the max-width 900px block) */
+    .util-pill-btn.header-menu-btn {
+      display: none;
+      flex-shrink: 0;
+    }
+    .util-pill-btn.header-menu-btn[aria-expanded="true"] {
+      background: rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+    }
+
     .segmented-pill {
       display: inline-flex;
       align-items: center;
@@ -278,7 +305,7 @@
       border: none;
       background: transparent;
       color: #DCE7F7;
-      font-size: 0.72rem;
+      font-size: 0.72em;
       font-weight: 700;
       padding: 4px 10px;
       border-radius: 999px;
@@ -303,7 +330,7 @@
       border: 1px solid rgba(255, 255, 255, 0.24);
       background: rgba(255, 255, 255, 0.11);
       color: #F1F5F9;
-      font-size: 0.72rem;
+      font-size: 0.72em;
       font-weight: 700;
       text-decoration: none;
       cursor: pointer;
@@ -327,7 +354,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 6px 12px 6px 14px;
+      height: 34px;
+      padding: 0 8px 0 12px;
       border-radius: 13px;
       background: linear-gradient(90deg, rgba(4, 15, 38, 0.46) 0%, rgba(16, 62, 145, 0.34) 55%, rgba(56, 189, 248, 0.16) 100%);
       border: 1px solid rgba(147, 197, 253, 0.28);
@@ -355,6 +383,7 @@
       align-items: center;
       gap: 2.5px;
       height: 20px;
+      overflow: hidden;
       flex-shrink: 0;
     }
     .aw-bar {
@@ -389,10 +418,10 @@
       50% { height: 20px; opacity: 1; }
     }
 
-    /* Animated Vector Stage: Aircraft on Flowing Wind */
+    /* Animated Vector Stage: Aircraft on Flowing Wind (box keeps the drawing's 206:38 ratio at every size) */
     .plane-stage {
-      width: 206px;
-      height: 38px;
+      width: 141px;
+      height: 26px;
       flex-shrink: 0;
       position: relative;
       border-radius: 999px;
@@ -509,6 +538,7 @@
     .flight-status-text {
       font-size: 0.78rem;
       font-weight: 600;
+      line-height: 1.3;
       color: #E0F2FE;
       white-space: nowrap;
       overflow: hidden;
@@ -527,7 +557,8 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 5px 11px;
+      padding: 4px 10px;
+      line-height: 1.2;
       border-radius: 999px;
       border: 1px solid rgba(186, 230, 253, 0.38);
       background: rgba(255, 255, 255, 0.13);
@@ -547,17 +578,56 @@
       border-color: #FDA4AF;
     }
 
-    /* ───────────────── 2. Student-First KAU 9-Category Strip (Image 3) ───────────────── */
-    .student-cat-bar {
+    /* ───────────────── Single-Row Strips That Slide Sideways ─────────────────
+       Used by the scope chips, the category chips and the sub-topic chips. The strip never wraps;
+       when items run past the right edge a soft fade shows there is more (class set from script). */
+    .hscroll-wrap {
+      position: relative;
+      min-width: 0;
+      --hscroll-fade: var(--bg-surface);
+    }
+    .hscroll-wrap::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 36px;
+      background: var(--hscroll-fade);
+      -webkit-mask-image: linear-gradient(to right, transparent, #000);
+      mask-image: linear-gradient(to right, transparent, #000);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+    }
+    .hscroll-wrap.has-more-end::after {
+      opacity: 1;
+    }
+    .hscroll-row {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      min-width: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      /* Breathing room so chip shadows and keyboard focus rings are not clipped; the margins cancel it out in layout */
+      padding: 4px 0 4px 3px;
+      margin: -4px 0 -4px -3px;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .hscroll-row::-webkit-scrollbar { display: none; }
+    .hscroll-row::after {
+      content: '';
+      flex: 0 0 10px;
+      align-self: stretch;
+    }
+
+    /* ───────────────── 2. Student-First KAU 9-Category Strip (inside the welcome card) ───────────────── */
+    .student-cat-bar {
       gap: 6px;
-      padding: 7px 20px;
-      background: var(--bg-surface);
-      border-bottom: 1px solid var(--border-line);
-      flex-shrink: 0;
-      z-index: 20;
     }
 
     .cat-kicker {
@@ -626,22 +696,32 @@
       background: var(--kau-tint);
     }
 
-    /* Contextual Sub-Topic Quick Drilldown Bar */
+    /* Contextual Sub-Topic Quick Drilldown Bar (one fixed row right under the scope chips) */
     .subtopic-drill-bar {
       display: none;
       align-items: center;
-      gap: 7px;
-      padding: 6px 22px;
+      gap: 6px;
+      padding: 5px 8px 5px 14px;
       background: var(--kau-tint-soft);
       border-bottom: 1px solid var(--border-line);
-      overflow-x: auto;
-      scrollbar-width: none;
       flex-shrink: 0;
+      min-width: 0;
     }
     .subtopic-drill-bar.visible {
       display: flex;
     }
-    .subtopic-drill-bar::-webkit-scrollbar { display: none; }
+    .subtopic-drill-bar .hscroll-wrap {
+      flex: 1 1 auto;
+      --hscroll-fade: var(--kau-tint-soft);
+    }
+    .subtopic-scroller {
+      gap: 7px;
+    }
+    .subtopic-drill-bar .drawer-close-btn {
+      width: 26px;
+      height: 26px;
+      font-size: 0.78rem;
+    }
     .subtopic-label {
       font-size: 0.72rem;
       font-weight: 800;
@@ -668,15 +748,16 @@
       color: #FFFFFF;
     }
 
-    /* ───────────────── 3. Proactive Live Schedule Briefing Carousel (Image 2) ───────────────── */
+    /* ───────────────── 3. Proactive Live Schedule Briefing Carousel (inside the welcome card) ───────────────── */
     .schedule-carousel-band {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 9px 22px;
+      padding: 8px 10px;
       background: var(--kau-tint-soft);
-      border-bottom: 1px solid var(--border-line);
-      flex-shrink: 0;
+      border: 1px solid var(--border-line);
+      border-radius: 14px;
+      min-width: 0;
     }
     .schedule-carousel-band.is-collapsed {
       display: none;
@@ -816,6 +897,7 @@
     body[data-view="dock"] .kau-homepage-backdrop {
       display: block;
     }
+    body[data-view="dock"] .cat-bar-wrap,
     body[data-view="dock"] .student-cat-bar,
     body[data-view="dock"] .subtopic-drill-bar,
     body[data-view="dock"] .schedule-carousel-band {
@@ -1034,23 +1116,31 @@
     .top-scope-bar {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 4.5px;
-      padding: 6px 14px;
+      gap: 6px;
+      padding: 6px 0 6px 14px;
       background: var(--bg-surface);
       border-bottom: 1px solid var(--border-line);
       flex-shrink: 0;
+      min-width: 0;
+    }
+    .top-scope-bar .hscroll-wrap {
+      flex: 1 1 auto;
+    }
+    .scope-chip-scroller {
+      gap: 4.5px;
     }
     body[data-view="dock"] .top-scope-bar {
-      padding: 5px 10px;
+      padding: 5px 0 5px 10px;
+    }
+    body[data-view="dock"] .scope-chip-scroller {
       gap: 4px;
     }
     .scope-bar-label {
       font-size: 0.69rem;
       font-weight: 800;
       color: var(--ink-500);
-      margin-right: 2px;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .chat-scroll-area {
@@ -1095,6 +1185,11 @@
     body[data-view="dock"] .welcome-collapsed-hint {
       display: none;
     }
+    /* The schedule cards now fold together with the welcome card, so this row no longer needs its own toggle.
+       The button stays in the page because the script still updates its label. */
+    #btnToggleScheduleBand {
+      display: none;
+    }
     .chat-scroll-area::-webkit-scrollbar { width: 7px; }
     .chat-scroll-area::-webkit-scrollbar-thumb {
       background: var(--border-strong);
@@ -1137,17 +1232,29 @@
       width: 100%;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 6px 10px;
       flex-wrap: wrap;
     }
     .welcome-panel.collapsed .welcome-collapsed-row {
       display: flex;
+    }
+    .welcome-collapsed-hint {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink-700);
+    }
+    .welcome-collapsed-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-left: auto;
     }
 
     .welcome-main-body {
       display: flex;
       flex-direction: column;
       gap: 13px;
+      min-width: 0;
     }
 
     .welcome-head {
@@ -1830,6 +1937,11 @@
       line-height: 1.4;
     }
 
+    /* Keeps a weekday bracket like "(월)" on the same line as the date just before it */
+    .date-keep {
+      white-space: nowrap;
+    }
+
     /* Crisp Left-Border Quote (Image 4 Style - Concise, Zero Yellow-Box Bloat) */
     .krc-quote {
       border-left: 3px solid var(--quote-bar);
@@ -2237,12 +2349,18 @@
       line-height: 1.48;
       resize: none;
       height: 25px;
+      /* One line of text plus padding, with 1px to spare, so a single line never shows a scrollbar */
+      min-height: calc(1.48em + 7px);
       max-height: 108px;
       padding: 3px 0;
     }
     .ask-textarea::placeholder {
       color: var(--ink-400);
       font-weight: 500;
+      /* A long hint is cut with an ellipsis instead of wrapping to a second line */
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .ask-send-btn {
@@ -2271,6 +2389,9 @@
     .ask-send-btn:active {
       transform: scale(0.97);
     }
+
+    /* The wide sentence is for roomy screens; phones get the short one so the composer stays compact */
+    .disclaimer-narrow { display: none; }
 
     .micro-disclaimer {
       text-align: center;
@@ -2491,15 +2612,70 @@
       }
     }
 
-    @media (max-width: 1080px) {
-      .header-top-row { flex-wrap: wrap; gap: 8px; }
-      .header-controls {
-        width: 100%;
-        justify-content: flex-start;
-        overflow-x: auto;
-        scrollbar-width: none;
+    /* 900px and wider: every header control stays on the name row. The row gets tighter as the window narrows. */
+    @media (min-width: 900px) and (max-width: 1139.98px) {
+      .kau-aero-header { padding-left: 14px; padding-right: 14px; }
+      .header-top-row { gap: 8px; }
+      .brand-left { gap: 8px; }
+      .brand-title-line { gap: 6px; }
+      .brand-kau-pill { padding: 2.5px 7px; letter-spacing: 0; }
+      .header-controls { gap: 4px; }
+      .seg-btn { padding: 4px 8px; }
+      .util-pill-btn, .util-pill-link { padding: 4.5px 8px; }
+      /* With larger text on, the name row keeps its normal size here so the controls still fit on one line */
+      html[data-font="large"] .header-top-row { font-size: 15.5px; }
+    }
+    @media (min-width: 900px) and (max-width: 979.98px) {
+      .seg-btn { padding: 4px 6px; }
+      .util-pill-btn, .util-pill-link { padding: 4.5px 6.5px; }
+    }
+
+    /* Narrower than 900px: the header controls fold behind one menu button.
+       The same buttons (same ids, same handlers) are shown as a small vertical list right under the header. */
+    @media (max-width: 899.98px) {
+      .brand-sub-strip { display: none; }
+      .util-pill-btn.header-menu-btn {
+        display: inline-flex;
+        justify-content: center;
+        min-height: 30px;
+        padding: 0 12px;
       }
-      .header-controls::-webkit-scrollbar { display: none; }
+      .header-controls {
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 11px;
+        z-index: 40;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        width: min(250px, calc(100vw - 22px));
+        padding: 10px;
+        border-radius: 13px;
+        background: linear-gradient(160deg, var(--kau-navy-deep) 0%, var(--kau-navy) 70%, var(--kau-navy-mid) 100%);
+        border: 1px solid rgba(147, 197, 253, 0.28);
+        box-shadow: var(--shadow-dock);
+      }
+      .header-controls.menu-open { display: flex; }
+      .header-controls .segmented-pill { display: flex; }
+      .header-controls .seg-btn {
+        flex: 1 1 0;
+        padding: 8px 6px;
+        font-size: 0.8em;
+      }
+      .header-controls .util-pill-btn,
+      .header-controls .util-pill-link {
+        justify-content: flex-start;
+        padding: 9px 14px;
+        font-size: 0.8em;
+      }
+    }
+
+    @media (max-width: 559.98px) {
+      .brand-sync-pill { display: none; }
+      .welcome-collapsed-hint { display: none; }
+      .disclaimer-wide { display: none; }
+      .disclaimer-narrow { display: inline; }
     }
 
     @media (max-width: 1040px) {
@@ -2531,27 +2707,24 @@
     }
 
     @media (max-width: 740px) {
-      .kau-aero-header { padding: 8px 11px 9px; gap: 6px; }
-      .brand-sub-strip { display: none; }
-      .header-controls {
-        flex-wrap: wrap;
-        gap: 5px;
-        overflow-x: visible;
-      }
-      .seg-btn, .util-pill-btn, .util-pill-link {
-        padding: 4px 8px;
-        font-size: 0.71rem;
-      }
-      .status-flight-bar { padding: 5px 9px; gap: 7px; }
+      .kau-aero-header { padding: 7px 11px 8px; gap: 6px; }
+      .brand-left { gap: 8px; }
+      .brand-avatar-crest { width: 32px; height: 32px; }
+      .status-flight-bar { height: 32px; padding: 0 5px 0 8px; gap: 6px; }
+      .flight-left { gap: 7px; }
       .aero-wave-eq { display: none; }
-      .plane-stage { width: 112px; height: 31px; }
-      #btnTodayBriefing { display: none; }
-      #voiceBtnLabel { display: none; }
-      #btnVoiceAsk { padding: 6px 8px; }
-      .student-cat-bar, .subtopic-drill-bar, .schedule-carousel-band { padding-left: 12px; padding-right: 12px; }
+      .plane-stage { width: 119px; height: 22px; }
+      /* Both flight-bar buttons shrink to icons here; their names stay in aria-label and title */
+      .flight-actions { gap: 5px; }
+      .flight-cta-pill { justify-content: center; width: 32px; height: 24px; padding: 0; }
+      .flight-cta-pill > span { display: none; }
+      .top-scope-bar { padding-left: 11px; }
+      .subtopic-drill-bar { padding-left: 11px; padding-right: 6px; }
+      .welcome-panel { padding: 14px 13px; gap: 12px; }
+      .schedule-carousel-band { padding: 7px 8px; gap: 6px; }
       .starter-quick-grid { grid-template-columns: 1fr !important; }
       .chat-scroll-area { padding: 11px 11px 32px; }
-      .composer-dock { padding: 6px 10px 9px; }
+      .composer-dock { padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
       body[data-view="dock"] .kau-homepage-backdrop {
         display: none;
       }
@@ -2583,6 +2756,18 @@
       #dockSyncPill { display: none; }
     }
 
+    /* Smallest phones: tighten the name row so the name, the tag and the menu button never touch */
+    @media (max-width: 379.98px) {
+      .kau-aero-header { padding-left: 9px; padding-right: 9px; }
+      .header-top-row { gap: 8px; }
+      .brand-left { gap: 7px; }
+      .brand-title-line { gap: 6px; }
+      .brand-kau-pill { padding: 2.5px 7px; letter-spacing: 0; }
+      .plane-stage { width: 98px; height: 18px; }
+      /* With larger text on, the name row keeps its normal size here; everything below it still grows */
+      html[data-font="large"] .header-top-row { font-size: 15.5px; }
+    }
+
     /* Low-Height Viewport Protection (e.g. 811x570) - Guarantees starters, keywords, sync badge & answer summary stay visible! */
     @media (max-height: 680px) {
       .kau-aero-header { padding: 6px 14px; gap: 4px; }
@@ -2590,7 +2775,8 @@
       .brand-avatar-crest { width: 32px; height: 32px; }
       body[data-view="dock"]:not(.dock-minimized) .stage-container { padding: 6px 10px; gap: 10px; }
       .dock-expand-bar { padding: 6px 11px; }
-      .top-scope-bar { padding: 4px 9px; gap: 3.5px; }
+      .top-scope-bar { padding: 4px 0 4px 9px; }
+      .scope-chip-scroller { gap: 3.5px; }
       .board-scope-chip, .old5y-toggle-chip { padding: 2.5px 7.5px !important; font-size: 0.68rem !important; }
       .welcome-panel { padding: 8px 11px !important; gap: 6px !important; }
       .welcome-main-body { gap: 7px; }
@@ -2611,7 +2797,7 @@
 </head>
 <body data-view="focus">
   <div class="chat-root">
-    <!-- 1. Header + Flight Status Motion Bar (No 기준일 UI) -->
+    <!-- 1. Header: one name row + thin flight status bar. Only this and the scope chips stay fixed on top. -->
     <header class="kau-aero-header">
       <div class="header-top-row">
         <div class="brand-left">
@@ -2622,16 +2808,19 @@
             <div class="brand-title-line">
               <span class="brand-wordmark">KAU 공지 도우미</span>
               <span class="brand-kau-pill" title="한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.">학생 팀 시제품</span>
-              <span class="brand-kau-pill" id="headerSyncPill" style="background:rgba(16,185,129,0.22);border-color:rgba(110,231,183,0.45);color:#A7F3D0;">자료 불러오는 중</span>
+              <span class="brand-kau-pill brand-sync-pill" id="headerSyncPill">자료 불러오는 중</span>
             </div>
             <p class="brand-sub-strip" id="brandSubStrip">한국항공대 공지 · 신청 마감일 자동 계산 · 캘린더 저장 · 행정실 안내</p>
           </div>
         </div>
 
-        <div class="header-controls">
+        <!-- Shown under 900px only: opens the controls below as a small list -->
+        <button type="button" class="util-pill-btn header-menu-btn" id="btnHeaderMenu" aria-expanded="false" aria-controls="headerControls">메뉴</button>
+
+        <div class="header-controls" id="headerControls">
           <div class="segmented-pill" role="group" aria-label="화면 보기 모드">
-            <button type="button" class="seg-btn active" data-view-mode="focus">집중 상담</button>
-            <button type="button" class="seg-btn" data-view-mode="dock">학교 홈페이지 도크</button>
+            <button type="button" class="seg-btn active" data-view-mode="focus" title="대화 화면을 크게 보기">크게 보기</button>
+            <button type="button" class="seg-btn" data-view-mode="dock" title="학교 홈페이지에 붙였을 때의 예시 보기">홈페이지 예시</button>
           </div>
 
           <button type="button" class="util-pill-btn" id="btnFontSize" aria-pressed="false" title="글자 크기 확대">
@@ -2641,7 +2830,7 @@
             다크 모드
           </button>
           <button type="button" class="util-pill-btn" id="btnDrawerToggle" data-kau-drawer-toggle aria-pressed="false">
-            발췌·부서 연락처
+            근거·부서 연락처
           </button>
           <a class="util-pill-link util-pill-agent" href="../agent/" title="Gemini·Claude·ChatGPT 같은 내 AI 에이전트에 공지 도우미 연결(MCP·프롬프트)">
             내 AI 에이전트 연결 ↗
@@ -2713,13 +2902,13 @@
         </div>
 
         <div class="flight-actions">
-          <button type="button" class="flight-cta-pill" id="btnTodayBriefing" title="이번 주 마감 임박 공지 즉시 브리핑">
+          <button type="button" class="flight-cta-pill" id="btnTodayBriefing" aria-label="이번 주 마감 브리핑" title="이번 주 마감 임박 공지 즉시 브리핑">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>
             </svg>
             <span>이번 주 마감 브리핑</span>
           </button>
-          <button type="button" class="flight-cta-pill" id="btnVoiceAsk" title="음성으로 학사 질문하기">
+          <button type="button" class="flight-cta-pill" id="btnVoiceAsk" aria-label="음성 질문" aria-pressed="false" title="음성으로 학사 질문하기">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/>
             </svg>
@@ -2729,28 +2918,8 @@
       </div>
     </header>
 
-    <!-- 2. Student-Centric KAU 9-Category Bar (Image 3) -->
-    <nav class="student-cat-bar" id="studentCatBar" aria-label="재학생 주요 탐색 카테고리">
-      <span class="cat-kicker">학생 주요 탐색</span>
-    </nav>
-
-    <!-- Contextual Sub-Topic Quick Drilldown Bar -->
-    <div class="subtopic-drill-bar" id="subtopicDrillBar" aria-label="선택 카테고리 세부 질문"></div>
-
-    <!-- 3. Proactive Live Schedule Briefing Carousel (Image 2) -->
-    <section class="schedule-carousel-band" id="scheduleCarouselBand" aria-label="주요 학사 및 마감 일정 안내">
-      <button type="button" class="sched-arrow-btn" id="btnSchedPrev" aria-label="이전 일정 카드">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 18 9 12 15 6"/>
-        </svg>
-      </button>
-      <div class="sched-track" id="schedTrack"></div>
-      <button type="button" class="sched-arrow-btn" id="btnSchedNext" aria-label="다음 일정 카드">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="9 18 15 12 9 6"/>
-        </svg>
-      </button>
-    </section>
+    <!-- The category chips (2) and the schedule cards (3) now live inside the welcome card below,
+         so they scroll away with the conversation instead of staying fixed on top. -->
 
     <!-- Main Stage Container -->
     <div class="stage-container">
@@ -2823,40 +2992,45 @@
             <button type="button" class="btn-expand-fullscreen" id="btnDockNewChat" title="대화 초기화 및 첫 화면으로">
               새 대화
             </button>
-            <button type="button" class="btn-expand-fullscreen" id="btnExpandToFocus" title="전체 화면 모드로 넓히기">
+            <button type="button" class="btn-expand-fullscreen" id="btnExpandToFocus" title="크게 보기로 넓히기">
               넓히기 ↗
             </button>
-            <button type="button" class="btn-expand-fullscreen" id="btnDockMinimize" title="상담 도크 최소화" aria-label="상담 도크 접기">
+            <button type="button" class="btn-expand-fullscreen" id="btnDockMinimize" title="공지 도우미 접기" aria-label="공지 도우미 접기">
               접기 ✕
             </button>
           </div>
         </div>
 
-        <!-- Top Board & Scope Filter Strip (Immediate Action + Clean Bottom Reading Room) -->
+        <!-- Top Board & Scope Filter Strip: always one row, slides sideways when it does not fit -->
         <div class="top-scope-bar" role="group" aria-label="게시판 검색 범위 및 과거 공지 필터">
           <span class="scope-bar-label">범위</span>
-          <button type="button" class="board-scope-chip active" data-scope="all">전체 공지</button>
-          <button type="button" class="board-scope-chip" data-scope="일반공지">일반공지</button>
-          <button type="button" class="board-scope-chip" data-scope="학사공지">학사공지</button>
-          <button type="button" class="board-scope-chip" data-scope="장학/대출공지">장학·대출</button>
-          <button type="button" class="board-scope-chip" data-scope="행사공지">행사공지</button>
-          <button type="button" class="board-scope-chip" data-scope="open_only">지금 신청가능만</button>
-          <button type="button" class="old5y-toggle-chip" id="btnToggleOld5y" data-toggle-old5y aria-pressed="false" title="게시일로부터 5년이 지난 오래된 공지 포함 여부 선택">
-            5년 지난 공지 제외 중
-          </button>
+          <div class="hscroll-wrap" data-slide-row>
+            <div class="hscroll-row scope-chip-scroller">
+              <button type="button" class="board-scope-chip active" data-scope="all">전체 공지</button>
+              <button type="button" class="board-scope-chip" data-scope="일반공지">일반공지</button>
+              <button type="button" class="board-scope-chip" data-scope="학사공지">학사공지</button>
+              <button type="button" class="board-scope-chip" data-scope="장학/대출공지">장학·대출</button>
+              <button type="button" class="board-scope-chip" data-scope="행사공지">행사공지</button>
+              <button type="button" class="board-scope-chip" data-scope="open_only">지금 신청가능만</button>
+              <button type="button" class="old5y-toggle-chip" id="btnToggleOld5y" data-toggle-old5y aria-pressed="false" title="게시일로부터 5년이 지난 오래된 공지 포함 여부 선택">
+                5년 지난 공지 제외 중
+              </button>
+            </div>
+          </div>
         </div>
+
+        <!-- Contextual Sub-Topic Quick Drilldown Bar: one row under the scope chips, shown only after a category is picked -->
+        <div class="subtopic-drill-bar" id="subtopicDrillBar" aria-label="선택 카테고리 세부 질문"></div>
 
         <div class="chat-scroll-area" id="chatScrollArea">
           <div class="centered-column">
             <!-- Compact Welcome & Student Top Search Panel -->
             <section class="welcome-panel" id="welcomePanel">
               <div class="welcome-collapsed-row">
-                <span class="welcome-collapsed-hint" style="font-size:0.78rem;font-weight:700;color:var(--ink-700);">
-                  상단 카테고리 칩과 일정 카드로 다른 학사 일정도 바로 조회할 수 있어요.
-                </span>
-                <div style="display:flex;gap:12px;align-items:center;margin-left:auto;">
-                  <button type="button" class="text-action-link" id="btnToggleScheduleBand">일정 카드 접기</button>
-                  <button type="button" class="text-action-link" id="btnReopenWelcome">추천 질문 펼치기</button>
+                <span class="welcome-collapsed-hint">분류와 일정 카드는 접어 두었어요.</span>
+                <div class="welcome-collapsed-actions">
+                  <button type="button" class="text-action-link" id="btnToggleScheduleBand" hidden>일정 카드 접기</button>
+                  <button type="button" class="text-action-link" id="btnReopenWelcome">분류·일정·추천 질문 펼치기</button>
                   <button type="button" class="text-action-link" id="btnResetChat" style="color:var(--ink-500);">대화 초기화</button>
                 </div>
               </div>
@@ -2869,17 +3043,39 @@
                     </div>
                     <div>
                       <h1 class="welcome-title">한국항공대 공지·학사 일정, 원문 근거로 간결하게 찾아드려요</h1>
-                      <p class="welcome-sub">공지 본문에서 읽은 신청 기한을 자동 계산하고, 원문 발췌·캘린더 일정 저장·담당 부서를 한 번에 안내합니다.</p>
+                      <p class="welcome-sub">공지에서 신청 기한을 읽어 자동으로 계산하고, 원문 근거와 담당 부서를 함께 알려 드려요.</p>
                     </div>
                   </div>
                   <div class="corpus-stat-pills">
                     <span class="cstat-pill" title="한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.">학생 팀 시제품</span>
                     <span class="cstat-pill"><i class="cstat-dot"></i><span id="statTotalDocs">학교 공지</span></span>
                     <span class="cstat-pill"><span id="statOffices">행정실 연락처</span></span>
-                    <span class="cstat-pill"><span id="statMenus">공식메뉴</span></span>
+                    <span class="cstat-pill"><span id="statMenus">홈페이지 메뉴</span></span>
                     <span class="cstat-pill"><span id="statSyncFreshness">자료 불러오는 중</span></span>
                   </div>
                 </div>
+
+                <!-- 2. Student-Centric KAU 9-Category Chips: one row, slides sideways -->
+                <div class="hscroll-wrap cat-bar-wrap" data-slide-row>
+                  <nav class="hscroll-row student-cat-bar" id="studentCatBar" aria-label="재학생 주요 탐색 카테고리">
+                    <span class="cat-kicker">학생 주요 탐색</span>
+                  </nav>
+                </div>
+
+                <!-- 3. Proactive Live Schedule Briefing Carousel -->
+                <section class="schedule-carousel-band" id="scheduleCarouselBand" aria-label="주요 학사 및 마감 일정 안내">
+                  <button type="button" class="sched-arrow-btn" id="btnSchedPrev" aria-label="이전 일정 카드">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="15 18 9 12 15 6"/>
+                    </svg>
+                  </button>
+                  <div class="sched-track" id="schedTrack"></div>
+                  <button type="button" class="sched-arrow-btn" id="btnSchedNext" aria-label="다음 일정 카드">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="9 18 15 12 9 6"/>
+                    </svg>
+                  </button>
+                </section>
 
                 <div class="starter-quick-grid" id="starterQuickGrid" aria-label="재학생 빈출 질문 바로가기"></div>
                 <div class="hot-keyword-row" id="hotKeywordRow" aria-label="재학생 인기 검색 키워드"></div>
@@ -2922,17 +3118,18 @@
             </form>
 
             <p class="micro-disclaimer">
-              한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요. 자동 계산 결과라서, 중요한 신청 전에는 원문과 첨부파일을 꼭 확인해 주세요.
+              <span class="disclaimer-wide">한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요. 자동 계산 결과라서, 중요한 신청 전에는 원문과 첨부파일을 꼭 확인해 주세요.</span>
+              <span class="disclaimer-narrow">학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요. 중요한 신청 전에는 공지 원문을 꼭 확인해 주세요.</span>
             </p>
           </div>
         </footer>
       </main>
 
       <!-- 6. Right-Hand Synchronized Verbatim Excerpt, Official Menu & Direct Phone Inspector -->
-      <aside class="inspector-drawer" id="inspectorDrawer" data-kau-evidence-drawer aria-label="원문 발췌·공식메뉴·담당부서 대조 패널">
+      <aside class="inspector-drawer" id="inspectorDrawer" data-kau-evidence-drawer aria-label="원문 근거·홈페이지 메뉴·담당 부서 보기">
         <div class="drawer-topbar">
           <div class="drawer-topbar-title">
-            <span>원문 발췌 · 공식메뉴 · 담당부서</span>
+            <span>원문 근거 · 홈페이지 메뉴 · 담당 부서</span>
             <span class="drawer-doc-tag" id="drawerDocTag">안내</span>
           </div>
           <button type="button" class="drawer-close-btn" id="btnCloseDrawer" aria-label="패널 닫기">✕</button>
@@ -3179,7 +3376,7 @@
         const menus = fmtLiveCount(meta && meta.menus);
         statTotalDocs.textContent = docs ? ('공지 ' + docs + '건') : '학교 공지';
         statOffices.textContent = offices ? ('행정실 ' + offices + '곳') : '행정실 연락처';
-        statMenus.textContent = menus ? ('공식메뉴 ' + menus + '개') : '공식메뉴';
+        statMenus.textContent = menus ? ('홈페이지 메뉴 ' + menus + '개') : '홈페이지 메뉴';
         if (brandSubStrip) {
           brandSubStrip.textContent = '한국항공대 공지' + (docs ? ' ' + docs + '건' : '')
             + ' · 신청 마감일 자동 계산 · 캘린더 저장 · 행정실' + (offices ? ' ' + offices + '곳' : '') + ' 안내';
@@ -3922,7 +4119,7 @@
               ),
               el('h3', { class: 'd-title', text: card.title || '공식 메뉴' }),
               el('p', { style: 'font-size:0.8rem;font-weight:700;color:var(--ink-700);', text: '메뉴 경로: ' + (card.path || 'kau.ac.kr 공식 메뉴') }),
-              el('p', { style: 'font-size:0.76rem;color:var(--ink-500);line-height:1.48;', text: '상시 운영되는 한국항공대학교 홈페이지 공식 안내 페이지입니다. 아래 버튼으로 바로 이동할 수 있습니다.' }),
+              el('p', { style: 'font-size:0.76rem;color:var(--ink-500);line-height:1.48;', text: '상시 운영되는 한국항공대학교 홈페이지 공식 안내 페이지예요. 아래 버튼으로 바로 이동할 수 있어요.' }),
               url ? el('div', { class: 'drawer-action-bar', style: 'margin-top:3px;' },
                 el('a', { class: 'krc-btn krc-btn-primary', href: url, target: '_blank', rel: 'noopener noreferrer', text: '공식 메뉴 열기 ↗' })
               ) : null
@@ -3970,7 +4167,7 @@
 
           drawerScrollBody.appendChild(
             el('div', { class: 'd-card' },
-              el('span', { class: 'd-kicker', text: '공지 본문 발췌 원문 대조' }),
+              el('span', { class: 'd-kicker', text: '공지 원문과 비교하기' }),
               evLines.length
                 ? el('div', { style: 'display:flex;flex-direction:column;gap:7px;' },
                     evLines.map(line =>
@@ -3980,7 +4177,7 @@
                       )
                     )
                   )
-                : el('p', { style: 'font-size:0.79rem;color:var(--ink-500);line-height:1.48;', text: '포스터 이미지 또는 첨부 문서 중심 공지입니다. 원문 링크나 첨부파일에서 세부 내용을 확인해 주세요.' }),
+                : el('p', { style: 'font-size:0.79rem;color:var(--ink-500);line-height:1.48;', text: '포스터 이미지 또는 첨부 문서 중심 공지예요. 원문 링크나 첨부파일에서 세부 내용을 확인해 주세요.' }),
               (Array.isArray(card.flags) && card.flags.length)
                 ? el('ul', { style: 'padding-left:16px;font-size:0.75rem;color:var(--st-unk-fg);line-height:1.48;' },
                     card.flags.map(f => el('li', { text: easyFlagText(f) }))
@@ -4030,7 +4227,7 @@
         const offices = resolveOffices(lastInspectedQuery, res, card);
         drawerScrollBody.appendChild(
           el('div', { class: 'd-card' },
-            el('span', { class: 'd-kicker', text: '담당 행정부서 직통 전화' }),
+            el('span', { class: 'd-kicker', text: '담당 부서 전화번호' }),
             el('div', { style: 'display:flex;flex-direction:column;gap:6px;' },
               offices.map(o => {
                 const tel = String(o.phone || o.tel || '02-300-0114');
@@ -4048,6 +4245,36 @@
         );
 
         setDrawerOpen(true);
+      }
+
+      /* Display only: wraps a date and the weekday bracket right after it (for example "12.14.(월)") in a no-break span,
+       * so the bracket never drops to the next line by itself. The characters themselves stay exactly as they were. */
+      const WEEKDAY_TAIL_RE = /[^\s(]+\s?\([월화수목금토일]\)/g;
+
+      function keepWeekdayWithDate(host) {
+        if (!host) return host;
+        const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        while (walker.nextNode()) textNodes.push(walker.currentNode);
+        textNodes.forEach(node => {
+          const src = node.nodeValue || '';
+          const parent = node.parentNode;
+          if (!parent || src.indexOf(')') < 0) return;
+          if (parent.classList && parent.classList.contains('date-keep')) return;
+          const frag = document.createDocumentFragment();
+          let last = 0;
+          let m;
+          WEEKDAY_TAIL_RE.lastIndex = 0;
+          while ((m = WEEKDAY_TAIL_RE.exec(src))) {
+            if (m.index > last) frag.appendChild(document.createTextNode(src.slice(last, m.index)));
+            frag.appendChild(el('span', { class: 'date-keep', text: m[0] }));
+            last = m.index + m[0].length;
+          }
+          if (!last) return;
+          if (last < src.length) frag.appendChild(document.createTextNode(src.slice(last)));
+          parent.replaceChild(frag, node);
+        });
+        return host;
       }
 
       /* ── Concise Swiss-Precision Notice Card (Image 4 Style + Strict 1-Row Action Bar) ── */
@@ -4103,7 +4330,7 @@
             url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: card.title || '제목 없음' })
                 : String(card.title || '제목 없음')
           ),
-          el('p', { class: 'krc-period', text: perText }),
+          keepWeekdayWithDate(el('p', { class: 'krc-period', text: perText })),
           quoteText ? el('div', { class: 'krc-quote', text: quoteText }) : null,
           (shortFlags.length || newerUrl)
             ? el('div', { class: 'krc-flags-row' },
@@ -4129,7 +4356,7 @@
               type: 'button',
               class: 'krc-btn',
               'data-kau-open-drawer': cardId,
-              text: menuCard ? '메뉴·부서' : '발췌·부서',
+              text: menuCard ? '메뉴·부서' : '근거·부서',
               onclick: () => openInspectorFor(card, queryText, res)
             }),
             hasIcs ? el('button', {
@@ -4233,14 +4460,14 @@
           const extraCnt = Array.isArray(res && res.extraOpenCards) ? res.extraOpenCards.length : 0;
           return {
             tone: ' tone-warn',
-            badge: kind === 'list0' ? '요청 마감일 공지 0건 · 타 일정 참고' : '일치하는 공개 공지 미확인',
+            badge: kind === 'list0' ? '요청 마감일 공지 0건 · 다른 날짜 일정' : '맞는 공지를 못 찾았어요',
             summary: extraCnt ? ('타 마감일 참고 ' + extraCnt + '건') : (nearCards.length ? ('참고 후보 ' + nearCards.length + '건') : '')
           };
         }
         if (res && res.statusConditionUnconfirmed) {
           return {
             tone: ' tone-warn',
-            badge: res.statusConditionExcluded ? '신분·자격 제한 주의 · 원문 확인 필수' : '학적·신분 자격 원문 확인 필요',
+            badge: res.statusConditionExcluded ? '신분 제한 주의 · 원문 확인 필수' : '학적·신분 자격 원문 확인 필요',
             summary: primaryCards.length ? ('관련 안내 ' + primaryCards.length + '건 · 자격 확인') : ''
           };
         }
@@ -4359,13 +4586,13 @@
         if (res.unpostedTarget) {
           wrap.appendChild(
             el('div', { class: 'guardrail-alert-banner tone-info' },
-              '아직 공지가 없습니다 · ‘' + res.unpostedTarget.label + ' ' + res.unpostedTarget.topic + '’ 공지는 게시 전이며, 아래는 공식 메뉴 및 지난 학기 참고 자료입니다.'
+              '아직 공지가 없어요 · ‘' + res.unpostedTarget.label + ' ' + res.unpostedTarget.topic + '’ 공지는 게시 전이며, 아래는 공식 메뉴 및 지난 학기 참고 자료예요.'
             )
           );
         } else if (res.allClosedOnly) {
           wrap.appendChild(
             el('div', { class: 'guardrail-alert-banner' },
-              '현재 신청 가능한 공지를 찾지 못했습니다 · 아래는 마감된 지난 공지(참고용)입니다.'
+              '현재 신청 가능한 공지를 찾지 못했어요 · 아래는 마감된 지난 공지(참고용)예요.'
             )
           );
         } else if (res.kind === 'external_univ') {
@@ -4377,7 +4604,7 @@
         } else if (res.statusConditionUnconfirmed) {
           wrap.appendChild(
             el('div', { class: 'guardrail-alert-banner' },
-              (res.statusConditionExcluded ? '신분·자격 제한 주의 · ' : '학적·신분 자격 원문 확인 필요 · ')
+              (res.statusConditionExcluded ? '신분 제한 주의 · ' : '학적·신분 자격 원문 확인 필요 · ')
               + '공지 신청 기간이 열려 있어도 ‘' + (res.statusConditionLabel || '문의하신 신분') + '’ 자격 허용 여부는 반드시 원문 요강 및 담당 부서에서 확인해 주세요.'
             )
           );
@@ -4615,7 +4842,7 @@
             archiveBlock.appendChild(
               el('p', {
                 class: 'old5y-only-notice',
-                text: '최근 5년 이내 공지는 없으며, 5년 이상 지난 과거 공지 ' + hiddenOldCards.length + '건이 있습니다.'
+                text: '최근 5년 이내 공지는 없으며, 5년 이상 지난 과거 공지 ' + hiddenOldCards.length + '건이 있어요.'
               })
             );
           }
@@ -4715,6 +4942,9 @@
           );
         }
 
+        // Display only: keep weekday brackets next to their dates in the summary rows and prose (cards do this themselves)
+        wrap.querySelectorAll('.ans-kv dd, .ans-note, .editorial-prose').forEach(keepWeekdayWithDate);
+
         const preferredTopCard = primaryCards[0] || visibleBestOther || nearCards[0] || hiddenOldCards[0] || null;
         if (inspectorDrawer.classList.contains('open')) {
           openInspectorFor(preferredTopCard, queryText, res);
@@ -4736,6 +4966,87 @@
         return activeScope + '에서 ' + rawQ;
       }
 
+      /* ── Single-row strips that slide sideways (scope chips, category chips, sub-topic chips) ──
+       * The strips never wrap. A soft fade on the right edge is switched on only while more items are hidden there.
+       * Touch screens and trackpads slide the strip on their own; a mouse can drag it. */
+      let slideDrag = null;
+
+      function syncSlideRowFade(wrap) {
+        const row = wrap ? wrap.querySelector('.hscroll-row') : null;
+        if (!row) return;
+        const maxLeft = row.scrollWidth - row.clientWidth;
+        wrap.classList.toggle('has-more-end', maxLeft > 2 && row.scrollLeft < maxLeft - 2);
+      }
+
+      function syncAllSlideRows() {
+        document.querySelectorAll('.hscroll-wrap').forEach(syncSlideRowFade);
+      }
+
+      /* A chip that is cut off by the strip's edge slides fully into view once it is reached with the keyboard or pressed.
+       * On the right it stops clear of the fade (36px wide), so the next chip still peeks in underneath it. */
+      function revealSlideChip(wrap, row, target) {
+        const chip = target && target.closest ? target.closest('button, a') : null;
+        if (!chip || !row.contains(chip) || !row.clientWidth) return;
+        const rowRect = row.getBoundingClientRect();
+        const chipRect = chip.getBoundingClientRect();
+        // While the fade is showing, its denser half counts as hidden too
+        const endGuard = wrap.classList.contains('has-more-end') ? 18 : 0;
+        let shift = 0;
+        if (chipRect.left < rowRect.left - 1) shift = chipRect.left - rowRect.left - 8;
+        else if (chipRect.right > rowRect.right - endGuard + 1) shift = chipRect.right - rowRect.right + 40;
+        if (shift) row.scrollLeft += shift;
+      }
+
+      function watchSlideRow(wrap) {
+        const row = wrap ? wrap.querySelector('.hscroll-row') : null;
+        if (!row) return;
+        row.addEventListener('scroll', () => syncSlideRowFade(wrap), { passive: true });
+        // Keyboard focus only: moving the strip in the middle of a tap or a mouse press would make that press miss its chip.
+        // A pressed chip is brought into view by the click listener below, after the press is over.
+        row.addEventListener('focusin', (e) => {
+          let byKeyboard = false;
+          try { byKeyboard = e.target.matches(':focus-visible'); } catch (_) {}
+          if (byKeyboard) revealSlideChip(wrap, row, e.target);
+        });
+        row.addEventListener('click', (e) => revealSlideChip(wrap, row, e.target));
+        row.addEventListener('pointerdown', (e) => {
+          if (e.pointerType !== 'mouse' || e.button !== 0) return;
+          slideDrag = { row: row, startX: e.clientX, startLeft: row.scrollLeft, moved: false };
+        });
+        // The click that ends a drag must not press the chip under the pointer
+        row.addEventListener('click', (e) => {
+          if (row.getAttribute('data-just-dragged') === '1') {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }, true);
+        if (window.ResizeObserver) {
+          new ResizeObserver(() => syncSlideRowFade(wrap)).observe(row);
+        }
+        syncSlideRowFade(wrap);
+      }
+
+      function endSlideDrag() {
+        if (!slideDrag) return;
+        const dragRow = slideDrag.row;
+        const didMove = slideDrag.moved;
+        slideDrag = null;
+        if (!didMove) return;
+        dragRow.setAttribute('data-just-dragged', '1');
+        setTimeout(() => dragRow.removeAttribute('data-just-dragged'), 0);
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        if (!slideDrag) return;
+        const dx = e.clientX - slideDrag.startX;
+        if (!slideDrag.moved && Math.abs(dx) < 6) return;
+        slideDrag.moved = true;
+        slideDrag.row.scrollLeft = slideDrag.startLeft - dx;
+      });
+      window.addEventListener('pointerup', endSlideDrag);
+      window.addEventListener('pointercancel', endSlideDrag);
+      window.addEventListener('resize', syncAllSlideRows, { passive: true });
+
       function applyCategoryUi(cat) {
         if (!cat) return;
         activeCatId = cat.id;
@@ -4745,18 +5056,32 @@
 
         subtopicDrillBar.textContent = '';
         if (Array.isArray(cat.drills) && cat.drills.length) {
-          subtopicDrillBar.appendChild(el('span', { class: 'subtopic-label', text: cat.label + ' 세부 탐색' }));
-          cat.drills.forEach(dr => {
-            subtopicDrillBar.appendChild(
-              el('button', {
-                type: 'button',
-                class: 'subtopic-chip',
-                text: dr.label,
-                onclick: () => submitQuestion(dr.query, { ignoreScope: true, ignorePrev: true })
-              })
-            );
-          });
+          const drillWrap = el('div', { class: 'hscroll-wrap' },
+            el('div', { class: 'hscroll-row subtopic-scroller' },
+              el('span', { class: 'subtopic-label', text: cat.label + ' 세부 탐색' }),
+              cat.drills.map(dr =>
+                el('button', {
+                  type: 'button',
+                  class: 'subtopic-chip',
+                  text: dr.label,
+                  onclick: () => submitQuestion(dr.query, { ignoreScope: true, ignorePrev: true })
+                })
+              )
+            )
+          );
+          subtopicDrillBar.appendChild(drillWrap);
+          subtopicDrillBar.appendChild(
+            el('button', {
+              type: 'button',
+              class: 'drawer-close-btn',
+              'aria-label': '세부 질문 줄 닫기',
+              title: '세부 질문 줄 닫기',
+              text: '✕',
+              onclick: () => subtopicDrillBar.classList.remove('visible')
+            })
+          );
           subtopicDrillBar.classList.add('visible');
+          watchSlideRow(drillWrap);
         } else {
           subtopicDrillBar.classList.remove('visible');
         }
@@ -4871,7 +5196,7 @@
           const visibleCardsCnt = assistantNode.querySelectorAll('.kau-ref-card').length;
           const primaryCnt = visibleCardsCnt + Number(res.more || 0);
           const statusSummary = (res.kind === 'found' || res.kind === 'near' || res.kind === 'list') && primaryCnt > 0
-            ? ('검색 완료 · 관련 안내 ' + primaryCnt + '건과 원문 발췌·담당 행정실 연락처를 연결했어요')
+            ? ('검색 완료 · 관련 안내 ' + primaryCnt + '건과 원문 근거·담당 행정실 연락처를 연결했어요')
             : ('검색 완료 · ‘' + finalQ.slice(0, 28) + '’ 안내 결과를 확인해 주세요');
           settleFlightCruise(statusSummary);
 
@@ -4895,7 +5220,7 @@
         } catch (err) {
           console.error(err);
           const errNode = el('div', { class: 'assistant-turn', 'data-kau-msg': 'assistant' },
-            el('p', { class: 'editorial-prose', text: '공지 데이터를 조회하는 중 일시적인 문제가 발생했습니다. 잠시 후 다시 질문해 주세요.' })
+            el('p', { class: 'editorial-prose', text: '공지 데이터를 조회하는 중 일시적인 문제가 발생했어요. 잠시 후 다시 질문해 주세요.' })
           );
           loadingFlightCard.replaceWith(errNode);
           settleFlightCruise('질문 대기 중 · 다시 질문을 입력해 주세요');
@@ -5040,6 +5365,7 @@
           rec.onstart = () => {
             listening = true;
             btnVoice.classList.add('listening');
+            btnVoice.setAttribute('aria-pressed', 'true');
             lblVoice.textContent = '듣는 중...';
             statusFlightBar.setAttribute('data-flight', 'listening');
             flightStatusText.textContent = '음성을 듣고 있어요 · 예: "이번 주 마감되는 장학금 알려줘"';
@@ -5054,6 +5380,7 @@
           rec.onend = () => {
             listening = false;
             btnVoice.classList.remove('listening');
+            btnVoice.setAttribute('aria-pressed', 'false');
             lblVoice.textContent = '음성 질문';
             if (statusFlightBar.getAttribute('data-flight') === 'listening') {
               statusFlightBar.setAttribute('data-flight', 'cruise');
@@ -5105,6 +5432,7 @@
           btn.classList.toggle('active', btn.getAttribute('data-view-mode') === m);
         });
         setTimeout(updateScrollMoreHint, 240);
+        setTimeout(syncAllSlideRows, 240);
       }
       document.querySelectorAll('[data-view-mode]').forEach(btn => {
         btn.addEventListener('click', () => setViewMode(btn.getAttribute('data-view-mode')));
@@ -5122,6 +5450,7 @@
         const isLarge = document.documentElement.getAttribute('data-font') === 'large';
         document.documentElement.setAttribute('data-font', isLarge ? 'normal' : 'large');
         btnFontSize.setAttribute('aria-pressed', String(!isLarge));
+        setTimeout(syncAllSlideRows, 60);
       });
 
       btnDarkMode.addEventListener('click', () => {
@@ -5141,11 +5470,61 @@
       });
       btnCloseDrawer.addEventListener('click', () => setDrawerOpen(false));
 
+      /* ── Header menu for narrow screens ──
+       * Under 900px the stylesheet shows the header controls as a list that this button opens.
+       * The controls are the same elements with the same handlers; only their layout changes.
+       * The list closes on a press outside it, on Escape, or once an item is picked. */
+      const btnHeaderMenu = document.getElementById('btnHeaderMenu');
+      const headerControls = document.getElementById('headerControls');
+
+      function isHeaderMenuOpen() {
+        return headerControls.classList.contains('menu-open');
+      }
+
+      function setHeaderMenuOpen(open, focusButton) {
+        headerControls.classList.toggle('menu-open', Boolean(open));
+        btnHeaderMenu.setAttribute('aria-expanded', String(Boolean(open)));
+        if (!open && focusButton) btnHeaderMenu.focus();
+      }
+
+      btnHeaderMenu.addEventListener('click', () => setHeaderMenuOpen(!isHeaderMenuOpen()));
+      headerControls.addEventListener('click', (e) => {
+        if (isHeaderMenuOpen() && e.target.closest('button, a')) setHeaderMenuOpen(false, true);
+      });
+      // A press outside only closes the list. The click that belongs to that same press is dropped,
+      // so closing the list never also presses a question or a link lying under it.
+      let dropClickAfterMenuClose = false;
+      let dropClickTimer = null;
+      document.addEventListener('pointerdown', (e) => {
+        dropClickAfterMenuClose = false;
+        if (!isHeaderMenuOpen()) return;
+        if (headerControls.contains(e.target) || btnHeaderMenu.contains(e.target)) return;
+        setHeaderMenuOpen(false);
+        dropClickAfterMenuClose = true;
+        if (dropClickTimer) clearTimeout(dropClickTimer);
+        dropClickTimer = setTimeout(() => { dropClickAfterMenuClose = false; }, 800);
+      }, true);
+      document.addEventListener('click', (e) => {
+        if (!dropClickAfterMenuClose) return;
+        dropClickAfterMenuClose = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }, true);
+      document.addEventListener('keydown', (e) => {
+        dropClickAfterMenuClose = false;
+        if (e.key === 'Escape' && isHeaderMenuOpen()) setHeaderMenuOpen(false, true);
+      });
+      window.addEventListener('resize', () => {
+        // Wide layout shows the controls in the row, so a list left open must not linger
+        if (isHeaderMenuOpen() && getComputedStyle(btnHeaderMenu).display === 'none') setHeaderMenuOpen(false);
+      }, { passive: true });
+
       btnToggleScheduleBand.addEventListener('click', toggleScheduleBand);
 
       document.getElementById('btnReopenWelcome').addEventListener('click', () => {
         welcomePanel.classList.remove('collapsed');
         chatScrollArea.scrollTo({ top: 0, behavior: 'smooth' });
+        syncAllSlideRows();
       });
 
       function updateScopePlaceholder() {
@@ -5185,6 +5564,7 @@
         scheduleCarouselBand.classList.remove('is-collapsed');
         syncScheduleToggleLabels();
         welcomePanel.classList.remove('collapsed');
+        syncAllSlideRows();
         setDrawerOpen(false);
         scrollMoreBtn.classList.remove('visible');
         settleFlightCruise('질문 대기 중 · 학사 일정, 장학금·공모전 마감, 담당 행정실 번호를 질문해 보세요');
@@ -5198,6 +5578,7 @@
         includeOld5y = !includeOld5y;
         btnToggleOld5y.setAttribute('aria-pressed', String(includeOld5y));
         btnToggleOld5y.textContent = includeOld5y ? '5년 지난 공지 포함 켜짐' : '5년 지난 공지 제외 중';
+        syncAllSlideRows();
         turnRecords.forEach(rec => {
           if (rec.node && rec.node.parentNode) {
             const updatedNode = renderAssistantTurn(rec.queryText, rec.res);
@@ -5297,6 +5678,7 @@
         renderCategoryBar();
         renderScheduleCarousel();
         renderQuickStarters();
+        document.querySelectorAll('[data-slide-row]').forEach(watchSlideRow);
         try {
           const initView = new URLSearchParams(window.location.search || '').get('view');
           if (initView === 'dock') setViewMode('dock');
@@ -5317,7 +5699,7 @@
             const crawlIso = String(info.meta.lastCrawl || '');
             const bestIso = (crawlIso >= latestIso ? crawlIso : latestIso) || currentDate;
             const mmdd = bestIso.length >= 10 ? bestIso.slice(5, 10).replace('-', '.') : currentDate.slice(5).replace('-', '.');
-            setSyncLabels(mmdd + ' 동기화 완료', mmdd + ' 동기화');
+            setSyncLabels(mmdd + ' 기준', mmdd + ' 기준');
           }
 
           await enrichScheduleCounts();
