@@ -2810,7 +2810,7 @@
               <span class="brand-kau-pill" title="한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.">학생 팀 시제품</span>
               <span class="brand-kau-pill brand-sync-pill" id="headerSyncPill">자료 불러오는 중</span>
             </div>
-            <p class="brand-sub-strip" id="brandSubStrip">한국항공대 공지 · 신청 마감일 자동 계산 · 캘린더 저장 · 행정실 안내</p>
+            <p class="brand-sub-strip" id="brandSubStrip">한국항공대 공지 · 신청 마감일 자동 계산 · 캘린더 저장</p>
           </div>
         </div>
 
@@ -3049,9 +3049,6 @@
                   <div class="corpus-stat-pills">
                     <span class="cstat-pill" title="한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.">학생 팀 시제품</span>
                     <span class="cstat-pill"><i class="cstat-dot"></i><span id="statTotalDocs">학교 공지</span></span>
-                    <span class="cstat-pill"><span id="statOffices">행정실 연락처</span></span>
-                    <span class="cstat-pill"><span id="statMenus">홈페이지 메뉴</span></span>
-                    <span class="cstat-pill"><span id="statSyncFreshness">자료 불러오는 중</span></span>
                   </div>
                 </div>
 
@@ -3355,8 +3352,6 @@
       const btnToggleOld5y = document.getElementById('btnToggleOld5y');
       const btnToggleScheduleBand = document.getElementById('btnToggleScheduleBand');
       const statTotalDocs = document.getElementById('statTotalDocs');
-      const statOffices = document.getElementById('statOffices');
-      const statMenus = document.getElementById('statMenus');
       const brandSubStrip = document.getElementById('brandSubStrip');
 
       /* Notice / office / menu counts in the header strip, welcome pills and search-status copy all come from
@@ -3372,22 +3367,16 @@
       function applyLiveMeta(meta) {
         liveMeta = meta || null;
         const docs = fmtLiveCount(meta && meta.totalDocs);
-        const offices = fmtLiveCount(meta && meta.offices);
-        const menus = fmtLiveCount(meta && meta.menus);
         statTotalDocs.textContent = docs ? ('공지 ' + docs + '건') : '학교 공지';
-        statOffices.textContent = offices ? ('행정실 ' + offices + '곳') : '행정실 연락처';
-        statMenus.textContent = menus ? ('홈페이지 메뉴 ' + menus + '개') : '홈페이지 메뉴';
         if (brandSubStrip) {
           brandSubStrip.textContent = '한국항공대 공지' + (docs ? ' ' + docs + '건' : '')
-            + ' · 신청 마감일 자동 계산 · 캘린더 저장 · 행정실' + (offices ? ' ' + offices + '곳' : '') + ' 안내';
+            + ' · 신청 마감일 자동 계산 · 캘린더 저장';
         }
       }
 
       function setSyncLabels(longText, shortText) {
-        const cardSyncEl = document.getElementById('statSyncFreshness');
         const hdrSyncEl = document.getElementById('headerSyncPill');
         const dockSyncEl = document.getElementById('dockSyncPill');
-        if (cardSyncEl) cardSyncEl.textContent = longText;
         if (hdrSyncEl) hdrSyncEl.textContent = longText;
         if (dockSyncEl) dockSyncEl.textContent = shortText;
       }
