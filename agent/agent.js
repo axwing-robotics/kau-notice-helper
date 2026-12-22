@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  const MCP_BASE = 'https://kau.211-233-211-203.sslip.io';
+  const MCP_BASE = 'https://kau.13-209-92-75.sslip.io';
   const MCP_URL = MCP_BASE + '/mcp';
   const SITE = 'https://axwing-robotics.github.io/kau-notice-helper/';
   const $ = (id) => document.getElementById(id);

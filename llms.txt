@@ -6,7 +6,8 @@
 
 ## 에이전트 연결
 
-- [MCP 서버 (Streamable HTTP, 로그인 없음, 읽기 전용)](https://kau.211-233-211-203.sslip.io/mcp): 도구 search_notices, list_deadlines, get_notice, find_contact
+- [MCP 서버 (Streamable HTTP, 로그인 없음, 읽기 전용)](https://kau.13-209-92-75.sslip.io/mcp): 도구 search_notices, list_deadlines, get_notice, find_contact
+- [질문 API](https://kau.13-209-92-75.sslip.io/api/chat): `POST` 본문 `{"question": "..."}`, 응답 `{"answer", "sources", "gen_time"}`. 언어모델을 부르지 않고 공지에서 읽은 값으로 답합니다
 - [에이전트 연결 안내와 프롬프트 생성기](https://axwing-robotics.github.io/kau-notice-helper/agent/): 클라이언트별 설정, 오늘 브리핑 팩, 내 질문 팩
 - [로컬 MCP 서버 코드](https://github.com/axwing-robotics/kau-notice-helper/tree/main/mcp): `node mcp/server.js` (stdio) 또는 `node mcp/server.js --http 8795`
 

@@ -10,14 +10,14 @@
 
 ## 연결
 
-원격(권장): `https://kau.211-233-211-203.sslip.io/mcp` (Streamable HTTP, 무상태 POST)
+원격(권장): `https://kau.13-209-92-75.sslip.io/mcp` (Streamable HTTP, 무상태 POST)
 
 ```bash
-claude mcp add --transport http kau-notice https://kau.211-233-211-203.sslip.io/mcp
+claude mcp add --transport http kau-notice https://kau.13-209-92-75.sslip.io/mcp
 ```
 
 ```json
-{ "mcpServers": { "kau-notice": { "httpUrl": "https://kau.211-233-211-203.sslip.io/mcp" } } }
+{ "mcpServers": { "kau-notice": { "httpUrl": "https://kau.13-209-92-75.sslip.io/mcp" } } }
 ```
 (Gemini CLI `~/.gemini/settings.json`. Cursor·Antigravity는 `httpUrl` 대신 `url`)
 
@@ -44,31 +44,38 @@ claude mcp add --transport http kau-notice https://kau.211-233-211-203.sslip.io/
 
 ## 질문 API
 
-질문 하나를 보내면 답 글, 출처 주소, 걸린 시간을 JSON으로 돌려줍니다. MCP 서버와 같은 프로세스가 받습니다.
+질문 하나를 보내면 답 글, 출처 주소 목록, 걸린 시간을 JSON으로 돌려줍니다. MCP 서버와 같은 프로세스가 받습니다.
 
-- 주소: `POST /ask`. `/api/ask`와 `/mcp/ask`도 같은 일을 합니다
-- 입력: `{"question": "국가장학금 신청 기간 알려줘"}`. `GET /ask?question=...`, 폼 본문, 글자 그대로의 본문도 받습니다
-- 출력: `{"answer": "...", "source": "https://kau.ac.kr/...", "gen_time": 0.05}`
-  - `answer`: 대화 화면이 보여 주는 답 글과 같은 글
-  - `source`: 답이 근거로 삼은 공지 원문 주소 하나. 공지를 찾지 못했다고 답할 때는 빈 글
-  - `gen_time`: 답을 만드는 데 걸린 시간. 단위는 초
-- `detail=1`을 붙이면 주소 목록 `sources`, 답의 종류 `kind`, 기준 시각 `as_of`도 함께 줍니다
+- 주소: `POST /api/chat`. `/ask`, `/api/ask`, `/mcp/ask`도 같은 일을 합니다
+- 입력: `{"question": "국가장학금 신청 기간 알려줘"}`. `GET /api/chat?question=...`, 폼 본문, 글자 그대로의 본문도 받습니다
+- 출력: `{"answer": "...", "sources": ["https://kau.ac.kr/..."], "gen_time": 182}`
+  - `answer`: 답 글. 대화 화면과 같은 코드가 만듭니다
+  - `sources`: 답이 근거로 삼은 공지 원문 주소 목록. 공지를 찾지 못했다고 답할 때는 빈 목록
+  - `gen_time`: 답을 만드는 데 걸린 시간. 단위는 밀리초
+- 기준 시각은 요청을 받은 때의 한국 시간입니다. `as_of`(YYYY-MM-DD)와 `time`(HH:MM)을 함께 보내면 그 시각으로 계산합니다
+- `detail=1`을 붙이면 출처마다 제목과 종류를 붙인 `source_details`, 답의 종류 `kind`, 기준 시각 `as_of`도 함께 줍니다
 - 언어모델을 부르지 않습니다. 질문 내용은 저장하지 않습니다
 - IP마다 1분에 300번까지 받습니다. `KAU_ASK_RATE_PER_MIN`으로 바꿉니다
+- 빈 질문과 해석할 수 없는 본문은 400으로 답합니다
 
 ```bash
+curl -s https://kau.13-209-92-75.sslip.io/api/chat -H 'Content-Type: application/json' -d '{"question": "국가장학금 신청 기간 알려줘"}'
+
+# 내 컴퓨터에서 띄울 때
 node mcp/server.js --http 8795
-curl -s -X POST http://127.0.0.1:8795/ask -H 'Content-Type: application/json' -d '{"question": "국가장학금 신청 기간 알려줘"}'
+curl -s -X POST http://127.0.0.1:8795/api/chat -H 'Content-Type: application/json' -d '{"question": "국가장학금 신청 기간 알려줘"}'
 ```
+
+서버에 올린 질문 API는 서버 안에만 둔 본문 전체 자료를 읽습니다. 이 저장소의 `data/`는 본문에서 짧게 옮긴 글만 있는 공개용이라, 내 컴퓨터에서 띄우면 본문 깊숙한 내용을 묻는 질문의 답이 서버보다 짧을 수 있습니다.
 
 ## 실행·시험
 
 ```bash
 node mcp/server.js                 # stdio
-node mcp/server.js --http 8795     # HTTP, POST /mcp, GET /mcp/health, POST /ask
+node mcp/server.js --http 8795     # HTTP, POST /mcp, GET /mcp/health, POST /api/chat
 KAU_DATA=/path/to/data node mcp/server.js --http 8795   # 다른 데이터 폴더
 node tests/mcp_test.js             # 프로토콜·근거·주입 방어·하드코딩·HTTP 시험
 node tests/ask_api_test.js         # 질문 API: 응답 모양, 화면 답과 같은지, 출처, 입력 형식, 오류, 동시 요청
 ```
 
-서버 배포 예시: `worker/deploy/kau-mcp.service`, `worker/deploy/Caddyfile.mcp.snippet`
+서버 배포: `worker/README_AWS.md`와 `worker/deploy/aws/`(지금 쓰는 AWS 서버). 예전 예시는 `worker/deploy/kau-mcp.service`, `worker/deploy/Caddyfile.mcp.snippet`
