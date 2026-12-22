@@ -1738,6 +1738,14 @@
       min-width: 0;
       color: var(--ink-900);
     }
+    /* The two brackets of a clause label stay in the text (so the answer reads the same when copied or compared) but are not drawn */
+    .ec-br {
+      display: inline-block;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+      white-space: nowrap;
+    }
 
     /* Compact Reference Index Chips (Wraps cleanly so right border never slices mid-chip) */
     .ref-chip-strip {
@@ -3074,7 +3082,7 @@
                   </button>
                 </section>
 
-                <div class="starter-quick-grid" id="starterQuickGrid" aria-label="재학생 빈출 질문 바로가기"></div>
+                <div class="starter-quick-grid" id="starterQuickGrid" aria-label="재학생이 자주 묻는 질문 바로가기"></div>
                 <div class="hot-keyword-row" id="hotKeywordRow" aria-label="재학생 인기 검색 키워드"></div>
               </div>
             </section>
@@ -3253,7 +3261,7 @@
         },
         {
           id: 'sc-contest',
-          tag: '공모전 D-Day',
+          tag: '공모전 마감 임박',
           tone: 'urgent',
           icon: 'trophy',
           title: '7일 내 마감 공모전·대외활동',
@@ -3310,8 +3318,44 @@
         { tag: '#교무팀직통번호', query: '교무팀 전화번호 알려줘' }
       ];
 
-      let currentDate = '2026-12-16';
-      let currentHm = '14:00';
+      /* Clock. Korea time (UTC+9), read again for every question, so an open page never answers with the hour it was opened at.
+       * A date or time given in the address (asof, hm: used for tests and screenshots) stays fixed; the bridge reads
+       * the address with the same two patterns, each value on its own. */
+      const CLOCK_PIN = (function () {
+        const pin = { asof: '', hm: '' };
+        try {
+          const qs = new URLSearchParams(window.location.search || '');
+          const a = qs.get('asof') || '';
+          const h = qs.get('hm') || '';
+          if (/^\d{4}-\d{2}-\d{2}$/.test(a)) pin.asof = a;
+          if (/^\d{2}:\d{2}$/.test(h)) pin.hm = h;
+        } catch (_) {}
+        return pin;
+      })();
+
+      function kstClockNow() {
+        if (window.KauAgent && typeof window.KauAgent.kstNow === 'function') {
+          try {
+            const n = window.KauAgent.kstNow();
+            if (n && /^\d{4}-\d{2}-\d{2}$/.test(n.date || '') && /^\d{2}:\d{2}$/.test(n.hm || '')) return { date: n.date, hm: n.hm };
+          } catch (_) {}
+        }
+        const iso = new Date(Date.now() + 9 * 3600000).toISOString();
+        return { date: iso.slice(0, 10), hm: iso.slice(11, 16) };
+      }
+
+      let currentDate = CLOCK_PIN.asof || kstClockNow().date;
+      let currentHm = CLOCK_PIN.hm || kstClockNow().hm;
+
+      function refreshClock() {
+        const now = kstClockNow();
+        currentDate = CLOCK_PIN.asof || now.date;
+        currentHm = CLOCK_PIN.hm || now.hm;
+        // Keep the bridge's own default clock (calendar files, calls without a date) on the same minute
+        if (window.KauLab && typeof window.KauLab.setAsof === 'function') {
+          try { window.KauLab.setAsof(currentDate, currentHm); } catch (_) {}
+        }
+      }
       let activeScope = 'all';
       let activeCatId = '';
       let includeOld5y = false;
@@ -3389,10 +3433,7 @@
       }
 
       function searchingDetailText() {
-        const menus = liveMeta ? fmtLiveCount(liveMeta.menus) : '';
-        const offices = liveMeta ? fmtLiveCount(liveMeta.offices) : '';
-        return '신청기간 자동 계산 · 공식 메뉴' + (menus ? ' ' + menus + '개' : '')
-          + ' · 담당 행정실' + (offices ? ' ' + offices + '곳' : '') + ' 대조 중';
+        return '신청 기간과 담당 부서를 함께 확인하는 중';
       }
 
       function el(tag, attrs, ...children) {
@@ -3479,7 +3520,7 @@
       }
 
       function displayCardTag(card) {
-        if (isMenuCard(card)) return '공식 메뉴';
+        if (isMenuCard(card)) return '홈페이지 메뉴';
         const cid = String((card && card.id) || 'notice').replace(/^#/, '');
         return '#' + cid;
       }
@@ -3501,275 +3542,17 @@
         return { startHm: m[3], endHm: m[4] };
       }
 
-      function stripEndpointTimesFromPeriodText(pText, win) {
-        let s = String(pText || '').trim();
-        if (!s || !win) return s;
-        const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        s = s
-          .replace(new RegExp('\\s+' + esc(win.startHm) + '(?=\\s*[~∼\\-–])'), '')
-          .replace(new RegExp('\\s+' + esc(win.endHm) + '$'), '');
-        return s;
+      /* The one note the screen adds to a notice whose daily hours are written after the date range.
+       * It only sends the reader to the original notice. Status and period stay exactly as the answer gives them. */
+      function dailyWindowNote(win) {
+        return '접수시간 ' + win.startHm + '~' + win.endHm + ' · 매일 이 시간에만 받는지 원문에서 확인해 주세요';
       }
 
-      function formatDisplayPeriodText(card) {
-        if (!card || !card.period || !card.period.text) return '';
-        const win = detectTrailingTimeWindow(card);
-        if (!win) return String(card.period.text);
-        const dateOnlySpan = stripEndpointTimesFromPeriodText(card.period.text, win);
-        return dateOnlySpan + ' · 접수시간 ' + win.startHm + '~' + win.endHm + ' (일별 운영시간 여부 원문 확인)';
-      }
-
-      /* General Clock & Operating-Hours Reasoning for Conversational Time/Remaining-Hours Queries
-       * Works across all notices using extracted card.period + live KST clock (zero hardcoded questions).
-       */
-      const REMAINING_HOURS_Q_RE = /(?:마감|종료|끝나기|접수\s*마감|신청\s*마감)?\s*(?:까지|전까지)?\s*(?:몇\s*(?:시간|분|일)|얼마나)\s*남았[어니나요을까지의]*\s*\?*$/;
-      const HOUR_ELIGIBILITY_Q_RE = /(?:오늘|내일|모레|지금)?\s*(?:(오전|오후|낮|밤|저녁|새벽|야간|심야|자정)\s*)?(?:(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?(?:쯤|경|에|에도|부터|까지)?\s*)?(?:신청|접수|제출|지원)?\s*(?:해도\s*(?:돼|되나|될까|되나요|괜찮)|가능(?:해|한가|할까|한가요)|열려\s*있|할\s*수\s*있)\s*[어니나요을까]*\s*\?*$/;
-
-      function parseHmToMin(hmStr) {
-        const m = String(hmStr || '').match(/^(\d{1,2}):(\d{2})$/);
-        if (!m) return null;
-        return Number(m[1]) * 60 + Number(m[2]);
-      }
-
-      function parseAskedClockFromQuery(q) {
-        const s = String(q || '');
-        const m = s.match(/(오전|오후|낮|밤|저녁|새벽|야간|심야|자정)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/);
-        if (m) {
-          const mer = m[1] || '';
-          let hh = Number(m[2]);
-          const mm = m[3] ? Number(m[3]) : 0;
-          if (/오후|낮|저녁|밤|야간/.test(mer) && hh >= 1 && hh <= 11) hh += 12;
-          else if (/자정/.test(mer) && hh === 12) hh = 0;
-          else if (/새벽|오전/.test(mer) && hh === 12) hh = 0;
-          if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-            const pad = (n) => String(n).padStart(2, '0');
-            return {
-              minutes: hh * 60 + mm,
-              hm: pad(hh) + ':' + pad(mm),
-              label: (mer ? mer + ' ' : '') + m[2] + '시' + (mm ? ' ' + mm + '분' : '') + '(' + pad(hh) + ':' + pad(mm) + ')'
-            };
-          }
-        }
-        if (/야간|심야|자정|새벽|밤에/.test(s)) {
-          return { minutes: 23 * 60, hm: '23:00', label: '야간·심야 시간대' };
-        }
-        return null;
-      }
-
-      function extractCoreTopicForTimeMetaQuery(q) {
-        const s = String(q || '').trim();
-        const isRem = REMAINING_HOURS_Q_RE.test(s);
-        const hasClockAsk = Boolean(parseAskedClockFromQuery(s)) && HOUR_ELIGIBILITY_Q_RE.test(s);
-        if (!isRem && !hasClockAsk) return '';
-        let topic = s
-          .replace(REMAINING_HOURS_Q_RE, '')
-          .replace(/(?:오늘|내일|모레|지금)?\s*(?:오전|오후|낮|밤|저녁|새벽|야간|심야|자정)?\s*(?:\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?(?:쯤|경|에|에도|부터|까지)?)?\s*(?:에|에도)?\s*(?:신청|접수|제출|지원)?\s*(?:해도\s*(?:돼|되나|될까|되나요|괜찮)|가능(?:해|한가|할까|한가요)|열려\s*있|할\s*수\s*있)[어니나요을까]*\s*\?*$/, '')
-          .replace(/\s*(?:신청|접수|제출|마감)\s*$/, '')
-          .trim();
-        return topic.length >= 2 ? topic : '';
-      }
-
-      function cardPriorityForTimeMeta(c) {
-        if (!c || isMenuCard(c)) return 4;
-        const st = c.status && c.status.state;
-        if (st === 'open' || st === 'rolling') return 0;
-        if (st === 'upcoming') return 1;
-        if (st === 'unknown') return 2;
-        return 3;
-      }
-
-      async function resolveWithTimeMetaFallback(finalQ, askOpts) {
-        const res = await window.KauLab.ask(finalQ, askOpts);
-        const coreTopic = extractCoreTopicForTimeMetaQuery(finalQ);
-        if (!coreTopic) return res;
-
-        const hasOpenNotice = Array.isArray(res.cards) && res.cards.some(c => c && !isMenuCard(c) && c.status && (c.status.state === 'open' || c.status.state === 'rolling'));
-        if (res.kind !== 'none' && hasOpenNotice) return res;
-
-        try {
-          const openRes = await window.KauLab.ask('지금 신청 가능한 ' + coreTopic + ' 알려줘', { today: askOpts.today, hm: askOpts.hm });
-          const whenRes = await window.KauLab.ask(coreTopic + ' 언제까지야?', { today: askOpts.today, hm: askOpts.hm });
-
-          const merged = [];
-          const seen = new Set();
-          const pushCards = (arr) => {
-            if (!Array.isArray(arr)) return;
-            arr.forEach(c => {
-              if (!c) return;
-              const k = String(c.id || c.url || c.title);
-              if (!seen.has(k)) {
-                seen.add(k);
-                merged.push(c);
-              }
-            });
-          };
-          if (openRes && openRes.kind !== 'none' && openRes.kind !== 'list0') pushCards(openRes.cards);
-          if (whenRes && whenRes.kind !== 'none' && whenRes.kind !== 'list0') pushCards(whenRes.cards);
-          if (res && res.kind !== 'none') pushCards(res.cards);
-
-          if (!merged.length) return res;
-          merged.sort((a, b) => cardPriorityForTimeMeta(a) - cardPriorityForTimeMeta(b));
-          const baseRes = (whenRes && whenRes.kind !== 'none') ? whenRes : ((openRes && openRes.kind !== 'none') ? openRes : res);
-          const topN = merged.find(c => !isMenuCard(c)) || merged[0];
-          let synthAns = baseRes.answer || '';
-          if (topN && !isMenuCard(topN) && topN.period && topN.period.text && topN.status && topN.status.label) {
-            const dayLbl = (window.KauAgent && typeof window.KauAgent.fmt === 'function')
-              ? window.KauAgent.fmt(askOpts.today || currentDate, askOpts.today || currentDate)
-              : (askOpts.today || currentDate);
-            synthAns = '가장 맞는 공지(' + (topN.title || '') + ') 기준 신청기간: ' + topN.period.text + '. 오늘(' + dayLbl + ') 기준 “' + topN.status.label + '”이에요.';
-          }
-          return Object.assign({}, baseRes, {
-            kind: baseRes.kind === 'none' ? 'found' : baseRes.kind,
-            answer: synthAns,
-            cards: merged.slice(0, 5)
-          });
-        } catch (_) {
-          return res;
-        }
-      }
-
-      function buildGeneralTimeInsight(queryText, topCard, refDate, refHm) {
-        if (!topCard || isMenuCard(topCard) || !topCard.period) return '';
-        const q = String(queryText || '');
-        const p = topCard.period;
-        const st = (topCard.status && topCard.status.state) || '';
-        const win = detectTrailingTimeWindow(topCard);
-        const askedClock = parseAskedClockFromQuery(q);
-        const useDate = refDate || currentDate;
-        const useHm = refHm || currentHm;
-
-        // 1. Specific hour / late-night / right-now availability question
-        if (askedClock && /(해도|가능|열려|할\s*수|돼|되나)/.test(q)) {
-          if (st === 'upcoming') {
-            return '[접수시간 확인] 현재는 신청 시작 전(' + (topCard.status.label || '신청 예정') + ')이라 오늘 ' + askedClock.label + '에는 신청할 수 없어요.';
-          }
-          if (st === 'closed') {
-            return '[접수시간 확인] 해당 공지는 이미 마감(' + (topCard.status.label || '마감') + ')되어 신청할 수 없어요.';
-          }
-          if (st === 'open' && win) {
-            const sMin = parseHmToMin(win.startHm);
-            const eMin = parseHmToMin(win.endHm);
-            if (sMin != null && eMin != null && (askedClock.minutes < sMin || askedClock.minutes > eMin)) {
-              const resumeHint = (topCard.status.days != null && Number(topCard.status.days) >= 1)
-                ? ('내일 ' + win.startHm + ' 재개 여부 원문 확인')
-                : ('다음 접수 가능 여부 원문 확인');
-              return '[접수시간 확인] 주의: 원문 표기가 일별 접수시간(' + win.startHm + '~' + win.endHm + ') 형태라 ' + askedClock.label + '에는 접수가 닫혀 있을 가능성이 높아요(야간 신청 불가 가능성 · ' + resumeHint + ').';
-            }
-            if (sMin != null && eMin != null) {
-              return '[접수시간 확인] 문의하신 ' + askedClock.label + '은 표기된 접수 시간대(' + win.startHm + '~' + win.endHm + ') 안에 있어요(세부 제한은 원문 확인).';
-            }
-          }
-        }
-        if (!askedClock && st === 'open' && win && /지금\s*(?:바로\s*)?(?:신청|접수|제출|지원)?\s*(?:해도|가능|열려|할\s*수|돼|되나)/.test(q)) {
-          const nowMinNow = parseHmToMin(useHm);
-          const sMinNow = parseHmToMin(win.startHm);
-          const eMinNow = parseHmToMin(win.endHm);
-          if (nowMinNow != null && sMinNow != null && eMinNow != null) {
-            if (nowMinNow > eMinNow) {
-              const resumeTxt = (topCard.status.days != null && Number(topCard.status.days) >= 1)
-                ? ('내일 ' + win.startHm + ' 재개 예정 · 원문 확인')
-                : '원문 확인';
-              return '[접수시간 확인] 주의: 현재 시각(' + useHm + ' KST)은 일별 접수시간(' + win.startHm + '~' + win.endHm + ')이 지난 상태라 오늘 접수가 종료되었을 가능성이 높아요(' + resumeTxt + ').';
-            }
-            if (nowMinNow < sMinNow) {
-              return '[접수시간 확인] 아직 오늘 접수시간(' + win.startHm + '~' + win.endHm + ') 시작 전이에요(오늘 ' + win.startHm + ' 개시 여부 원문 확인).';
-            }
-          }
-        }
-
-        // 2. Remaining hours / time until deadline question
-        if (REMAINING_HOURS_Q_RE.test(q) && st === 'open' && p.endISO) {
-          const nowDay = parseIsoDayNum(useDate);
-          const endDay = parseIsoDayNum(p.endISO);
-          const nowMin = parseHmToMin(useHm);
-          const endHm = p.endTime || (win ? win.endHm : '23:59');
-          const endMin = parseHmToMin(endHm);
-          if (nowDay != null && endDay != null && nowMin != null && endMin != null) {
-            const diffMin = (endDay - nowDay) * 1440 + (endMin - nowMin);
-            if (diffMin > 0) {
-              const hrs = Math.floor(diffMin / 60);
-              const mins = diffMin % 60;
-              const remStr = (hrs > 0 ? hrs + '시간 ' : '') + (mins > 0 ? mins + '분' : '');
-              const endKor = p.endISO.slice(5).replace('-', '/') + ' ' + endHm;
-              if (win) {
-                const todayLeft = parseHmToMin(win.endHm) - nowMin;
-                const todayNote = todayLeft > 0
-                  ? ('오늘 일별 마감 ' + win.endHm + '까지는 약 ' + Math.floor(todayLeft / 60) + '시간 ' + (todayLeft % 60) + '분')
-                  : ('오늘 접수시간 ' + win.startHm + '~' + win.endHm + ' 종료 · 내일 ' + win.startHm + ' 재개');
-                return '[남은 마감시간] 현재 시각(' + useHm + ' KST) 기준 최종 마감(' + endKor + ')까지 총 약 ' + remStr.trim() + ' 남았어요(' + (topCard.status.label || '') + ', ' + todayNote + ' · 원문 확인).';
-              }
-              return '[남은 마감시간] 현재 시각(' + useHm + ' KST) 기준 마감(' + endKor + ')까지 약 ' + remStr.trim() + ' 남았어요(' + (topCard.status.label || '') + ').';
-            }
-          }
-        }
-        return '';
-      }
-
-      /* Evaluates daily operating time window (e.g. 09:00~16:00 across multi-day period) against live KST clock
-       * so evening/pre-open queries show "오늘 접수 종료, 내일 09:00 재개" and turn off misleading "지금 신청할 수 있어요". */
-      function evaluateDailyWindowAtClock(card, refDate, refHm) {
-        if (!card || isMenuCard(card) || !card.status || card.status.state !== 'open') return null;
-        const win = detectTrailingTimeWindow(card);
-        if (!win) return null;
-        const nowMin = parseHmToMin(refHm || currentHm);
-        const sMin = parseHmToMin(win.startHm);
-        const eMin = parseHmToMin(win.endHm);
-        if (nowMin == null || sMin == null || eMin == null) return null;
-        const days = card.status.days != null ? Number(card.status.days) : null;
-        const dTag = days === 0 ? 'D-day' : (days != null && days > 0 ? ('D-' + days) : '');
-        if (nowMin > eMin) {
-          if (days != null && days >= 1) {
-            return {
-              phase: 'after_daily',
-              win: win,
-              chipCls: 'st-soon',
-              chipText: '오늘 접수 종료 · 내일 ' + win.startHm + ' 재개' + (dTag ? ' (' + dTag + ')' : ''),
-              verdictText: '오늘 접수시간(' + win.startHm + '~' + win.endHm + ') 종료 · 내일 ' + win.startHm + ' 재개 (야간 접수 여부 원문 확인)',
-              subText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 현재 오늘 접수 종료, 내일 ' + win.startHm + ' 재개(원문 확인)',
-              flagText: '오늘 접수(' + win.startHm + '~' + win.endHm + ') 종료 · 내일 ' + win.startHm + ' 재개 여부 원문 확인'
-            };
-          }
-          return {
-            phase: 'after_final_daily',
-            win: win,
-            chipCls: 'st-unknown',
-            chipText: '금일 접수시간 종료',
-            verdictText: '오늘 접수시간(' + win.startHm + '~' + win.endHm + ')이 종료되었어요 · 원문 확인',
-            subText: '접수시간 ' + win.startHm + '~' + win.endHm + ' 경과 · 원문 확인',
-            flagText: '접수시간 ' + win.startHm + '~' + win.endHm + ' 경과 · 원문 확인'
-          };
-        }
-        if (nowMin < sMin) {
-          return {
-            phase: 'before_daily',
-            win: win,
-            chipCls: 'st-upcoming',
-            chipText: '오늘 ' + win.startHm + ' 접수 개시' + (dTag ? ' (' + dTag + ')' : ''),
-            verdictText: '아직 오늘 접수시간 전이에요 · 오늘 ' + win.startHm + ' 재개(' + win.startHm + '~' + win.endHm + ')',
-            subText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 오늘 ' + win.startHm + ' 개시 여부 원문 확인',
-            flagText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 오늘 ' + win.startHm + ' 개시 여부 원문 확인'
-          };
-        }
-        return {
-          phase: 'within_daily',
-          win: win,
-          chipCls: (days != null && days <= 3) ? 'st-soon' : 'st-open',
-          chipText: String(card.status.label || '신청 중') + ' · 금일 ' + win.endHm + '까지',
-          verdictText: (days === 0 ? ('오늘 ' + win.endHm + ' 마감이에요. ') : (days != null && days <= 3 ? ('곧 마감돼요(금일 ' + win.endHm + '까지). ') : '')) + '지금 신청할 수 있어요',
-          subText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 받는지 원문 확인',
-          flagText: '접수시간 ' + win.startHm + '~' + win.endHm + ' · 야간 가능 여부 원문 확인'
-        };
-      }
-
-      /* Generic verdict sentence derived from card status state (works for every notice) */
-      function verdictForCard(card, refDate, refHm) {
+      /* One short line beside the status pill, chosen from the card's own status alone (no clock, no period maths) */
+      function verdictForCard(card) {
         const st = card && card.status ? String(card.status.state || '') : '';
         const days = card && card.status && card.status.days != null ? Number(card.status.days) : null;
         if (st === 'open') {
-          const dailyEval = evaluateDailyWindowAtClock(card, refDate, refHm);
-          if (dailyEval) {
-            return { cls: dailyEval.chipCls, chipOverride: dailyEval.chipText, text: dailyEval.verdictText, subOverride: dailyEval.subText };
-          }
           if (days === 0) return { cls: 'st-soon', text: '오늘 마감이에요. 지금 신청할 수 있어요' };
           if (days != null && days <= 3) return { cls: 'st-soon', text: '곧 마감돼요. 지금 신청할 수 있어요' };
           return { cls: 'st-open', text: '지금 신청할 수 있어요' };
@@ -3780,9 +3563,58 @@
         return { cls: 'st-unknown', text: '신청 기간은 원문 확인이 필요해요' };
       }
 
-      /* Converts the engine's run-on "notice + 신청기간 + 오늘 기준 상태" sentence into a scannable brief
-       * (verdict headline + 공지/기간/담당 rows + secondary notes). Falls back to prose for every other answer shape. */
-      function buildStructuredAnswerBrief(res, card, queryText) {
+      /* Draws the answer text without changing a character. A bracket label that opens a clause, such as [자격 확인],
+       * becomes a small tag on its own line; its two brackets stay in the page text and are only kept out of sight.
+       * Everything else is plain text, so the text of the returned element reads exactly like the answer string.
+       * The element carries data-kau-answer-text, which the comparison scripts read. */
+      const CLAUSE_LABEL_RE = /\[(?:자격|신청|카드|비용|혜택|세부|첨부|현재|최근|참고|공지|제도|동시|추가|미게시|이번|일정|타 일정|상시|생활관비|표시|학사력|금일|직전|담당|접수시간|남은|규정|인터넷|인정|평점|학년|휴학|신입|신분)[^\]]{0,26}\]/g;
+
+      function buildAnswerTextNode(answerText) {
+        const text = String(answerText == null ? '' : answerText);
+        const segs = [];
+        let from = 0;
+        let m;
+        CLAUSE_LABEL_RE.lastIndex = 0;
+        while ((m = CLAUSE_LABEL_RE.exec(text))) {
+          if (m.index > from) segs.push(text.slice(from, m.index));
+          from = m.index;
+        }
+        segs.push(text.slice(from));
+        const shown = segs.filter(seg => seg.trim());
+        const asList = shown.length >= 2 || (shown.length === 1 && /^\s*\[[^\]]+\]/.test(shown[0]));
+        if (!asList) {
+          return el('p', { class: 'editorial-prose', 'data-kau-answer-text': '1', text: text });
+        }
+        const listBox = el('div', { class: 'editorial-clause-list editorial-prose', 'data-kau-answer-text': '1' });
+        segs.forEach(seg => {
+          if (!seg.trim()) {
+            if (seg) listBox.appendChild(document.createTextNode(seg));
+            return;
+          }
+          const mSeg = seg.match(/^(\s*)\[([^\]]+)\]([\s\S]*)$/);
+          if (mSeg && mSeg[3].trim()) {
+            listBox.appendChild(
+              el('div', { class: 'editorial-clause-item' },
+                mSeg[1] ? document.createTextNode(mSeg[1]) : null,
+                el('span', { class: 'ec-tag' },
+                  el('span', { class: 'ec-br', text: '[' }),
+                  mSeg[2],
+                  el('span', { class: 'ec-br', text: ']' })
+                ),
+                el('span', { class: 'ec-body', text: mSeg[3] })
+              )
+            );
+          } else {
+            listBox.appendChild(el('p', { style: 'font-size:0.87rem;font-weight:500;line-height:1.65;word-break:keep-all;margin:0;', text: seg }));
+          }
+        });
+        return listBox;
+      }
+
+      /* Summary box for the "notice + period + today's status" answer shape: status pill with one short line,
+       * then the answer sentence exactly as it came, then the notice / period / office rows.
+       * Pill, period and title are the card's own values. Every other answer shape is drawn as plain lines. */
+      function buildStructuredAnswerBrief(res, card, answerText) {
         if (!res || !card || isMenuCard(card)) return null;
         if (!['found', 'near'].includes(String(res.kind || ''))) return null;
         if (res.unpostedTarget || res.allClosedOnly || res.statusConditionUnconfirmed) return null;
@@ -3790,35 +3622,26 @@
         const p = card.period;
         if (!p || !p.text || !card.status || !card.status.label) return null;
         if (!card.title || raw.indexOf(card.title) < 0 || raw.indexOf(p.text) < 0 || !/기간|기한/.test(raw)) return null;
-        if (/^공지 본문 발췌/.test(raw) || /\[[^\]]{2,28}\]/.test(raw.replace(/\[기준 공지 일정:[^\]]*\]/, ''))) return null;
+        if (/\[[^\]]{2,28}\]/.test(raw)) return null;
 
-        const refD = res.asOf || currentDate;
-        const refT = res.asOfTime || currentHm;
-        const v = verdictForCard(card, refD, refT);
-        const statusLabel = v.chipOverride || String(card.status.label || '').trim();
+        const v = verdictForCard(card);
         const brief = el('div', { class: 'ans-brief' });
         brief.appendChild(
           el('div', { class: 'ans-verdict' },
-            el('span', { class: 'ans-verdict-chip ' + v.cls, text: statusLabel }),
+            el('span', { class: 'ans-verdict-chip ' + v.cls, 'data-kau-status-label': String(card.status.label), text: String(card.status.label) }),
             el('span', { class: 'ans-verdict-text', text: v.text })
           )
         );
-
-        const insight = buildGeneralTimeInsight(queryText, card, refD, refT).replace(/^\[[^\]]+\]\s*/, '');
-        if (insight) {
-          const warnTone = /닫혀|불가|종료|마감되었|지났/.test(insight);
-          brief.appendChild(el('p', { class: 'ans-note' + (warnTone ? ' tone-warn' : ''), text: insight }));
-        }
+        brief.appendChild(buildAnswerTextNode(answerText));
 
         const win = detectTrailingTimeWindow(card);
-        const periodMain = win ? stripEndpointTimesFromPeriodText(p.text, win) : String(p.text);
         const kv = el('dl', { class: 'ans-kv' },
           el('dt', { text: '공지' }),
           el('dd', { text: card.title }),
           el('dt', { text: (p.label && String(p.label).length <= 6) ? String(p.label) : '기간' }),
           el('dd', null,
-            document.createTextNode(periodMain),
-            win ? el('span', { class: 'kv-sub', text: v.subOverride || ('접수시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 받는지 원문 확인') }) : null
+            el('span', { 'data-kau-period-text': '1', text: String(p.text) }),
+            win ? el('span', { class: 'kv-sub', text: dailyWindowNote(win) }) : null
           )
         );
         if (card.dept) {
@@ -3830,51 +3653,18 @@
           kv.appendChild(el('dd', { text: String(card.dept) + deptPhone }));
         }
         brief.appendChild(kv);
-
-        const alsoM = raw.match(/\(함께 확인:\s*(.+)\)\s*$/);
-        if (alsoM) {
-          brief.appendChild(el('p', { class: 'ans-note', text: '함께 확인 · ' + alsoM[1].trim() }));
-        }
         return brief;
       }
 
-      function polishAnswerProse(raw, topCard, queryText, resObj) {
-        let s = String(raw || '').trim();
-        if (!s) s = '문의하신 한국항공대 공지 및 학사 일정 안내입니다.';
-        const refD = (resObj && resObj.asOf) || currentDate;
-        const refT = (resObj && resObj.asOfTime) || currentHm;
-        const win = topCard ? detectTrailingTimeWindow(topCard) : null;
-        const dailyEval = topCard ? evaluateDailyWindowAtClock(topCard, refD, refT) : null;
-        if (win && topCard.period && topCard.period.text && s.includes(topCard.period.text)) {
-          const dateOnlySpan = stripEndpointTimesFromPeriodText(topCard.period.text, win);
-          const winNote = (dailyEval && dailyEval.phase === 'after_daily')
-            ? ('접수시간 ' + win.startHm + '~' + win.endHm + ' · 오늘 접수 종료, 내일 ' + win.startHm + ' 재개 여부 원문 확인')
-            : ('시간 ' + win.startHm + '~' + win.endHm + ' · 매일 해당 시간에만 접수하는지 원문 확인');
-          s = s.replace(
-            topCard.period.text,
-            dateOnlySpan + ' (' + winNote + ')'
-          );
-        }
-        if (dailyEval && (dailyEval.phase === 'after_daily' || dailyEval.phase === 'after_final_daily')) {
-          s = s.replace(/“신청 중\s*·\s*(D-\d+|오늘 마감)”/g, '“' + dailyEval.chipText + '”');
-          s = s.replace(/지금\s*신청할\s*수\s*있어요/g, dailyEval.verdictText);
-        }
-        s = s
-          .replace(/기준일\((.+?)\)\s*로 계산하면/g, '오늘($1) 기준')
-          .replace(/기준일\s*\((.+?)\)/g, '$1')
-          .replace(/기준일/g, '오늘 날짜')
-          .replace(/오늘\((\d{1,2}월\s*\d{1,2}일\s*\([월화수목금토일]\))\)/g, '오늘 $1');
-        const insight = buildGeneralTimeInsight(queryText, topCard, refD, refT);
-        return insight ? (insight + ' ' + s) : s;
+      /* The answer text is shown as it came. Only an empty answer gets a stand-in line. */
+      function polishAnswerProse(raw) {
+        const s = String(raw == null ? '' : raw);
+        return s.trim() ? s : '문의하신 한국항공대 공지와 학사 일정 안내예요.';
       }
 
       /* Concise status label formatter so long engine notices never clip mid-word */
       function compactStatusLabel(rawLabel, card) {
         if (isMenuCard(card)) return '바로가기';
-        const dailyEval = evaluateDailyWindowAtClock(card, currentDate, currentHm);
-        if (dailyEval && (dailyEval.phase === 'after_daily' || dailyEval.phase === 'after_final_daily' || dailyEval.phase === 'before_daily')) {
-          return dailyEval.chipText;
-        }
         const stState = card && card.status && card.status.state ? String(card.status.state) : '';
         const s = String(rawLabel || '').trim();
         if (!s) {
@@ -3891,13 +3681,8 @@
       function compactFlagLabels(card) {
         if (!card) return [];
         const out = [];
-        const dailyEval = evaluateDailyWindowAtClock(card, currentDate, currentHm);
         const win = detectTrailingTimeWindow(card);
-        if (dailyEval) {
-          out.push(dailyEval.flagText);
-        } else if (win) {
-          out.push('접수시간 ' + win.startHm + '~' + win.endHm + ' · 야간 가능 여부 원문 확인');
-        }
+        if (win) out.push(dailyWindowNote(win));
         if (Array.isArray(card.flags)) {
           card.flags.forEach(f => {
             const s = String(f || '');
@@ -3947,12 +3732,6 @@
 
       function statusBadgeClass(card) {
         if (isMenuCard(card)) return 'krc-status dd-upc';
-        const dailyEval = evaluateDailyWindowAtClock(card, currentDate, currentHm);
-        if (dailyEval) {
-          if (dailyEval.phase === 'after_daily') return 'krc-status dd-soon';
-          if (dailyEval.phase === 'after_final_daily') return 'krc-status dd-unk';
-          if (dailyEval.phase === 'before_daily') return 'krc-status dd-upc';
-        }
         const st = (card && card.status) || {};
         if (st.state === 'open' && st.days != null && st.days <= 3) return 'krc-status dd-soon';
         if (st.state === 'open' || st.state === 'rolling') return 'krc-status dd-open';
@@ -4087,7 +3866,7 @@
 
         const cardId = card ? String(card.id || '') : '';
         const menuCard = isMenuCard(card);
-        drawerDocTag.textContent = menuCard ? '공식 메뉴' : (cardId ? '공지 원문' : '안내');
+        drawerDocTag.textContent = menuCard ? '홈페이지 메뉴' : (cardId ? '공지 원문' : '안내');
 
         document.querySelectorAll('.kau-ref-card').forEach(c => {
           c.classList.toggle('active-inspected', Boolean(cardId && c.getAttribute('data-kau-card') === cardId));
@@ -4103,14 +3882,14 @@
           drawerScrollBody.appendChild(
             el('div', { class: 'd-card' },
               el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;' },
-                el('span', { class: 'd-kicker', text: '학교 홈페이지 공식 메뉴 안내' }),
-                el('span', { class: 'krc-status dd-upc', text: '공식 메뉴' })
+                el('span', { class: 'd-kicker', text: '학교 홈페이지 메뉴 안내' }),
+                el('span', { class: 'krc-status dd-upc', text: '홈페이지 메뉴' })
               ),
-              el('h3', { class: 'd-title', text: card.title || '공식 메뉴' }),
-              el('p', { style: 'font-size:0.8rem;font-weight:700;color:var(--ink-700);', text: '메뉴 경로: ' + (card.path || 'kau.ac.kr 공식 메뉴') }),
-              el('p', { style: 'font-size:0.76rem;color:var(--ink-500);line-height:1.48;', text: '상시 운영되는 한국항공대학교 홈페이지 공식 안내 페이지예요. 아래 버튼으로 바로 이동할 수 있어요.' }),
+              el('h3', { class: 'd-title', text: card.title || '홈페이지 메뉴' }),
+              el('p', { style: 'font-size:0.8rem;font-weight:700;color:var(--ink-700);', text: '메뉴 경로: ' + (card.path || 'kau.ac.kr 홈페이지 메뉴') }),
+              el('p', { style: 'font-size:0.76rem;color:var(--ink-500);line-height:1.48;', text: '한국항공대 홈페이지에 늘 열려 있는 안내 페이지예요. 아래 버튼으로 바로 이동할 수 있어요.' }),
               url ? el('div', { class: 'drawer-action-bar', style: 'margin-top:3px;' },
-                el('a', { class: 'krc-btn krc-btn-primary', href: url, target: '_blank', rel: 'noopener noreferrer', text: '공식 메뉴 열기 ↗' })
+                el('a', { class: 'krc-btn krc-btn-primary', href: url, target: '_blank', rel: 'noopener noreferrer', text: '홈페이지 메뉴 열기 ↗' })
               ) : null
             )
           );
@@ -4120,7 +3899,7 @@
           const stLabel = compactStatusLabel(rawStLabel, card);
           const stState = (card.status && card.status.state) ? String(card.status.state) : '';
           const perText = (card.period && card.period.text)
-            ? formatDisplayPeriodText(card)
+            ? String(card.period.text)
             : ((stState === 'na' || stState === 'result') ? '신청 기간이 따로 없어요 · 공지 내용 확인' : '신청 기간이 공지에 따로 없어요 · 원문 확인');
           const evLines = extractEvidenceLines(card);
           const atts = (card.attachments || []).filter(a => a && safeKauUrl(a.url));
@@ -4195,7 +3974,7 @@
         if (menus.length) {
           drawerScrollBody.appendChild(
             el('div', { class: 'd-card' },
-              el('span', { class: 'd-kicker', text: '관련 학교 홈페이지 공식 메뉴' }),
+              el('span', { class: 'd-kicker', text: '관련 학교 홈페이지 메뉴' }),
               el('div', { style: 'display:flex;flex-direction:column;gap:6px;' },
                 menus.map(m =>
                   el('a', {
@@ -4204,8 +3983,8 @@
                     target: '_blank',
                     rel: 'noopener noreferrer'
                   },
-                    el('strong', { text: (m.title || '공식 메뉴') + ' ↗' }),
-                    el('span', { text: m.path || 'kau.ac.kr 공식 경로' })
+                    el('strong', { text: (m.title || '홈페이지 메뉴') + ' ↗' }),
+                    el('span', { text: m.path || 'kau.ac.kr 홈페이지 메뉴' })
                   )
                 )
               )
@@ -4278,19 +4057,26 @@
         const perKey = (stState === 'event')
           ? '행사일시'
           : ((card.period && card.period.label) ? card.period.label.replace(/[\s:：]+$/, '').slice(0, 24) || '신청기간' : '신청기간');
-        const perText = menuCard
-          ? ('메뉴 경로: ' + (card.path || 'kau.ac.kr 공식 바로가기'))
-          : ((card.period && card.period.text && stState !== 'result')
-              ? (perKey + ': ' + formatDisplayPeriodText(card))
-              : ((stState === 'na' || stState === 'result')
-                  ? '안내 공지: 신청 기간이 따로 없어요 · 공지 내용 확인'
-                  : '신청 기간: 공지에 따로 없어요 · 원문 확인'));
+        const hasPeriodText = Boolean(!menuCard && card.period && card.period.text && stState !== 'result');
+        const perNode = hasPeriodText
+          ? el('p', { class: 'krc-period' },
+              perKey + ': ',
+              el('span', { 'data-kau-period-text': '1', text: String(card.period.text) })
+            )
+          : el('p', {
+              class: 'krc-period',
+              text: menuCard
+                ? ('메뉴 경로: ' + (card.path || 'kau.ac.kr 홈페이지 메뉴'))
+                : ((stState === 'na' || stState === 'result')
+                    ? '안내 공지: 신청 기간이 따로 없어요 · 공지 내용 확인'
+                    : '신청 기간: 공지에 따로 없어요 · 원문 확인')
+            });
 
         const hasIcs = !menuCard && hasValidIcs(card);
         const evLines = menuCard ? [] : extractEvidenceLines(card);
         const atts = menuCard ? [] : (card.attachments || []).filter(a => a && safeKauUrl(a.url));
         const metaRight = menuCard
-          ? 'kau.ac.kr 공식 메뉴'
+          ? 'kau.ac.kr 홈페이지 메뉴'
           : [card.board || '공지', card.date || '', card.dept || ''].filter(Boolean).join(' · ');
 
         let quoteText = '';
@@ -4300,6 +4086,8 @@
 
         const shortFlags = menuCard ? [] : compactFlagLabels(card);
         const newerUrl = (!menuCard && card.newer) ? safeKauUrl(card.newer.url) : '';
+        // Mark kept on every notice older than five years, wherever it is drawn (in place or in the folded list)
+        const oldMark = (!menuCard && isOlderThan5Years(card, res && res.asOf)) ? '5년 넘은 공지' : '';
 
         return el('article', { class: 'kau-ref-card', 'data-kau-card': cardId },
           el('div', { class: 'krc-head' },
@@ -4307,11 +4095,11 @@
               menuCard ? el('button', {
                 type: 'button',
                 class: 'krc-ref-tag',
-                title: '우측 공식 메뉴 및 담당부서 보기',
+                title: '오른쪽에서 홈페이지 메뉴와 담당 부서 보기',
                 text: displayCardTag(card),
                 onclick: () => openInspectorFor(card, queryText, res)
               }) : null,
-              el('span', { class: statusBadgeClass(card), title: rawStLabel || stLabel, text: stLabel })
+              el('span', { class: statusBadgeClass(card), title: rawStLabel || stLabel, 'data-kau-status-label': rawStLabel, text: stLabel })
             ),
             metaRight ? el('span', { class: 'krc-meta', title: metaRight, text: metaRight }) : null
           ),
@@ -4319,10 +4107,11 @@
             url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: card.title || '제목 없음' })
                 : String(card.title || '제목 없음')
           ),
-          keepWeekdayWithDate(el('p', { class: 'krc-period', text: perText })),
+          keepWeekdayWithDate(perNode),
           quoteText ? el('div', { class: 'krc-quote', text: quoteText }) : null,
-          (shortFlags.length || newerUrl)
+          (oldMark || shortFlags.length || newerUrl)
             ? el('div', { class: 'krc-flags-row' },
+                oldMark ? el('span', { class: 'krc-flag-chip', 'data-kau-old5y': '1', text: oldMark }) : null,
                 shortFlags.map(fl => el('span', { class: 'krc-flag-chip', text: fl })),
                 newerUrl ? el('a', {
                   class: 'krc-newer-link',
@@ -4382,7 +4171,7 @@
         } else if (res.kind === 'near') {
           head = 'Closest matching KAU notice. Check the original Korean notice before applying.';
         } else if (res.kind === 'list') {
-          head = 'Matching KAU notices with deadlines calculated in Korea Standard Time (KST).';
+          head = 'Matching KAU notices with deadlines calculated in Korea time.';
         }
 
         let lede = '';
@@ -4402,7 +4191,7 @@
             : '';
           lede = [
             statusEn,
-            rangeEn ? rangeEn + ' (KST)' : '',
+            rangeEn ? rangeEn + ' (Korea time)' : '',
             (c.fromImage || c.status.uncertain) ? 'Date uncertain, verify original.' : ''
           ].filter(Boolean).join(' · ');
         }
@@ -4414,8 +4203,14 @@
         );
       }
 
-      function resolveVerificationHeader(res, primaryCards, nearCards) {
+      /* Header tag and counts of an answer card. The counts follow what is really drawn:
+       * cards in view, plus the notices older than five years that were folded away. */
+      function resolveVerificationHeader(res, primaryCards, nearCards, shown) {
         const kind = (res && res.kind) ? String(res.kind) : 'none';
+        const foldedCnt = Number(shown && shown.folded) || 0;
+        const matchedInView = (shown && Array.isArray(shown.matched)) ? shown.matched : [];
+        const foldedNote = foldedCnt > 0 ? ('접어 둔 5년 넘은 공지 ' + foldedCnt + '건') : '';
+        const joinNotes = (...notes) => notes.filter(Boolean).join(' · ');
         if (kind === 'contact') {
           const rowCnt = Array.isArray(res.rows) ? res.rows.length : 0;
           return {
@@ -4427,8 +4222,8 @@
         if (kind === 'external_univ') {
           return {
             tone: ' tone-warn',
-            badge: '타 대학 문의 · 한국항공대 공지 범위 밖',
-            summary: nearCards.length ? ('학점교류 참고 ' + nearCards.length + '건') : ''
+            badge: '다른 대학 문의 · 한국항공대 공지 범위 밖',
+            summary: joinNotes(nearCards.length ? ('학점교류 참고 ' + nearCards.length + '건') : '', foldedNote)
           };
         }
         if (kind === 'clarify') {
@@ -4450,35 +4245,39 @@
           return {
             tone: ' tone-warn',
             badge: kind === 'list0' ? '요청 마감일 공지 0건 · 다른 날짜 일정' : '맞는 공지를 못 찾았어요',
-            summary: extraCnt ? ('타 마감일 참고 ' + extraCnt + '건') : (nearCards.length ? ('참고 후보 ' + nearCards.length + '건') : '')
+            summary: joinNotes(extraCnt ? ('다른 마감일 참고 ' + extraCnt + '건') : (nearCards.length ? ('참고 후보 ' + nearCards.length + '건') : ''), foldedNote)
           };
         }
         if (res && res.statusConditionUnconfirmed) {
           return {
             tone: ' tone-warn',
             badge: res.statusConditionExcluded ? '신분 제한 주의 · 원문 확인 필수' : '학적·신분 자격 원문 확인 필요',
-            summary: primaryCards.length ? ('관련 안내 ' + primaryCards.length + '건 · 자격 확인') : ''
+            summary: joinNotes(primaryCards.length ? ('관련 안내 ' + primaryCards.length + '건 · 자격 확인') : '', foldedNote)
           };
         }
         if (res && res.unpostedTarget) {
           return {
             tone: ' tone-warn',
-            badge: '미게시 학기 안내 · 해당 학기 공지 미등록',
-            summary: primaryCards.length ? ('참고 자료 ' + primaryCards.length + '건') : ''
+            badge: '아직 공지가 없는 학기 · 지난 공지 참고',
+            summary: joinNotes(primaryCards.length ? ('참고 자료 ' + primaryCards.length + '건') : '', foldedNote)
           };
         }
         if (res && res.allClosedOnly) {
+          const noticeCnt = primaryCards.filter(c => c && !isMenuCard(c)).length;
+          const menuCnt = primaryCards.length - noticeCnt;
           return {
             tone: ' tone-warn',
             badge: '현재 신청 마감 · 지난 공지 참고 안내',
-            summary: '지난 공지 ' + primaryCards.length + '건'
+            summary: joinNotes(
+              noticeCnt ? ('지난 공지 ' + noticeCnt + '건') : '',
+              menuCnt ? ('홈페이지 메뉴 ' + menuCnt + '건') : '',
+              foldedNote
+            )
           };
         }
-        const countBasis = (Array.isArray(res.allMatchedCards) && res.allMatchedCards.length > primaryCards.length)
-          ? res.allMatchedCards
-          : primaryCards;
-        const totalMatched = (Array.isArray(res.allMatchedCards) && res.allMatchedCards.length > primaryCards.length)
-          ? res.allMatchedCards.length
+        const countBasis = matchedInView.length > primaryCards.length ? matchedInView : primaryCards;
+        const totalMatched = matchedInView.length > primaryCards.length
+          ? matchedInView.length
           : (primaryCards.length + Number((res && res.more) || 0));
         const openCount = countBasis.filter(c => c && c.status && (c.status.state === 'open' || c.status.state === 'rolling')).length;
         const countParts = [];
@@ -4488,16 +4287,11 @@
         if (openCount > 0) {
           countParts.push('신청 가능 ' + openCount + '건');
         }
-        if (kind === 'near') {
-          return {
-            tone: '',
-            badge: '학교 공지 원문 기준 · 대조 완료',
-            summary: countParts.join(' · ')
-          };
-        }
+        if (foldedNote) countParts.push(foldedNote);
+        // "Found in the school notices": said of every answer of this kind, also those with no date read from an image, so it does not claim a finished check
         return {
           tone: '',
-          badge: '학교 공지 원문 기준 · 일정 확인 완료',
+          badge: '학교 공지에서 찾았어요',
           summary: countParts.join(' · ')
         };
       }
@@ -4510,6 +4304,20 @@
         const rawNear = Array.isArray(res.near) ? res.near : [];
         const rawUnknown = Array.isArray(res.unknown) ? res.unknown : [];
 
+        /* Notices older than five years are folded away, except the ones the answer itself points at:
+         * the first notice among res.cards, and any notice whose title is written in the answer text.
+         * Those stay where they are (each card carries a "5년 넘은 공지" mark), so the screen never hides what the answer names. */
+        const answerRaw = String(res.answer || '');
+        const leadNotice = rawPrimary.find(c => c && !isMenuCard(c)) || null;
+        const leadNoticeId = leadNotice ? String(leadNotice.id || '') : '';
+        const namedByAnswer = (c) => {
+          if (!c || isMenuCard(c)) return false;
+          if (leadNoticeId && String(c.id || '') === leadNoticeId) return true;
+          const t = String(c.title || '').trim();
+          return t.length >= 4 && answerRaw.indexOf(t) >= 0;
+        };
+        const foldsAway = (c) => Boolean(c) && !includeOld5y && isOlderThan5Years(c, refDate) && !namedByAnswer(c);
+
         const hiddenOldCards = [];
         const hiddenSeen = new Set();
         const pushOld = (c) => {
@@ -4520,36 +4328,25 @@
             hiddenOldCards.push(c);
           }
         };
+        const keepInView = (list) => list.filter(c => {
+          if (foldsAway(c)) { pushOld(c); return false; }
+          return true;
+        });
 
-        const primaryCards = includeOld5y
-          ? rawPrimary
-          : rawPrimary.filter(c => {
-              if (isOlderThan5Years(c, refDate)) { pushOld(c); return false; }
-              return true;
-            });
+        const primaryCards = keepInView(rawPrimary);
 
         let visibleBestOther = res.bestOther || null;
-        if (!includeOld5y && visibleBestOther && isOlderThan5Years(visibleBestOther, refDate)) {
+        if (visibleBestOther && foldsAway(visibleBestOther)) {
           pushOld(visibleBestOther);
           visibleBestOther = null;
         }
 
-        const nearCards = includeOld5y
-          ? rawNear
-          : rawNear.filter(c => {
-              if (isOlderThan5Years(c, refDate)) { pushOld(c); return false; }
-              return true;
-            });
-
-        const unknownCards = includeOld5y
-          ? rawUnknown
-          : rawUnknown.filter(c => {
-              if (isOlderThan5Years(c, refDate)) { pushOld(c); return false; }
-              return true;
-            });
+        const nearCards = keepInView(rawNear);
+        const unknownCards = keepInView(rawUnknown);
+        const fullMatched = Array.isArray(res.allMatchedCards) ? res.allMatchedCards.filter(c => !foldsAway(c)) : [];
 
         const citePool = (res.kind === 'none' || res.kind === 'list0') ? [] : (primaryCards.length ? primaryCards : nearCards);
-        const hdrInfo = resolveVerificationHeader(res, primaryCards, nearCards);
+        const hdrInfo = resolveVerificationHeader(res, primaryCards, nearCards, { folded: hiddenOldCards.length, matched: fullMatched });
 
         // 1. Truthful Verification Header (Zero '기준일' text)
         wrap.appendChild(
@@ -4575,19 +4372,24 @@
         if (res.unpostedTarget) {
           wrap.appendChild(
             el('div', { class: 'guardrail-alert-banner tone-info' },
-              '아직 공지가 없어요 · ‘' + res.unpostedTarget.label + ' ' + res.unpostedTarget.topic + '’ 공지는 게시 전이며, 아래는 공식 메뉴 및 지난 학기 참고 자료예요.'
+              '아직 공지가 없어요 · ‘' + res.unpostedTarget.label + ' ' + res.unpostedTarget.topic + '’ 공지는 게시 전'
+              + (primaryCards.length ? '이며, 아래는 홈페이지 메뉴와 지난 학기 참고 자료예요.' : '이에요.')
             )
           );
         } else if (res.allClosedOnly) {
           wrap.appendChild(
             el('div', { class: 'guardrail-alert-banner' },
-              '현재 신청 가능한 공지를 찾지 못했어요 · 아래는 마감된 지난 공지(참고용)예요.'
+              primaryCards.some(c => c && !isMenuCard(c))
+                ? '현재 신청 가능한 공지를 찾지 못했어요 · 아래는 마감된 지난 공지(참고용)예요.'
+                : (hiddenOldCards.length
+                    ? '현재 신청 가능한 공지를 찾지 못했어요 · 5년 넘은 지난 공지는 아래에 접어 두었어요.'
+                    : '현재 신청 가능한 공지를 찾지 못했어요.')
             )
           );
         } else if (res.kind === 'external_univ') {
           wrap.appendChild(
             el('div', { class: 'guardrail-alert-banner' },
-              '한국항공대 공지 범위 밖 문의 · 타 대학(' + (res.externalUniv || '') + ') 자체 일정은 해당 대학 홈페이지에서 확인해 주세요.'
+              '한국항공대 공지 범위 밖 문의 · 다른 대학(' + (res.externalUniv || '') + ') 자체 일정은 해당 대학 홈페이지에서 확인해 주세요.'
             )
           );
         } else if (res.statusConditionUnconfirmed) {
@@ -4599,45 +4401,16 @@
           );
         }
 
-        // 2. Structured Scannable Answer Summary (Splits [절 라벨] blocks into clean rows — zero bold wall-of-text!)
+        // 2. Answer text exactly as KauLab.ask() returned it (the summary box, when the answer has that shape, wraps the same text)
         const firstNoticeCard = primaryCards.find(c => c && !isMenuCard(c)) || primaryCards[0] || null;
-        const topIsMenuOnly = primaryCards[0] && isMenuCard(primaryCards[0]) && !primaryCards.some(c => c && !isMenuCard(c)) && res.answer === '가장 맞는 공지를 찾았어요.';
-        const briefNode = topIsMenuOnly ? null : buildStructuredAnswerBrief(res, firstNoticeCard, queryText);
-        const proseText = topIsMenuOnly
-          ? '관련 학교 홈페이지 공식 메뉴와 최근 안내 공지를 함께 찾았어요.'
-          : polishAnswerProse(res.answer, firstNoticeCard, queryText, res);
+        const answerText = polishAnswerProse(res.answer);
+        const briefNode = buildStructuredAnswerBrief(res, firstNoticeCard, answerText);
         if (citePool.length > 1) {
           wrap.setAttribute('data-total-matched', String(
-            (Array.isArray(res.allMatchedCards) && res.allMatchedCards.length > primaryCards.length)
-              ? res.allMatchedCards.length
-              : primaryCards.length
+            fullMatched.length > primaryCards.length ? fullMatched.length : primaryCards.length
           ));
         }
-        const CLAUSE_SPLIT_RE = /\s*(?=\[(?:자격|신청|카드|비용|혜택|세부|첨부|현재|최근|참고|공지|제도|동시|추가|미게시|이번|일정|타 일정|상시|생활관비|표시|학사력|금일|직전|담당|접수시간|남은|규정|인터넷|인정|평점|학년|휴학|신입|신분)[^\]]{0,26}\])/g;
-        const clauseParts = String(proseText || '').split(CLAUSE_SPLIT_RE).map(s => s.trim()).filter(Boolean);
-        if (briefNode) {
-          wrap.appendChild(briefNode);
-        } else if (clauseParts.length >= 2 || (clauseParts.length === 1 && /^\[[^\]]+\]/.test(clauseParts[0]))) {
-          const listBox = el('div', { class: 'editorial-clause-list editorial-prose' });
-          clauseParts.forEach(seg => {
-            const mSeg = seg.match(/^\[([^\]]+)\]\s*:?\s*(.*)$/);
-            if (mSeg && mSeg[2]) {
-              listBox.appendChild(
-                el('div', { class: 'editorial-clause-item' },
-                  el('span', { class: 'ec-tag', text: mSeg[1].trim() }),
-                  el('span', { class: 'ec-body', text: mSeg[2].trim() })
-                )
-              );
-            } else {
-              listBox.appendChild(el('p', { style: 'font-size:0.87rem;font-weight:500;line-height:1.65;word-break:keep-all;margin:0;', text: seg }));
-            }
-          });
-          wrap.appendChild(listBox);
-        } else {
-          wrap.appendChild(
-            el('p', { class: 'editorial-prose', text: proseText })
-          );
-        }
+        wrap.appendChild(briefNode || buildAnswerTextNode(answerText));
 
         // 2b. Interactive Clarification Topic Choices when query was topicless
         if (res.kind === 'clarify' && Array.isArray(res.clarifyChoices) && res.clarifyChoices.length) {
@@ -4658,7 +4431,7 @@
         // 3. Compact Reference Jump Strip
         if (citePool.length > 1) {
           wrap.appendChild(
-            el('div', { class: 'ref-chip-strip', 'aria-label': '인용 공지 빠른 대조' },
+            el('div', { class: 'ref-chip-strip', 'aria-label': '찾은 공지 바로 보기' },
               citePool.map(c =>
                 el('button', {
                   type: 'button',
@@ -4709,9 +4482,6 @@
           );
           wrap.appendChild(cardsStack);
 
-          const fullMatched = Array.isArray(res.allMatchedCards)
-            ? (includeOld5y ? res.allMatchedCards : res.allMatchedCards.filter(c => !isOlderThan5Years(c, refDate)))
-            : [];
           if (fullMatched.length > primaryCards.length) {
             const extraCount = fullMatched.length - primaryCards.length;
             let expandedAll = false;
@@ -4754,7 +4524,7 @@
         }
 
         if (res.kind === 'list0' && Array.isArray(res.latestCards) && res.latestCards.length) {
-          const visLatest = includeOld5y ? res.latestCards : res.latestCards.filter(c => !isOlderThan5Years(c, refDate));
+          const visLatest = res.latestCards.filter(c => !foldsAway(c));
           if (visLatest.length) {
             wrap.appendChild(
               el('div', { class: 'progressive-details' },
@@ -4799,7 +4569,7 @@
         }
 
         if (Array.isArray(res.external) && res.external.length) {
-          const visExt = includeOld5y ? res.external : res.external.filter(c => !isOlderThan5Years(c, refDate));
+          const visExt = res.external.filter(c => !foldsAway(c));
           if (visExt.length) {
             wrap.appendChild(
               el('details', { class: 'progressive-details' },
@@ -4882,7 +4652,7 @@
             footer.appendChild(oGroup);
           }
           if (menus.length) {
-            const mGroup = el('div', { class: 'cqf-group' }, el('span', { class: 'cqf-label', text: '공식 메뉴' }));
+            const mGroup = el('div', { class: 'cqf-group' }, el('span', { class: 'cqf-label', text: '홈페이지 메뉴' }));
             menus.slice(0, 2).forEach(m => {
               mGroup.appendChild(
                 el('a', {
@@ -5151,16 +4921,31 @@
         const t0 = performance.now();
 
         try {
+          // Read the clock again for this question
+          refreshClock();
+          // If the data is still loading, wait for it here with the right clock, so the bridge never falls back to its built-in date
+          if (typeof window.KauLab.getData === 'function' && !window.KauLab.getData() && typeof window.KauLab.init === 'function') {
+            await window.KauLab.init({ defaultAsof: currentDate, defaultHm: currentHm });
+            refreshClock();
+          }
+
+          // What an earlier question told us (for example military leave) is kept only for a follow-up to that question.
+          // A new question is sent with the date and time alone, the same options the API uses, so both give the same answer.
+          if (!isFollowUpInput) sessionPersonaHints = [];
           if (/군휴학|입영|전역/.test(finalQ) && !sessionPersonaHints.includes('military_leave')) {
             sessionPersonaHints.push('military_leave');
           }
-          const askOpts = { today: currentDate, hm: currentHm, sessionHints: sessionPersonaHints.slice() };
-          if (!opts.ignorePrev && lastTopNotice && lastTopNotice.id) {
-            askOpts.prev = lastTopNotice;
-            askOpts.prevCard = lastTopNoticeCard;
-            askOpts.prevCards = lastTopNoticeCards;
+          const askOpts = { today: currentDate, hm: currentHm };
+          if (isFollowUpInput) {
+            askOpts.sessionHints = sessionPersonaHints.slice();
+            if (lastTopNotice && lastTopNotice.id) {
+              askOpts.prev = lastTopNotice;
+              askOpts.prevCard = lastTopNoticeCard;
+              askOpts.prevCards = lastTopNoticeCards;
+            }
           }
-          const res = await resolveWithTimeMetaFallback(finalQ, askOpts);
+          // One call, drawn as it comes back: no second question, no reshuffled cards
+          const res = await window.KauLab.ask(finalQ, askOpts);
           const elapsed = performance.now() - t0;
           if (minFlightMs > elapsed) {
             await new Promise(r => setTimeout(r, minFlightMs - elapsed));
@@ -5280,7 +5065,7 @@
         SCHEDULE_CARDS.forEach(sc => {
           const badgeCls = 'sched-badge-inline' + (sc.tone === 'urgent' ? ' urgent' : sc.tone === 'open' ? ' open' : '');
           const cntCls = 'sched-live-cnt' + (sc.tone === 'urgent' ? ' urgent' : '');
-          const cntNode = el('span', { class: cntCls, id: 'cnt-' + sc.id, text: sc.tone === 'normal' ? '일정 안내' : '실시간' });
+          const cntNode = el('span', { class: cntCls, id: 'cnt-' + sc.id, text: sc.tone === 'normal' ? '일정 안내' : '오늘 기준' });
 
           schedTrack.appendChild(
             el('button', {
@@ -5674,13 +5459,11 @@
         } catch (_) {}
 
         try {
-          const liveNow = (window.KauAgent && typeof window.KauAgent.kstNow === 'function')
-            ? window.KauAgent.kstNow()
-            : { date: '2026-12-16', hm: '14:00' };
+          const liveNow = kstClockNow();
 
           const info = await window.KauLab.init({ defaultAsof: liveNow.date, defaultHm: liveNow.hm });
-          if (info && info.asof) currentDate = info.asof;
-          if (info && info.hm) currentHm = info.hm;
+          // Address values stay fixed, anything else follows the live clock (also puts the bridge clock back in step)
+          refreshClock();
 
           if (info && info.meta) {
             applyLiveMeta(info.meta);
