@@ -1743,6 +1743,24 @@
       min-width: 0;
       color: var(--ink-900);
     }
+    .ec-lead {
+      font-size: 0.87rem;
+      font-weight: 500;
+      line-height: 1.65;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      margin: 0 0 2px;
+      color: var(--ink-900);
+    }
+    /* One row per line of a part. The rows stay inline and break after themselves, so the unseen separators between them take no room */
+    .ec-line::after {
+      content: "\A";
+      white-space: pre;
+    }
+    .editorial-clause-item.ec-source .ec-body {
+      color: var(--ink-500, #6b7280);
+      font-size: 0.8rem;
+    }
     /* The two brackets of a clause label stay in the text (so the answer reads the same when copied or compared) but are not drawn */
     .ec-br {
       display: inline-block;
@@ -3159,7 +3177,8 @@
   <script src="../js/query_tools.js"></script>
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
-  <script src="./kau-bridge.js?v=11"></script>
+  <script src="../js/reader.js?v=1"></script>
+  <script src="./kau-bridge.js?v=12"></script>
   <script>
     (function () {
       'use strict';
@@ -3629,6 +3648,43 @@
           } else {
             listBox.appendChild(el('p', { style: 'font-size:0.87rem;font-weight:500;line-height:1.65;word-break:keep-all;margin:0;', text: seg }));
           }
+        });
+        return listBox;
+      }
+
+      /* Draws an answer that came as labelled parts (the reader layer): the opening sentence as a paragraph, then one row per label.
+       * The page text of the returned element is exactly the parts joined the way the answer string joins them
+       * ("[label] text" pieces with one space between), so copying or comparing reads the same as the answer string.
+       * A part whose text lists several lines with " / " is drawn one line per row; the separators stay in the text, out of sight. */
+      function answerPartsText(parts) {
+        return parts.map(p => (p && p.tag ? '[' + p.tag + '] ' : '') + String((p && p.text) || '')).join(' ');
+      }
+      function buildAnswerPartsNode(parts) {
+        const listBox = el('div', { class: 'editorial-clause-list editorial-prose', 'data-kau-answer-text': '1' });
+        parts.forEach((p, i) => {
+          if (i) listBox.appendChild(document.createTextNode(' '));
+          const text = String((p && p.text) || '');
+          if (!p || !p.tag) {
+            listBox.appendChild(el('p', { class: 'ec-lead', text: text }));
+            return;
+          }
+          const body = el('span', { class: 'ec-body' });
+          body.appendChild(el('span', { class: 'ec-br', text: ' ' }));
+          const lines = text.split(' / ');
+          lines.forEach((ln, k) => {
+            if (k) body.appendChild(el('span', { class: 'ec-br', text: ' / ' }));
+            body.appendChild(el('span', { class: lines.length > 1 ? 'ec-line' : 'ec-one', text: ln }));
+          });
+          listBox.appendChild(
+            el('div', { class: 'editorial-clause-item' + (p.tag === '출처' ? ' ec-source' : '') },
+              el('span', { class: 'ec-tag' },
+                el('span', { class: 'ec-br', text: '[' }),
+                p.tag,
+                el('span', { class: 'ec-br', text: ']' })
+              ),
+              body
+            )
+          );
         });
         return listBox;
       }
@@ -4432,7 +4488,8 @@
             fullMatched.length > primaryCards.length ? fullMatched.length : primaryCards.length
           ));
         }
-        wrap.appendChild(briefNode || buildAnswerTextNode(answerText));
+        const answerParts = (Array.isArray(res.answerParts) && res.answerParts.length && answerPartsText(res.answerParts) === answerText) ? res.answerParts : null;
+        wrap.appendChild(briefNode || (answerParts ? buildAnswerPartsNode(answerParts) : buildAnswerTextNode(answerText)));
 
         // 2b. Interactive Clarification Topic Choices when query was topicless
         if (res.kind === 'clarify' && Array.isArray(res.clarifyChoices) && res.clarifyChoices.length) {

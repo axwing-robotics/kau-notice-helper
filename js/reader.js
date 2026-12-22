@@ -1390,7 +1390,14 @@
     const readable = !!(d.hb && (d.bl || 0) >= 100);
     if (!found && !(attShown && readable)) {
       // 본문에서 읽을 것이 없을 때(이미지나 첨부로만 올라온 글): 그대로 말한다
-      parts.push({ tag: '참고', text: readable ? '질문하신 항목은 공지 본문에서 찾지 못했어요.' : '이 공지는 본문이 이미지나 첨부파일로 올라와 있어 내용을 읽지 못했어요. 원문에서 확인해 주세요.' });
+      // 본문이 앞부분만 실려 있을 때(공개용 자료나 아주 긴 공지)는 못 찾았다고 잘라 말하지 않는다
+      const partial = (d.bl || 0) > String(d.body || '').length + 80;
+      parts.push({ tag: '참고', text: !readable ? '이 공지는 본문이 이미지나 첨부파일로 올라와 있어 내용을 읽지 못했어요. 원문에서 확인해 주세요.' : partial ? '질문하신 항목은 여기에 실린 공지 본문 일부에서는 찾지 못했어요. 원문에서 확인해 주세요.' : '질문하신 항목은 공지 본문에서 찾지 못했어요.' });
+    }
+    // 본문이 앞부분만 실려 있는데 물은 것(학점, 금액, 자격 등)을 그 안에서 못 찾았으면, 다른 내용만 보여 주고 끝내지 않고 못 찾았다고 알린다
+    if (found && (d.bl || 0) > String(d.body || '').length + 80 && !parts.some(p => p.tag === '참고')) {
+      const askedMiss = an.facets.filter(f => !['when', 'how', 'result', 'limit'].includes(f.key) && !covered.has('f:' + f.key));
+      if (askedMiss.length) parts.push({ tag: '참고', text: '물으신 내용은 여기에 실린 공지 본문 일부에서는 찾지 못했어요. 원문에서 확인해 주세요.' });
     }
     if (d.ocr && found) parts.push({ tag: '확인 필요', text: '이 공지는 이미지로 올라와 글자를 기계가 읽었어요. 날짜와 금액은 원문에서 한 번 더 확인해 주세요.' });
     parts.push(sourcePart(d));
@@ -1592,7 +1599,11 @@
     if (!only && firstCard && firstCard.kind === 'menu' && !(top.cover >= 0.8 || out.nBlocks > 0 || out.applyLike)) return keep('메뉴 답 유지');
     // 카드: 고른 공지를 맨 앞에, 나머지는 원래 순서(같은 글은 빼고)
     const key = env.info.tAll.get(lead.id);
-    const rest = (res.cards || []).filter(c => c && c.id !== lead.id && !(c.kind !== 'menu' && env.info.tAll.get(c.id) === key));
+    // 함께 보여 줄 공지는 질문의 주제 낱말이 제목에 든 것만 남긴다('교내' 같은 범위 낱말만 맞은 공지는 뺀다). 범위를 짚은 질문이면 그 범위의 공지만, 그 범위에 접수 중인 것이 없다고 답할 때는 고른 공지 하나만 둔다
+    const topicTerms = []; for (const g of an.groups) if (g.known && g.said && !g.aux) for (const x of g.terms) if (x[1] >= 0.85 && x[0].length >= 2) topicTerms.push(x[0]);
+    const onTopic = c => { if (c.kind === 'menu' || !topicTerms.length) return true; const t = env.info.tAll.get(c.id) || env.flat(c.title || ''); return topicTerms.some(w => t.includes(w)); };
+    const inScope = c => { if (c.kind === 'menu' || !env.scopeOnly) return true; const d2 = env.agent.byId.get(c.id); return !d2 || scopeFits(env, env.scopeOnly, d2); };
+    const rest = env.listZero ? [] : (res.cards || []).filter(c => c && c.id !== lead.id && !(c.kind !== 'menu' && env.info.tAll.get(c.id) === key) && onTopic(c) && inScope(c));
     const cards = [lead].concat(rest).slice(0, 4);
     if (dbg) { dbg.mode = 'single'; dbg.id = top.d.id; }
     return Object.assign({}, res, {
