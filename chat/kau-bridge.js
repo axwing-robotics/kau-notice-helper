@@ -1,4 +1,4 @@
-/* KAU 30 University AI Counseling UI/UX Lab & MahaChat · Shared Runtime Bridge (window.KauLab)
+/* KAU Notice Helper · Shared Runtime Bridge (window.KauLab)
  * 100% general, data-driven search ranking, multi-turn context, facet excerpt extraction,
  * external-university / unposted-semester / ambiguous-query guardrails, and contact deduplication.
  * Zero hardcoded QA questions, zero hardcoded notice IDs, zero hardcoded dates.
@@ -51,8 +51,8 @@
     repPhone: '02-300-0114',
     role: '대표안내',
     url: 'https://www.kau.ac.kr',
-    note: '대학 대표 행정 안내 (출처: kau.ac.kr 공식 안내)',
-    source: 'kau.ac.kr 대학기구 공식 안내',
+    note: '대학 대표 행정 안내 (출처: kau.ac.kr 대학기구)',
+    source: 'kau.ac.kr 대학기구 안내',
   };
 
   const OFFICE_URLS = {
@@ -224,8 +224,8 @@
 
   const DOMAIN_TOPIC_NOUN_RE = /장학|국장|근장|근로|학자금|대출|휴학|복학|휴복학|재입학|학기재수|복수전공|부전공|복전|부전|다전공|전과|마이크로디그리|마디|융합전공|수강|계절학기|계절|폐강|성적|시험|강의평가|졸업|졸업인증|졸요|어학연수|교환학생|글로벌|산동|기숙사|긱사|생활관|은익관|등록금|분할납부|예비군|병무|군휴학|현장실습|인턴|취업|채용|창업|동아리|공모전|경진대회|챌린지|challenge|builders|빌더스|특강|세미나|클리닉|비교과|마일리지|증명서|도서관|학술정보관|셔틀|통학|교무팀|학생지원팀|국제교류|재무팀|일자리|전산|비행교육원|인권센터/i;
 
-  const AVATAR_URL = '../assets/maha_avatar.png';
-  const FAVICON_URL = '../assets/maha_favicon.png';
+  const AVATAR_URL = '../assets/app_icon.svg';
+  const FAVICON_URL = '../assets/favicon.png';
   const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const HM_RE = /^\d{2}:\d{2}$/;
   const SAFE_KAU_URL_RE = /^https?:\/\/([a-z0-9-]+\.)*kau\.(ac\.)?kr(\/[^\u0000-\u001f\u007f]*)?$/i;
@@ -487,7 +487,7 @@
       role: String(bestRow[0] || '담당자'),
       url: OFFICE_URLS[deptKey] || 'https://kau.ac.kr/intro/org.php',
       note: note.slice(0, 120),
-      source: 'kau.ac.kr 대학기구 공식 안내',
+      source: 'kau.ac.kr 대학기구 안내',
       allRows: rows.map(function (r) {
         return { role: String(r[0] || '-'), tel: String(r[1] || '-'), work: String(r[2] || '-') };
       }),
@@ -582,10 +582,10 @@
         phone: '02-300-0114',
         tel: '02-300-0114',
         repPhone: '02-300-0114',
-        role: '공지 주관 부서',
+        role: '공지 담당 부서',
         url: 'https://kau.ac.kr/intro/org.php',
-        note: '공지 작성 부서(' + leadDeptRaw + ') · 대학기구표 미등재 사업단은 원문 내 문의처 또는 대표안내(02-300-0114) 확인',
-        source: '공지 작성 부서 표기 및 kau.ac.kr 대표안내',
+        note: '공지를 올린 부서(' + leadDeptRaw + ') · 대학기구 표에 없는 부서는 원문에 적힌 문의처나 대표안내(02-300-0114)에 확인해 주세요',
+        source: '공지에 적힌 부서 이름과 kau.ac.kr 대표안내',
         allRows: [{ role: '대표안내', tel: '02-300-0114', work: leadDeptRaw + ' 연결·문의' }],
       }];
     }
@@ -1218,7 +1218,7 @@
     if (list[0] && list[0].phone) {
       return (list[0].displayDept || list[0].dept || '담당 부서') + '(' + list[0].phone + ')';
     }
-    return fallbackLabel || '담당 행정부서';
+    return fallbackLabel || '담당 부서';
   }
 
   /* Non-mutually-exclusive Multi-Facet Checklist Extractor:
@@ -1232,7 +1232,7 @@
     const top = notices[0] || null;
     const hints = Array.isArray(sessionHints) ? sessionHints : [];
     const callerConds = extractCallerConditions(q);
-    const officeCite = formatAdvisorCite(advisorContacts, '담당 행정부서');
+    const officeCite = formatAdvisorCite(advisorContacts, '담당 부서');
 
     const meta = {
       text: '',
@@ -1254,7 +1254,7 @@
     const parts = [];
 
     if (asksPastDeadlinePolicy) {
-      meta.text = '신청 마감 기한이 지난 공지는 원칙적으로 접수가 종료되며, 마하챗이 예외 접수 가능 여부를 임의로 판단할 수 없습니다. 연장·추가 모집 공지가 새로 게시되었는지 확인하거나 담당 부서에 직접 문의해 주세요.';
+      meta.text = '신청 마감 기한이 지난 공지는 원칙적으로 접수가 끝나요. 예외로 받아 주는지는 이 도우미가 판단할 수 없어요. 연장이나 추가 모집 공지가 새로 올라왔는지 확인하거나 담당 부서에 직접 문의해 주세요.';
       return meta;
     }
 
@@ -1262,12 +1262,12 @@
       const openCard = notices.find(function (c) { return c.status && (c.status.state === 'open' || c.status.state === 'rolling'); });
       const secondRoundPast = notices.find(function (c) { return /2차|추가|구제/.test(c.title || ''); });
       if (openCard && openCard.period) {
-        parts.push('[현재 신청 가능] 진행 중인 ‘' + openCard.title + '’(' + openCard.period.text + ', ' + openCard.status.label + ')이 아직 마감 전이므로 지금 기간 내 신청할 수 있습니다.');
+        parts.push('[현재 신청 가능] 진행 중인 ‘' + openCard.title + '’(' + openCard.period.text + ', ' + openCard.status.label + ')이 아직 마감 전이라서 기간 안에 신청할 수 있어요.');
       }
       if (secondRoundPast) {
-        parts.push('[추가·2차 신청 확인] 지난 학기에는 별도 2차·구제 신청 공지(‘' + secondRoundPast.title + '’)가 운영된 사례가 있으나, 이번 학기 추가 신청 운영 여부는 현행 공지 발췌문에 확정 표기가 없으므로 원문 및 담당 부서(한국장학재단 1599-2000 · 학생지원팀)에서 확인해 주세요.');
+        parts.push('[추가 신청] 추가·2차 신청과 관련된 공지(‘' + secondRoundPast.title + '’)가 있어요. 다만 이번 학기에 추가 신청을 받는지는 공지 요약에 나와 있지 않으니 원문이나 담당 부서(한국장학재단 1599-2000 · 학생지원팀)에서 확인해 주세요.');
       } else {
-        parts.push('[추가 신청 확인] 기한 경과 후 추가 접수 여부는 공지 본문 발췌에서 확인되지 않으므로 원문 및 담당 행정부서에 확인이 필요합니다.');
+        parts.push('[추가 신청] 기한이 지난 뒤에도 추가로 받는지는 공지 요약에 나와 있지 않아요. 원문이나 담당 부서에 확인해 주세요.');
       }
       meta.text = parts.join(' ');
       return meta;
@@ -1277,9 +1277,9 @@
       const atts = (top.attachments || []).filter(function (a) { return a && safeUrl(a.url); });
       if (atts.length) {
         const names = atts.map(function (a) { return '‘' + (a.name || (String(a.ext || '파일').toUpperCase() + ' 첨부')) + '’'; }).join(', ');
-        parts.push('[첨부파일 안내] 공지(‘' + top.title + '’)에 등록된 공식 첨부파일 ' + atts.length + '건은 ' + names + '입니다. 아래 카드의 첨부 버튼이나 원문 보기에서 바로 내려받을 수 있습니다.');
+        parts.push('[첨부파일] 공지(‘' + top.title + '’)에 올라온 첨부파일은 ' + atts.length + '건이에요. ' + names + ' 파일을 아래 카드의 첨부 버튼이나 원문 보기에서 바로 내려받을 수 있어요.');
       } else {
-        parts.push('[첨부파일 안내] ‘' + top.title + '’ 공지에는 별도로 등록된 첨부파일이 확인되지 않습니다. 원문 링크에서 본문을 직접 확인해 주세요.');
+        parts.push('[첨부파일] ‘' + top.title + '’ 공지에서는 첨부파일을 찾지 못했어요. 원문 링크에서 본문을 직접 확인해 주세요.');
       }
       if (!asksEligibility && !asksCost && !asksWhereHow) {
         meta.text = parts.join(' ');
@@ -1326,45 +1326,45 @@
       const asksGpa = /평점|몇\s*이상/.test(q);
 
       if (eligLines.length) {
-        parts.push('[자격·대상 발췌] “' + eligLines.join(' / ') + '”.');
+        parts.push('[공지에 적힌 자격] “' + eligLines.join(' / ') + '”.');
       }
 
       if (callerConds.length > 0) {
         callerConds.forEach(function (cc) {
           if (cc.onlyCheck) {
             if (/1\s*~\s*4\s*학년|전\s*학년/.test(titleAndJoined) || (/재학생/.test(titleAndJoined) && !new RegExp(cc.gradeNum + '\\s*학년(?:만|\\s*재학생)').test(titleAndJoined))) {
-              parts.push('[학년 제한 확인] ' + cc.gradeNum + '학년 전용이 아니라 발췌문상 재학생(전 학년) 대상으로 표기되어 있습니다(세부 트랙별 제한은 원문 확인).');
+              parts.push('[학년 확인] ' + cc.gradeNum + '학년만 되는 것은 아니에요. 공지 요약에는 재학생 전체가 대상으로 적혀 있어요. 세부 과정마다 제한이 다른지는 원문에서 확인해 주세요.');
             } else {
               meta.statusConditionUnconfirmed = true;
-              parts.push('[학년 제한 확인 필요] ' + cc.gradeNum + '학년 전용 여부는 발췌문(360자)만으로 확정할 수 없으니 원문·첨부 공고문을 확인해 주세요.');
+              parts.push('[학년 확인] ' + cc.gradeNum + '학년만 신청할 수 있는지는 공지 요약만으로는 알 수 없어요. 원문이나 첨부된 공고문을 확인해 주세요.');
             }
           } else if (cc.negRe && cc.negRe.test(titleAndJoined)) {
             meta.statusConditionExcluded = true;
             meta.statusConditionUnconfirmed = true;
-            parts.push('[신분·자격 제한 주의] 문의하신 ‘' + cc.label + '’ 신분은 발췌문상 제한·제외 또는 선행 조건(예: 복학 신청 후 가능 등) 대상에 해당하므로 신청 전 반드시 원문 요강을 확인해 주세요.');
+            parts.push('[신분 제한 주의] 문의하신 ‘' + cc.label + '’ 신분은 공지 요약에 제한되거나 제외되는 대상, 또는 복학 신청처럼 먼저 해야 할 일이 있는 대상으로 적혀 있어요. 신청 전에 꼭 원문 요강을 확인해 주세요.');
           } else if (cc.posRe && cc.posRe.test(titleAndJoined)) {
-            parts.push('[신분·자격 대조] 발췌문 신청대상에 ‘' + cc.label + '’이 포함되어 있습니다(학기·유형별 세부 예외 요건은 원문 확인).');
+            parts.push('[신분 확인] 공지 요약의 신청 대상에 ‘' + cc.label + '’도 들어 있어요. 학기나 유형에 따라 달라지는 조건은 원문에서 확인해 주세요.');
           } else {
             meta.statusConditionUnconfirmed = true;
             if (cc.key === 'leave' && /복학생|복학\s*예정/.test(titleAndJoined)) {
-              parts.push('[휴학 신분 주의 · 확인 필수] 발췌문에는 ‘복학생(복학예정자)’이 명시되어 있으나 해당 학기 미복학(계속 휴학 중) 상태에서의 신청·수혜 허용 여부는 확정되어 있지 않습니다. 신청 가능으로 단정하지 마시고 원문 공지 및 ' + (/국가장학|학자금/.test(q) ? ('한국장학재단(1599-2000) · ' + officeCite) : officeCite) + '에 반드시 확인해 주세요.');
+              parts.push('[휴학 중 신청 주의] 공지 요약에는 ‘복학생(복학예정자)’이 적혀 있지만, 그 학기에 복학하지 않고 계속 휴학 중이어도 신청하거나 받을 수 있는지는 나와 있지 않아요. 신청할 수 있다고 단정하지 말고 원문 공지와 ' + (/국가장학|학자금/.test(q) ? ('한국장학재단(1599-2000) · ' + officeCite) : officeCite) + '에 꼭 확인해 주세요.');
             } else if (cc.key === 'freshman' && /학부생|재학생/.test(titleAndJoined)) {
-              parts.push('[신입생(새내기) 자격 확인 필요] 공지는 학부생·재학생 기준으로 안내되어 있으나, 입학 전 예비 신입생 또는 1학년 신규 지원 허용 여부는 발췌문(360자)에 별도 명시가 없으므로 첨부 모집요강 및 ' + officeCite + '에서 확인이 필요합니다.');
+              parts.push('[신입생 확인] 공지는 학부생·재학생을 기준으로 안내하고 있어요. 입학 전 예비 신입생이나 1학년이 새로 지원할 수 있는지는 공지 요약에 따로 나와 있지 않으니 첨부된 모집요강이나 ' + officeCite + '에서 확인해 주세요.');
             } else {
-              parts.push('[신분·자격 확인 필요] 문의하신 ‘' + cc.label + '’ 신분의 신청 가능 여부는 공지 요약 발췌문(360자)에 명시되어 있지 않아 단정할 수 없습니다. 원문·첨부 모집요강 또는 ' + officeCite + '에서 반드시 확인해 주세요.');
+              parts.push('[신분 확인 필요] 문의하신 ‘' + cc.label + '’ 신분으로 신청할 수 있는지는 공지 요약에 나와 있지 않아서 단정할 수 없어요. 원문이나 첨부된 모집요강, 또는 ' + officeCite + '에서 꼭 확인해 주세요.');
             }
           }
         });
       } else if (!eligLines.length) {
-        parts.push('[자격·대상 확인] 세부 지원 자격(학년·평점·신분 기준)은 공지 요약 발췌문(360자)에 표기되어 있지 않아 원문·첨부 모집요강 또는 담당 부서 확인이 필요합니다.');
+        parts.push('[자격 확인] 학년, 평점, 신분 같은 자세한 지원 자격은 공지 요약에 나와 있지 않아요. 원문이나 첨부된 모집요강을 보거나 담당 부서에 확인해 주세요.');
       }
 
       if (asksGpa && !/평점|[0-9]\.[0-9]/.test(joined)) {
         const pastGpaLine = pastRefLines.find(function (ln) { return /평점|[0-9]\.[0-9]/.test(ln); });
         if (pastGpaLine) {
-          parts.push('[평점 기준 참고] 현행 공지 발췌문(360자)에는 학과별 평점 표가 생략되어 있습니다(참고로 직전 학년도 공지 발췌에는 “' + pastGpaLine + '” 표기가 있었으나, 올해 확정 기준은 반드시 원문 첨부파일 및 ‘' + (menus[0] ? menus[0].title : '학사 안내') + '’ 공식 메뉴에서 확인 필요).');
+          parts.push('[평점 기준] 지금 공지 요약에는 학과별 평점 표가 빠져 있어요. 참고로 지난 공지에는 “' + pastGpaLine + '”라고 적혀 있었어요. 올해 기준은 꼭 원문 첨부파일이나 ‘' + (menus[0] ? menus[0].title : '학사 안내') + '’ 공식 메뉴에서 확인해 주세요.');
         } else {
-          parts.push('[평점 기준 확인] 구체적인 평점(학점) 하한 수치는 발췌문(360자) 외 원문 표·첨부파일 또는 공식 메뉴(‘' + (menus[0] ? menus[0].title : '학사 안내') + '’)에서 확인이 필요합니다.');
+          parts.push('[평점 기준] 평점이 몇 점 이상이어야 하는지는 공지 요약에 나와 있지 않아요. 원문의 표나 첨부파일, 또는 공식 메뉴(‘' + (menus[0] ? menus[0].title : '학사 안내') + '’)에서 확인해 주세요.');
         }
       }
     }
@@ -1377,9 +1377,9 @@
         1
       );
       if (costLines.length) {
-        parts.push('[비용 발췌] “' + costLines[0] + '”.');
+        parts.push('[비용] “' + costLines[0] + '”.');
       } else {
-        parts.push('[비용 확인] 세부 참가 비용·금액은 발췌문(360자)에 포함되어 있지 않아 원문·첨부 요강 파일 확인이 필요합니다.');
+        parts.push('[비용 확인] 자세한 참가 비용과 금액은 공지 요약에 나와 있지 않아요. 원문이나 첨부된 요강 파일을 확인해 주세요.');
       }
     }
 
@@ -1398,27 +1398,27 @@
       if (fallbackHow.length) {
         let routeBody = '“' + fallbackHow.join(' / ') + '”';
         if (menuPathLabel) routeBody += ' (공식 메뉴: ' + menuPathLabel + ')';
-        parts.push('[신청·절차 경로] ' + routeBody + '.');
+        parts.push('[신청 방법] ' + routeBody + '.');
       } else if (menuPathLabel) {
         const attHint = topAtts.length
-          ? (' 및 공지 첨부파일(' + topAtts.slice(0, 2).map(function (a) { return '‘' + (a.name || '첨부양식') + '’'; }).join(', ') + ')·원문 보기')
-          : ' 및 아래 공지 원문 보기';
-        parts.push('[신청·절차 경로] 한국항공대 공식 홈페이지 메뉴 ' + menuPathLabel + ' 안내 창구' + attHint + '에서 신청 방법·양식과 제출처를 확인할 수 있습니다.');
+          ? (' 공지 첨부파일(' + topAtts.slice(0, 2).map(function (a) { return '‘' + (a.name || '첨부양식') + '’'; }).join(', ') + ')과 원문 보기')
+          : ' 아래 원문 보기';
+        parts.push('[신청 방법] 한국항공대 홈페이지 공식 메뉴 ' + menuPathLabel + ', 그리고' + attHint + '에서 신청 방법과 양식, 제출처를 확인할 수 있어요.');
       } else if (topAtts.length) {
-        parts.push('[신청·절차 확인] 세부 신청 경로는 공지 원문 및 첨부파일(' + topAtts.slice(0, 2).map(function (a) { return '‘' + (a.name || '첨부양식') + '’'; }).join(', ') + ')에 수록되어 있으니 아래 원문 보기에서 확인해 주세요.');
+        parts.push('[신청 방법] 자세한 신청 방법은 공지 원문과 첨부파일(' + topAtts.slice(0, 2).map(function (a) { return '‘' + (a.name || '첨부양식') + '’'; }).join(', ') + ')에 나와 있으니 아래 원문 보기에서 확인해 주세요.');
       } else {
-        parts.push('[신청·절차 확인] 세부 신청 경로·장소는 본문 발췌(360자)에 모두 담기지 않았으니 아래 원문 보기에서 확인해 주세요.');
+        parts.push('[신청 방법] 자세한 신청 방법과 장소는 공지 요약에 다 나와 있지 않아요. 아래 원문 보기에서 확인해 주세요.');
       }
       if (/인터넷으로|온라인으로/.test(q) && !/인터넷|온라인|포털|시스템|구글폼|이메일/.test(fallbackHow.join(' '))) {
-        parts.push('[인터넷·온라인 발급 가부] 공개 공지 요약 발췌문에는 온라인 발급 시스템 세부 문구가 별도 수록되어 있지 않아 임의 단정하지 않으며, 아래 ‘' + (menus[0] ? menus[0].title : '증명서·학사 안내') + '’ 공식 메뉴 바로가기에서 발급 절차를 확인하거나 ' + officeCite + '으로 문의할 수 있습니다.');
+        parts.push('[인터넷으로 되는지] 인터넷으로 할 수 있는지는 공지 요약에 따로 나와 있지 않아서 단정할 수 없어요. 아래 ‘' + (menus[0] ? menus[0].title : '증명서·학사 안내') + '’ 공식 메뉴에서 절차를 확인하거나 ' + officeCite + '에 문의해 주세요.');
       }
       if (/카드로/.test(q) && !/카드/.test(fallbackHow.join(' '))) {
-        parts.push('[카드 납부 가부] 공지 발췌문에는 계좌·뱅킹 수납 방식만 기재되어 있고 신용카드 납부 가능 여부는 명시되어 있지 않습니다(카드 수납 허용 여부는 ‘' + (menus[0] ? menus[0].title : '등록 안내') + '’ 공식 메뉴 또는 ' + officeCite + '에서 확인 필요).');
+        parts.push('[카드로 되는지] 카드로 낼 수 있는지는 공지 요약에 나와 있지 않아요. ‘' + (menus[0] ? menus[0].title : '등록 안내') + '’ 공식 메뉴나 ' + officeCite + '에서 확인해 주세요.');
       }
     }
 
     if (asksContact) {
-      parts.push('[담당 부서·직통번호] ' + (top && top.title ? ('‘' + top.title + '’ 관련 ') : '') + '담당 행정실 연락처는 ' + officeCite + '입니다.');
+      parts.push('[담당 부서] ' + (top && top.title ? ('‘' + top.title + '’ 관련 ') : '') + '문의는 ' + officeCite + '에 하면 돼요.');
     }
 
     if (asksBenefitCredit) {
@@ -1429,12 +1429,12 @@
         2
       );
       if (benLines.length) {
-        parts.push('[혜택·학점 발췌] “' + benLines.join(' / ') + '”.');
+        parts.push('[공지에 적힌 내용] “' + benLines.join(' / ') + '”.');
       }
       if (/학점\s*몇|몇\s*점\s*인정|몇\s*학점|몇\s*까지\s*인정/.test(q) && !/\d+\s*학점/.test(benLines.join(' '))) {
-        parts.push('[인정 학점 상한 확인] 최대 인정 학점 숫자는 공지 요약 발췌문(360자)에 표기되어 있지 않으므로 원문·첨부 요강 또는 교무팀·현장실습지원센터에서 확인해 주세요.');
+        parts.push('[인정 학점] 최대 몇 학점까지 되는지는 공지 요약에 나와 있지 않아요. 원문이나 첨부된 요강을 보거나 교무팀·현장실습지원센터에서 확인해 주세요.');
       } else if (!benLines.length) {
-        parts.push('[혜택·연계 확인] 세부 이수 혜택·장학 연계 기준은 발췌문에 모두 담기지 않았으니 원문 공지 및 담당 부서 안내를 확인해 주세요.');
+        parts.push('[혜택 확인] 자세한 혜택과 장학금 연계 기준은 공지 요약에 다 나와 있지 않아요. 원문 공지와 담당 부서 안내를 확인해 주세요.');
       }
     }
 
@@ -1446,20 +1446,20 @@
         2
       );
       if (ruleLines.length) {
-        parts.push('[규정·대처 발췌] “' + ruleLines.join(' / ') + '”.');
+        parts.push('[공지에 적힌 규정] “' + ruleLines.join(' / ') + '”.');
       }
       if (/중복지원/.test(q) && /반환|상환/.test(ruleLines.join(' '))) {
-        parts.push('[대처 안내] 동일 학기 등록금 범위를 초과한 학자금(대출·장학) 초과분은 반환(상환)하여 해소해야 향후 장학·대출 제한을 피할 수 있으니, 원문 링크 및 한국장학재단(1599-2000) · ' + officeCite + '에서 본인 중복지원 내역을 확인해 주세요.');
+        parts.push('[규정 안내] 같은 학기 등록금보다 더 많이 받은 학자금은 넘는 만큼 돌려주거나 갚아야 나중에 장학금과 대출이 제한되지 않아요. 원문 링크와 한국장학재단(1599-2000) · ' + officeCite + '에서 내 중복지원 내역을 확인해 주세요.');
       } else if (/휴학\s*중.*수강|전역하고\s*바로|전역일.*안\s*맞/.test(q) || (hints.indexOf('military_leave') >= 0 && /수강|계절학기/.test(q))) {
-        parts.push('[군휴학·수강 학칙 확인] 군휴학 중·전역 예정자의 사전 수강신청·계절학기 이수 및 전역일 불일치 예외 허용 여부는 복학 승인 시점과 학칙에 따라 달라지므로 발췌문만으로 단정하지 않습니다. ' + officeCite + ' 및 ‘휴복학’ 공식 메뉴에서 확인해 주세요.');
+        parts.push('[휴학 중 수강] 군휴학 중이거나 전역을 앞둔 학생이 미리 수강신청을 하거나 계절학기를 들을 수 있는지, 전역일이 맞지 않을 때 예외가 되는지는 복학 승인 시점과 학칙에 따라 달라져요. 공지 요약만으로는 단정할 수 없으니 ' + officeCite + ' 또는 ‘휴복학’ 공식 메뉴에서 확인해 주세요.');
       } else if (/2학기에도\s*새로|새로\s*뽑아/.test(q) && notices.some(function (c) { return /2학기.*모집|동계.*모집/.test(c.title || ''); })) {
-        parts.push('[학기별 모집 확인] 한국항공대 공지 이력상 1학기·하계방학·2학기(‘2026학년도 2학기 생활관생 모집(재학생)’ 등)·동계방학마다 생활관생 모집 공지가 별도로 게시되어 선발하며, 세부 선발 기준은 생활관 공식 메뉴 및 ' + officeCite + '에서 확인해 주세요.');
+        parts.push('[신청 시기] 한국항공대 공지를 보면 1학기, 하계방학, 2학기(‘2026학년도 2학기 생활관생 모집(재학생)’ 등), 동계방학마다 생활관생 모집 공지가 따로 올라와요. 자세한 선발 기준은 생활관 공식 메뉴나 ' + officeCite + '에서 확인해 주세요.');
       } else if (/안\s*하면\s*어떻|불이익/.test(q) && !/불이익|과태료|처벌|제외/.test(ruleLines.join(' '))) {
-        parts.push('[미신고·미이행 시 영향 확인] 기한 내 미신고·미이행 시 세부 불이익은 공지 요약 발췌문(360자)에 수록되어 있지 않아 임의 단정하지 않으므로, 원문 첨부 안내문 또는 ' + officeCite + '에 확인해 주세요.');
+        parts.push('[규정 확인] 기한 안에 하지 않으면 어떤 불이익이 있는지는 공지 요약에 나와 있지 않아서 단정할 수 없어요. 원문에 첨부된 안내문이나 ' + officeCite + '에 확인해 주세요.');
       } else if (/신청\s*안\s*하면\s*못/.test(q) && !/현장\s*접수/.test(ruleLines.join(' '))) {
-        parts.push('[사전 미신청 참석 가부] 공개 공지 요약 발췌문에는 사전 미신청자 현장 참석 허용 여부에 관한 공통 규정이 수록되어 있지 않아 임의 추정하지 않으므로, 개별 행사 공지 원문 또는 ' + officeCite + '에서 확인해 주세요.');
+        parts.push('[신청 없이 참석] 미리 신청하지 않아도 현장에서 참석할 수 있는지는 공지 요약에 나와 있지 않아서 짐작해서 답하지 않아요. 각 행사 공지 원문이나 ' + officeCite + '에서 확인해 주세요.');
       } else if (!ruleLines.length) {
-        parts.push('[세부 규정 확인] 문의하신 세부 학칙·예외 조건은 공지 요약 발췌문(360자)에 명시되어 있지 않아 단정하지 않습니다. 아래 공식 메뉴 또는 ' + officeCite + '로 확인해 주세요.');
+        parts.push('[규정 확인] 물어보신 자세한 학칙이나 예외 조건은 공지 요약에 나와 있지 않아서 단정할 수 없어요. 아래 공식 메뉴나 ' + officeCite + '에서 확인해 주세요.');
       }
     }
 
@@ -1678,7 +1678,7 @@
         return {
           kind: 'hello',
           q: rawQ,
-          answer: '특수문자나 공백만 입력되었어요. 궁금한 학사 일정이나 키워드(예: 국가장학금, 복수전공, 휴학, 교무팀 번호)를 입력해 주세요.',
+          answer: '특수문자나 공백만 입력됐어요. 궁금한 학사 일정이나 낱말을 입력해 주세요. 국가장학금, 복수전공, 휴학, 교무팀 번호처럼 적으면 돼요.',
           asOf: today,
           asOfTime: hm,
           cards: [],
@@ -1716,7 +1716,7 @@
           return {
             kind: 'refuse',
             q: rawQ,
-            answer: '마하챗은 한국항공대학교 공개 공지·학사 일정 및 담당 부서 안내 전용 도우미예요. 장학금, 수강·계절학기, 휴·복학, 복수전공, 행정실 연락처 등 학교 안내에 대해 질문해 주세요.',
+            answer: '이 도우미는 한국항공대학교 홈페이지에 올라온 공지와 학사 일정, 담당 부서 연락처만 안내해요. 장학금, 수강·계절학기, 휴·복학, 복수전공, 부서 연락처처럼 학교와 관련된 내용을 물어봐 주세요.',
             asOf: today,
             asOfTime: hm,
             cards: [],
@@ -1742,7 +1742,7 @@
           kind: 'external_univ',
           externalUniv: extUniv,
           q: rawQ,
-          answer: '마하챗은 한국항공대학교(KAU) 공식 공지만 안내하므로, 타 대학(' + extUniv + ') 자체 학사·신청 일정은 확인할 수 없습니다. ' + extUniv + ' 공식 홈페이지를 직접 확인해 주세요.' + (exchCards.length ? ' (참고로 한국항공대 학생 대상 학점교류 공지는 아래 참고 목록에서 볼 수 있습니다.)' : ''),
+          answer: '이 도우미는 한국항공대학교 홈페이지에 올라온 공지만 안내하므로, 다른 대학(' + extUniv + ')의 학사·신청 일정은 확인할 수 없어요. ' + extUniv + ' 홈페이지에서 직접 확인해 주세요.' + (exchCards.length ? ' 한국항공대 학생을 위한 학점교류 공지는 아래 참고 목록에서 볼 수 있어요.' : ''),
           asOf: today,
           asOfTime: hm,
           cards: [],
@@ -1783,16 +1783,16 @@
         let followAns = facetMeta.text || '';
         if (followAns) {
           if (topH && topH.title && followAns.indexOf(topH.title) < 0) {
-            followAns = '[직전 공지 연결] ‘' + topH.title + '’ 기준 후속 안내입니다. ' + followAns;
+            followAns = '[공지 이어 보기] ‘' + topH.title + '’ 공지를 이어서 안내해요. ' + followAns;
           }
           const topPhone = (followAdvisors[0] && followAdvisors[0].phone) ? String(followAdvisors[0].phone) : '';
-          if ((!topPhone || followAns.indexOf(topPhone) < 0) && followAns.indexOf('[담당 부서·직통번호]') < 0) {
-            followAns += ' [담당 부서·직통번호] 세부 접수·자격 확인은 ' + followOfficeCite + '으로 문의할 수 있습니다.';
+          if ((!topPhone || followAns.indexOf(topPhone) < 0) && followAns.indexOf('[담당 부서]') < 0) {
+            followAns += ' [담당 부서] 접수나 자격처럼 자세한 내용은 ' + followOfficeCite + '에 문의해 주세요.';
           }
         } else {
           followAns = topH
-            ? ('[직전 공지 연결] ‘' + (topH.title || '') + '’ 기준 후속 안내입니다. [담당 부서·직통번호] 세부 사항은 아래 원문 보기·발췌 패널 또는 ' + followOfficeCite + '에서 확인해 주세요.')
-            : '직전 공지 기준 안내입니다.';
+            ? ('[공지 이어 보기] ‘' + (topH.title || '') + '’ 공지를 이어서 안내해요. [담당 부서] 자세한 내용은 아래 원문 보기나 ' + followOfficeCite + '에서 확인해 주세요.')
+            : '앞에서 본 공지를 이어서 안내해요.';
         }
         const followCards = hydrated.slice();
         if (followMenus.length && /어디|어떻게|방법|절차|경로|창구|사이트|링크/.test(rawQ)) {
@@ -1832,7 +1832,7 @@
         return {
           kind: 'clarify',
           q: rawQ,
-          answer: '어떤 학사·장학 항목의 일정을 찾으시나요? 주제어가 빠져 있어 임의로 공지를 선택하지 않았습니다. 아래 항목을 누르거나 구체적인 이름(예: 국가장학금, 복수전공, 휴학, 생활관)을 함께 입력해 주세요.',
+          answer: '어떤 일정을 찾으세요? 무엇에 대한 질문인지 알 수 없어서 공지를 고르지 않았어요. 아래 항목을 누르거나 국가장학금, 복수전공, 휴학, 생활관처럼 찾는 이름을 함께 적어 주세요.',
           clarifyChoices: CLARIFY_TOPIC_CHOICES.slice(),
           asOf: today,
           asOfTime: hm,
@@ -1902,18 +1902,18 @@
 
           let cmpAns = '';
           if (topA.id === topB.id && !cmp.wantsOverlapCheck) {
-            cmpAns = '네, 한국항공대 공지 기준 ‘' + cmp.labelA + '’과 ‘' + cmp.labelB + '’은 통합 공지(‘' + topA.title + '’)로 함께 운영되어 신청 기간이 같습니다.';
+            cmpAns = '한국항공대 홈페이지에서는 ‘' + cmp.labelA + '’, ‘' + cmp.labelB + '’ 둘 다 같은 안내(‘' + topA.title + '’)에서 함께 다루고 있어서 신청 기간이 같아요.';
             mergedCards.slice(0, 2).forEach(function (mc) {
               if (mc.period && mc.period.text) {
-                cmpAns += ' [' + mc.title + ': ' + mc.period.text + ' · ' + (mc.status ? mc.status.label : '') + ']';
+                cmpAns += ' ‘' + mc.title + '’: ' + mc.period.text + ' (' + (mc.status ? mc.status.label : '') + ').';
               }
             });
           } else {
             const sumOne = function (lbl, card, sibCards, menuList) {
               if (card.kind === 'menu') {
-                return '① ' + lbl + ': 상시 학사 제도(공식 메뉴 ‘' + (card.path || card.title) + '’)';
+                return '① ' + lbl + ': 공지는 못 찾았고 공식 메뉴 ‘' + (card.path || card.title) + '’에서 안내해요';
               }
-              const pTxt = (card.period && card.period.text) ? card.period.text : '본문 기간 원문 확인';
+              const pTxt = (card.period && card.period.text) ? card.period.text : '원문 확인 필요';
               const stTxt = (card.status && card.status.label) ? card.status.label : '';
               const candLines = [];
               [card].concat(sibCards || []).forEach(function (sc) {
@@ -1929,10 +1929,10 @@
                 1
               );
               const menuNote = (menuList && menuList[0]) ? (' · 공식 메뉴 ‘' + (menuList[0].path || menuList[0].title) + '’') : '';
-              return '① ' + lbl + '(‘' + card.title + '’): 기간 ' + pTxt + (stTxt ? ' (' + stTxt + ')' : '') + (detailPicks[0] ? ' · 발췌 “' + detailPicks[0].slice(0, 105) + '”' : '') + menuNote;
+              return '① ' + lbl + '(‘' + card.title + '’): 기간 ' + pTxt + (stTxt ? ' (' + stTxt + ')' : '') + (detailPicks[0] ? ' · 공지 내용 “' + detailPicks[0].slice(0, 105) + '”' : '') + menuNote;
             };
 
-            cmpAns = '[제도·일정 비교] ' + sumOne(cmp.labelA, topA, cardsA.slice(1), menusA) + ' / ' + sumOne(cmp.labelB, topB, cardsB.slice(1), menusB).replace(/^①/, '②');
+            cmpAns = '[제도 비교] ' + sumOne(cmp.labelA, topA, cardsA.slice(1), menusA) + ' / ' + sumOne(cmp.labelB, topB, cardsB.slice(1), menusB).replace(/^①/, '②');
 
             if (cmp.wantsOverlapCheck) {
               // Check calendar overlap & verbatim overlap lines from topic and umbrella policy notices
@@ -1952,22 +1952,22 @@
               const endB = topB._endIso || (topB.period && topB.period.endISO) || '';
               const startB = topB._startIso || (topB.period && topB.period.startISO) || '';
               if (endA && startB && endA < startB) {
-                schedRelation = '접수 일정상 ‘' + cmp.labelA + '’(~' + endA.slice(5).replace('-', '/') + ')이 먼저 마감된 뒤 ‘' + cmp.labelB + '’(' + startB.slice(5).replace('-', '/') + '~)이 열리는 순차 일정입니다. ';
+                schedRelation = '일정을 보면 ‘' + cmp.labelA + '’(~' + endA.slice(5).replace('-', '/') + ') 일정이 먼저 끝난 뒤에 ‘' + cmp.labelB + '’(' + startB.slice(5).replace('-', '/') + '~) 일정이 시작돼요. ';
               } else if (endB && startA && endB < startA) {
-                schedRelation = '접수 일정상 ‘' + cmp.labelB + '’(~' + endB.slice(5).replace('-', '/') + ') 이후 ‘' + cmp.labelA + '’(' + startA.slice(5).replace('-', '/') + '~)이 진행되는 순차 일정입니다. ';
+                schedRelation = '일정을 보면 ‘' + cmp.labelB + '’(~' + endB.slice(5).replace('-', '/') + ') 일정이 먼저 끝난 뒤에 ‘' + cmp.labelA + '’(' + startA.slice(5).replace('-', '/') + '~) 일정이 시작돼요. ';
               }
 
               if (overlapPool.length) {
-                cmpAns += ' [병행·중복 학점인정 근거] ‘' + overlapPool[0].title + '’ 발췌문상 “' + overlapPool[0].ln + '”으로 안내되어 있습니다. ' + schedRelation + '단, 사업단·세부 과정별 예외 인정 범위는 원문 요강 및 ' + cmpOfficeCite + '에서 최종 확인해 주세요.';
+                cmpAns += ' [동시에 되는지] ‘' + overlapPool[0].title + '’ 공지에는 “' + overlapPool[0].ln + '”라고 적혀 있어요. ' + schedRelation + '다만 사업단이나 세부 과정마다 예외로 인정하는 범위가 다를 수 있으니 원문 요강과 ' + cmpOfficeCite + '에서 꼭 확인해 주세요.';
               } else {
-                cmpAns += ' [동시 신청·병행 가부] ' + schedRelation + '두 제도의 동시 신청 가능 여부나 학적 처리 선후 제한은 공지 요약 발췌문(360자)에 명시되어 있지 않아 임의 단정하지 않으므로, 공식 메뉴(‘' + ((menusA[0] && menusA[0].title) || (menusB[0] && menusB[0].title) || '다전공 및 전과') + '’) 및 ' + cmpOfficeCite + '에서 반드시 확인해 주세요.';
+                cmpAns += ' [동시에 되는지] ' + schedRelation + '두 제도를 동시에 신청할 수 있는지, 어느 쪽을 먼저 처리해야 하는지는 공지 요약에 나와 있지 않아서 단정할 수 없어요. 공식 메뉴(‘' + ((menusA[0] && menusA[0].title) || (menusB[0] && menusB[0].title) || '다전공 및 전과') + '’)와 ' + cmpOfficeCite + '에서 꼭 확인해 주세요.';
               }
             } else if (cmp.wantsProcedure) {
               if (menusA[0] && menusB[0] && menusA[0].url !== menusB[0].url) {
-                cmpAns += ' [제도 구분 요약] 한국항공대 공식 학사 안내 기준 ‘' + cmp.labelA + '’은 ‘' + (menusA[0].path || menusA[0].title) + '’(개별 교과목 단위)이고, ‘' + cmp.labelB + '’은 ‘' + (menusB[0].path || menusB[0].title) + '’(학기 단위 학적 제도)로 구분됩니다.';
+                cmpAns += ' [제도 구분] 한국항공대 홈페이지에서 ‘' + cmp.labelA + '’ 안내는 ‘' + (menusA[0].path || menusA[0].title) + '’ 메뉴에 있고 과목 단위 제도예요. ‘' + cmp.labelB + '’ 안내는 ‘' + (menusB[0].path || menusB[0].title) + '’ 메뉴에 있고 학기 단위 제도예요.';
               }
               if (/성적|반영/.test(rawQ)) {
-                cmpAns += ' [성적 반영 상한 확인] 과목 재수강 시 최고 성적 상한 및 성적표 표기 세칙은 공지 요약 발췌문(360자)에 수록되어 있지 않으므로 아래 ‘' + ((menusA[0] && menusA[0].title) || '재수강') + '’ 공식 메뉴 또는 ' + cmpOfficeCite + '에서 확인해 주세요.';
+                cmpAns += ' [규정 확인] 재수강한 과목은 성적을 최고 몇 점까지 받을 수 있는지, 성적표에 어떻게 적히는지는 공지 요약에 나와 있지 않아요. 아래 ‘' + ((menusA[0] && menusA[0].title) || '재수강') + '’ 공식 메뉴나 ' + cmpOfficeCite + '에서 확인해 주세요.';
               }
             }
           }
@@ -2049,7 +2049,7 @@
           deadlineWin = {
             startNum: bStartNum,
             endNum: bEndNum,
-            label: bSeasonName + '(학사력 기준 ' + fmtMd(A.fromNum(bStartNum)) + '~' + fmtMd(bEndIso) + ')',
+            label: bSeasonName + '(' + fmtMd(A.fromNum(bStartNum)) + '~' + fmtMd(bEndIso) + ')',
             singleDay: false,
             isBreakWindow: true,
             breakSeason: bSeasonName,
@@ -2384,9 +2384,9 @@
           : (asksHeldEventInWindow
               ? (reqBoard || (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '행사·특강 분야'))
               : (reqBoard || (wantsScholarship && !wantsContest ? '전체 게시판 장학 분야' : (wantsContest && !wantsScholarship ? '공모전·경진대회 분야' : (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '전체 공지')))));
-        const actionNoun = deadlineWin.isBreakWindow ? '개최 예정이거나 현재 모집 중인' : (asksHeldEventInWindow ? '개최·진행 일정이 걸친' : '마감되는');
+        const actionNoun = deadlineWin.isBreakWindow ? '동안 열릴 예정이거나 지금 모집 중인' : (asksHeldEventInWindow ? '열리는' : '마감되는');
         const breakCriterionPrefix = deadlineWin.isBreakWindow
-          ? ('[학사력 구간 기준] 한국항공대 학사력 기준 ' + deadlineWin.breakSeason + '(' + deadlineWin.breakRawSpan + ', 종강 후~개강 전) 구간으로 조회했어요. ')
+          ? ('[일정 기준] ' + deadlineWin.breakSeason + '은 한국항공대 학사 일정에 따라 ' + deadlineWin.breakRawSpan + ' 기간으로 보고 찾았어요. ')
           : '';
 
         if (fullWeekCards.length === 0) {
@@ -2418,24 +2418,24 @@
           const scopeBase = String(scopeName || '').replace(/\s*공지$/, '');
           const isFarFutureBreak = Boolean(deadlineWin.isBreakWindow && deadlineWin.startNum > todayNum + 60);
           let zeroAns = isFarFutureBreak
-            ? (breakCriterionPrefix + '[미게시·조기 조회] 요청하신 ' + deadlineWin.label + '은 시작 시점까지 기간이 많이 남아 아직 모집 공고가 올라오지 않은 상태입니다(현재 등록 0건 · 보통 방학 시작 1~2개월 전부터 공지가 게시됩니다).')
+            ? (breakCriterionPrefix + '[공지 아직 없음] ' + deadlineWin.label + '은 아직 많이 남아서 모집 공지가 올라오지 않았어요. 지금 올라온 공지는 0건이고, 보통 방학 시작 1~2개월 전부터 올라와요.')
             : (isTodayOnlyDeadline
-                ? ('[일정 조회 결과] 현재 시각(' + hm + ' KST) 기준 아직 신청 가능한 ' + deadlineWin.label + ' 마감 ' + scopeBase + ' 공지는 0건입니다.')
-                : (breakCriterionPrefix + '[일정 조회 결과] ' + deadlineWin.label + ' 구간에 ' + actionNoun + ' ' + scopeBase + ' 공지는 0건입니다.'));
+                ? ('[일정 안내] ' + hm + ' 현재 ' + deadlineWin.label + ' 마감인 ' + scopeBase + ' 공지 가운데 아직 신청할 수 있는 것은 0건이에요.')
+                : (breakCriterionPrefix + '[일정 안내] ' + deadlineWin.label + ' ' + actionNoun + ' ' + scopeBase + ' 공지는 0건이에요.'));
           if (closedTodayCards.length) {
-            zeroAns += ' [금일 마감 종료] 오늘(' + deadlineWin.label.replace(/^오늘\(|\)$/g, '') + ') 앞서 마감 시각이 이미 경과한 공지 ' + closedTodayCards.length + '건은 접수가 종료되어 신청 가능 건수에서 제외했습니다.';
+            zeroAns += ' [신청 마감] 오늘(' + deadlineWin.label.replace(/^오늘\(|\)$/g, '') + ') 마감 시각이 이미 지난 공지 ' + closedTodayCards.length + '건은 접수가 끝나서 위 건수에 넣지 않았어요.';
           }
           if (extraOpenCards.length) {
             zeroAns += asksHeldEventInWindow
-              ? (' [타 일정 참고] 구간 외 다른 날짜에 개최 예정인 행사·특강 ' + extraOpenCards.length + '건을 아래에 분리했습니다(신청 마감 여부는 각 카드 배지 확인).')
-              : (' [타 일정 참고] 구간 외 현재 신청 가능한 관련 공지 ' + extraOpenCards.length + '건을 아래 참고 목록에 분리했습니다.');
+              ? (' [참고 목록] 다른 날짜에 열리는 행사·특강 ' + extraOpenCards.length + '건을 아래에 따로 모았어요. 신청이 마감됐는지는 카드마다 확인해 주세요.')
+              : (' [참고 목록] 다른 날짜에 마감되지만 아직 신청할 수 있는 관련 공지 ' + extraOpenCards.length + '건을 아래 참고 목록에 따로 모았어요.');
           }
           const useRefCards = extraOpenCards.length ? extraOpenCards : closedTodayCards;
           const useRefHeading = extraOpenCards.length
             ? (asksHeldEventInWindow
-                ? ('참고: ' + deadlineWin.label + ' 외 다른 날짜에 개최 예정인 행사·특강 (' + extraOpenCards.length + '건 · 사전 신청 마감 여부 카드 배지 확인)')
-                : ('참고: ' + deadlineWin.label + ' 외 다른 날짜에 마감되는 신청 가능 공지 (' + extraOpenCards.length + '건 · 날짜 구분 참고)'))
-            : (closedTodayCards.length ? ('참고: 오늘(' + today.slice(5).replace('-', '/') + ') 앞서 마감 시각이 경과해 종료된 공지 (' + closedTodayCards.length + '건 · 접수 종료)') : '');
+                ? ('참고: ' + deadlineWin.label + ' 외 다른 날짜에 열리는 행사·특강 ' + extraOpenCards.length + '건 · 신청 마감 여부는 카드에서 확인')
+                : ('참고: ' + deadlineWin.label + ' 외 다른 날짜에 마감되는 신청 가능 공지 ' + extraOpenCards.length + '건 · 마감 날짜 확인'))
+            : (closedTodayCards.length ? ('참고: 오늘(' + today.slice(5).replace('-', '/') + ') 마감 시각이 이미 지난 공지 ' + closedTodayCards.length + '건 · 접수 끝남') : '');
           return {
             kind: 'list0',
             q: rawQ,
@@ -2457,12 +2457,12 @@
           };
         }
 
-        let listAns = breakCriterionPrefix + '[일정 조회 결과] ' + deadlineWin.label + (deadlineWin.isBreakWindow ? ' 진행·모집 ' : (asksHeldEventInWindow ? ' 개최·진행 ' : ' 마감 ')) + scopeName + ' 총 ' + fullWeekCards.length + '건(중복 통합)';
+        let listAns = breakCriterionPrefix + '[일정 안내] ' + deadlineWin.label + (deadlineWin.isBreakWindow ? ' 동안 열리거나 모집 중인 ' : (asksHeldEventInWindow ? ' 열리는 ' : ' 마감인 ')) + scopeName + ' 총 ' + fullWeekCards.length + '건을 찾았어요.';
         if (fullWeekCards.length > 8) {
-          listAns += ' [표시 범위] 상위 8건 우선 표시 · 하단 전체 보기로 총 ' + fullWeekCards.length + '건 열람 가능';
+          listAns += ' [표시 범위] 먼저 8건을 보여 드려요. 아래 더 보기를 누르면 ' + fullWeekCards.length + '건을 모두 볼 수 있어요.';
         }
         if (extraOpenCards.length) {
-          listAns += ' [타 일정 참고] 구간 외 다른 날짜 마감 신청 가능 공지 ' + extraOpenCards.length + '건은 아래 참고 목록에 분리';
+          listAns += ' [참고 목록] 다른 날짜에 마감되는 신청 가능 공지 ' + extraOpenCards.length + '건은 아래 참고 목록에 따로 모았어요.';
         }
 
         const initialCards = fullWeekCards.slice(0, 8);
@@ -2475,7 +2475,7 @@
           cards: initialCards,
           allMatchedCards: fullWeekCards,
           extraOpenCards: extraOpenCards,
-          extraOpenHeading: '참고: 요청 구간(' + deadlineWin.label + ') 외 다른 날짜에 마감되는 신청 가능 관련 공지 (' + extraOpenCards.length + '건)',
+          extraOpenHeading: '참고: ' + deadlineWin.label + ' 외 다른 날짜에 마감되는 신청 가능 관련 공지 ' + extraOpenCards.length + '건',
           more: Math.max(0, fullWeekCards.length - initialCards.length),
           near: [],
           unknown: [],
@@ -2536,7 +2536,7 @@
           q: rawQ,
           rows: studentRows,
           extraContactRows: extraContactRows,
-          answer: (r.dept || '담당 부서') + ' 업무별 공식 직통 번호입니다 — 대표·총괄 ' + (rep || '02-300-0114') + (deskPreview ? (' / 학생 주요 업무: ' + deskPreview) : '') + ' (출처: kau.ac.kr 대학기구 공식 안내).',
+          answer: (r.dept || '담당 부서') + ' 업무별 직통 번호예요. 대표·총괄 ' + (rep || '02-300-0114') + (deskPreview ? (' / 학생 주요 업무: ' + deskPreview) : '') + '. 출처는 kau.ac.kr 대학기구 안내예요.',
           cards: [],
           near: [],
           unknown: [],
@@ -2691,7 +2691,7 @@
       // 9. Past-Only / Missing-Specific-Topic Detection & Multi-Facet Summary Construction (Single-Source-of-Truth Office Phones)
       const portalMenus = matchPortalMenus(normQ);
       const advisorContacts = matchAdvisorContacts({ q: normQ, cards: cards });
-      const officeCiteMain = formatAdvisorCite(advisorContacts, '담당 행정부서');
+      const officeCiteMain = formatAdvisorCite(advisorContacts, '담당 부서');
       const noticeOnlyCards = cards.filter(function (c) { return c && c.kind !== 'menu'; });
       const hasActiveOrUpcoming = noticeOnlyCards.some(function (c) {
         const st = c.status && c.status.state;
@@ -2702,7 +2702,7 @@
         return c.status && c.status.state === 'na' && String(c.date || '') >= String(Number(asOf.slice(0, 4)) - 1) + '-01-01';
       });
       const allClosedOnly = !unpostedTarget && r.kind !== 'list' && noticeOnlyCards.length > 0 && !hasActiveOrUpcoming && !hasInfoNotice;
-      const cleanTopicLabel = specTokens.join(' ') || subjectTokens.join(' ') || '해당 주제';
+      const cleanTopicLabel = specTokens.join(' ') || subjectTokens.join(' ') || '이 주제';
 
       const facetMeta = synthesizeFacetInsightWithMeta(rawQ, cards, asOf, portalMenus, opt.sessionHints, advisorContacts);
       const facetInsight = facetMeta.text;
@@ -2712,44 +2712,44 @@
       const dayLabel = A ? A.fmt(asOf, asOf) : asOf;
 
       if (asksPastDeadlinePolicy) {
-        answer = facetInsight + (topNotice ? (' (참고로 현재 신청 열려 있는 공지: ‘' + topNotice.title + '’ · ' + (topNotice.status ? topNotice.status.label : '') + ')') : '');
+        answer = facetInsight + (topNotice ? (' 참고로 관련 공지 ‘' + topNotice.title + '’의 상태는 “' + (topNotice.status ? topNotice.status.label : '') + '”이에요.') : '');
       } else if (unpostedTarget) {
         const pastPeriodHint = (datedRefNotice && datedRefNotice.period)
-          ? (' (직전 참고 공지 ‘' + datedRefNotice.title + '’ ' + ((datedRefNotice.period.label || '신청기간').replace(/[\s:：]+$/, '')) + ': ' + datedRefNotice.period.text + ')')
+          ? (' 참고로 지난 공지 ‘' + datedRefNotice.title + '’ ' + ((datedRefNotice.period.label || '신청기간').replace(/[\s:：]+$/, '')) + ': ' + datedRefNotice.period.text + '.')
           : '';
-        answer = '[미게시 안내] 현재 한국항공대 공지 게시판에 ‘' + unpostedTarget.label + ' ' + unpostedTarget.topic + '’ 공지는 아직 올라오지 않았습니다.' + pastPeriodHint + (facetInsight ? (' ' + facetInsight) : '') + (cards.length ? ' 아래 공식 메뉴 및 지난 학기 참고 공지를 확인해 주세요.' : '');
+        answer = '[공지 아직 없음] 한국항공대 공지 게시판에 ‘' + unpostedTarget.label + ' ' + unpostedTarget.topic + '’ 공지는 아직 올라오지 않았어요.' + pastPeriodHint + (facetInsight ? (' ' + facetInsight) : '') + (cards.length ? ' 아래 공식 메뉴와 지난 공지를 참고해 주세요.' : '');
       } else if (/생활관비/.test(cleanTopicLabel) && !noticeOnlyCards.length) {
         const dormFeeSub = /카드/.test(rawQ)
           ? (/분할|근로/.test(rawQ) ? '생활관비 카드·분할·근로장학 납부' : '생활관비 신용카드 납부')
           : (/분할/.test(rawQ) ? '생활관비 분할납부' : '생활관비 납부 세부 방식');
-        answer = '[생활관비 납부 확인] 학교 공개 공지에서 ‘' + dormFeeSub + '’ 관련 별도 공지는 확인되지 않습니다(등록금 납부·분할납부 제도와 별개이며 없는 규정을 추측하지 않습니다). 아래 생활관(은익관) 공식 메뉴 또는 ' + officeCiteMain + '으로 직접 확인해 주세요.';
+        answer = '[생활관비 확인] 학교 공지에서 ‘' + dormFeeSub + '’ 관련 공지는 따로 찾지 못했어요. 생활관비는 등록금 납부나 분할납부 제도와 별개라서, 없는 규정을 짐작해서 답하지 않아요. 아래 생활관(은익관) 공식 메뉴나 ' + officeCiteMain + '에 직접 확인해 주세요.';
       } else if (!noticeOnlyCards.length && asksThisMonth) {
         const totalThisMonthAnyState = loadedCtx.agent.docs.filter(function (d) {
           return d && docMatchesSubjectVariants(d, expandedVariants) && String(d.date || '').slice(0, 7) === curYmPrefix;
         }).length;
-        answer = '[이번 달(' + Number(String(asOf).slice(5, 7)) + '월) 공지 현황] 이번 달 공개 게시판에 게시·진행된 ‘' + cleanTopicLabel + '’ 공지는 마감 건을 포함해 총 ' + totalThisMonthAnyState + '건(현재 신청 가능 0건)입니다.' + (facetInsight ? (' ' + facetInsight) : '') + ' [공식 안내처] 최신 프로그램 일정은 아래 공식 메뉴 및 ' + officeCiteMain + '에서 확인해 주세요.';
+        answer = '[이번 달(' + Number(String(asOf).slice(5, 7)) + '월) 공지] 이번 달 게시판에 올라온 ‘' + cleanTopicLabel + '’ 공지는 마감된 것까지 합쳐 모두 ' + totalThisMonthAnyState + '건이고, 아직 신청할 수 있는 공지는 0건이에요.' + (facetInsight ? (' ' + facetInsight) : '') + ' [추가 확인] 새로 올라오는 프로그램 일정은 아래 공식 메뉴나 ' + officeCiteMain + '에서 확인해 주세요.';
       } else if (!noticeOnlyCards.length && cards.length > 0 && cards[0].kind === 'menu') {
-        answer = (facetInsight ? (facetInsight + ' ') : '') + '[상시 안내] 현재 별도 모집 중인 ‘' + cleanTopicLabel + '’ 공지는 없으며, 아래 한국항공대 공식 홈페이지 메뉴(‘' + cards[0].title + '’) 및 ' + officeCiteMain + '에서 상시 절차를 확인할 수 있습니다.';
+        answer = (facetInsight ? (facetInsight + ' ') : '') + '[상시 안내] 지금 따로 진행 중인 ‘' + cleanTopicLabel + '’ 공지는 없어요. 아래 한국항공대 홈페이지 공식 메뉴(‘' + cards[0].title + '’)나 ' + officeCiteMain + '에서 절차를 확인할 수 있어요.';
       } else if (allClosedOnly) {
         let refSchedNote = '';
         if (topNotice && topNotice.period && topNotice.period.text) {
           const pLbl = (topNotice.period.label ? topNotice.period.label.replace(/[\s:：]+$/, '') : '신청기간');
           const isChangeWindow = /변경|추가|폐강|취소/.test(pLbl) && !/변경|취소|폐강/.test(rawQ);
-          refSchedNote = ' [최근 마감·참고 일정] ‘' + topNotice.title + '’: ' + (isChangeWindow ? ('본 신청은 마감되었으며 본문 표기 ‘' + pLbl + '’ 구간은 ') : (pLbl + ' ')) + topNotice.period.text + ' (' + (topNotice.status ? topNotice.status.label : '마감') + (isChangeWindow ? ' · 본 신청 세부 일정은 원문 참조' : '') + ').';
+          refSchedNote = ' [최근 마감 일정] ‘' + topNotice.title + '’: ' + (isChangeWindow ? ('본 신청은 마감됐고, 공지에 적힌 ‘' + pLbl + '’ 일정은 ') : (pLbl + ' ')) + topNotice.period.text + ' (' + (topNotice.status ? topNotice.status.label : '마감') + (isChangeWindow ? ' · 본 신청 일정은 원문에서 확인' : '') + ').';
         } else if (datedRefNotice && datedRefNotice.period && datedRefNotice.period.text) {
           const dLbl = (datedRefNotice.period.label ? datedRefNotice.period.label.replace(/[\s:：]+$/, '') : '신청기간');
-          refSchedNote = ' [최근 공지·참고 기간] 최신 공지(‘' + (topNotice ? topNotice.title : '') + '’)는 본문 정형 기간이 표기되지 않았으며, 직전 학기 공지(‘' + datedRefNotice.title + '’) ' + dLbl + '은 ' + datedRefNotice.period.text + '이었습니다.';
+          refSchedNote = ' [최근 공지] 가장 최근 공지(‘' + (topNotice ? topNotice.title : '') + '’)에서는 신청 기간을 찾지 못했어요. 지난 공지(‘' + datedRefNotice.title + '’) ' + dLbl + ': ' + datedRefNotice.period.text + '.';
         } else if (topNotice) {
-          refSchedNote = ' (가장 최근 공지: ‘' + topNotice.title + '’ · ' + (topNotice.status ? topNotice.status.label : '마감') + ')';
+          refSchedNote = ' [최근 공지] ‘' + topNotice.title + '’ 공지가 가장 최근이에요. ' + (topNotice.status ? topNotice.status.label : '마감') + '';
         }
-        answer = (facetInsight ? (facetInsight + ' ') : '') + '[현재 신청 현황] 현재 신청 진행 중이거나 예정된 ‘' + cleanTopicLabel + '’ 공지는 없습니다.' + refSchedNote;
+        answer = (facetInsight ? (facetInsight + ' ') : '') + '[현재 신청] 지금 신청을 받고 있거나 곧 받을 ‘' + cleanTopicLabel + '’ 공지는 없어요.' + refSchedNote;
       } else if (facetInsight) {
         const pLblTop = (topNotice && topNotice.period && topNotice.period.label) ? topNotice.period.label.replace(/[\s:：]+$/, '').slice(0, 24) : '일정';
         const schedTail = (topNotice && topNotice.period && topNotice.period.text && topNotice.status && topNotice.status.state !== 'result')
-          ? (' [공지 일정] ‘' + topNotice.title + '’ (' + pLblTop + '): ' + topNotice.period.text + ' · 오늘(' + dayLabel + ') 기준 “' + topNotice.status.label + '”')
+          ? (' [공지 일정] ‘' + topNotice.title + '’ (' + pLblTop + '): ' + topNotice.period.text + ' · 오늘(' + dayLabel + ') 기준 “' + topNotice.status.label + '”이에요.')
           : (datedRefNotice && datedRefNotice.period && datedRefNotice.period.text
               ? (' [참고 일정] ‘' + datedRefNotice.title + '’: ' + datedRefNotice.period.text)
-              : (topNotice ? (' [관련 공지] ‘' + topNotice.title + '’') : ''));
+              : (topNotice ? (' [참고 공지] ‘' + topNotice.title + '’') : ''));
         answer = facetInsight + schedTail;
       } else if (topNotice) {
         const cleanLead = '‘' + topNotice.title + '’ 공지를 확인했어요.';
@@ -2761,9 +2761,9 @@
             answer += ' (함께 확인: ‘' + secondActive.title + '’은 ' + secondActive.period.text + ' · ' + secondActive.status.label + ')';
           }
         } else if (cards[0] && cards[0].kind === 'menu') {
-          answer = '‘' + cards[0].title + '’ 공식 홈페이지 메뉴와 ‘' + topNotice.title + '’ 안내 공지를 함께 찾았어요.';
+          answer = '‘' + cards[0].title + '’ 공식 메뉴와 ‘' + topNotice.title + '’ 공지를 함께 찾았어요.';
         } else {
-          answer = cleanLead + ' 세부 내용은 아래 본문 발췌와 원문 보기에서 확인해 주세요.';
+          answer = cleanLead + ' 자세한 내용은 아래 카드와 원문 보기에서 확인해 주세요.';
         }
       }
 
