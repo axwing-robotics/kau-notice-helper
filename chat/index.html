@@ -2330,6 +2330,8 @@
     }
 
     .composer-box {
+      /* Height of one input row. The send button and a single line of text share it, so the text sits on the button's centre line. */
+      --ask-row-h: 38px;
       display: flex;
       align-items: flex-end;
       gap: 9px;
@@ -2356,11 +2358,11 @@
       font-weight: 600;
       line-height: 1.48;
       resize: none;
-      height: 25px;
-      /* One line of text plus padding, with 1px to spare, so a single line never shows a scrollbar */
-      min-height: calc(1.48em + 7px);
+      /* One line is exactly as tall as the send button and the padding centres the text in it. More lines grow upward. */
+      height: var(--ask-row-h);
+      min-height: var(--ask-row-h);
       max-height: 108px;
-      padding: 3px 0;
+      padding: calc((var(--ask-row-h) - 1.48em) / 2) 0;
     }
     .ask-textarea::placeholder {
       color: var(--ink-400);
@@ -2376,7 +2378,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      height: 38px;
+      height: var(--ask-row-h);
       padding: 0 16px;
       border-radius: 13px;
       border: none;
@@ -2797,8 +2799,8 @@
       .hot-keyword-row { gap: 4px; }
       .hot-kw-chip { padding: 2.5px 7.5px; font-size: 0.68rem; }
       .composer-dock { padding: 5px 10px 7px !important; }
-      .composer-box { padding: 5px 7px 5px 12px; border-radius: 15px; }
-      .ask-send-btn { height: 32px; padding: 0 12px; font-size: 0.78rem; }
+      .composer-box { --ask-row-h: 32px; padding: 5px 7px 5px 12px; border-radius: 15px; }
+      .ask-send-btn { padding: 0 12px; font-size: 0.78rem; }
       .micro-disclaimer { font-size: 0.64rem; line-height: 1.25; }
     }
   </style>
@@ -5397,7 +5399,7 @@
         e.preventDefault();
         const v = inputEl.value;
         inputEl.value = '';
-        inputEl.style.height = '25px';
+        inputEl.style.height = '';
         submitQuestion(v);
       });
 
@@ -5406,13 +5408,13 @@
           e.preventDefault();
           const v = inputEl.value;
           inputEl.value = '';
-          inputEl.style.height = '25px';
+          inputEl.style.height = '';
           submitQuestion(v);
         }
       });
 
       inputEl.addEventListener('input', () => {
-        inputEl.style.height = '25px';
+        inputEl.style.height = '';
         inputEl.style.height = Math.min(inputEl.scrollHeight, 108) + 'px';
       });
 
