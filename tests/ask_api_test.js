@@ -217,6 +217,27 @@ const QUESTIONS = [
     const b = core.basisDateOf(q, TODAY);
     ok(b && b.date === date && b.rest === rest, '기준 날짜 읽기: ' + q + ' → ' + JSON.stringify(b));
   }
+  // 그때를 가리키는 다른 말('당시'), 지난 해를 가리키는 말, 날짜 뒤에 적은 시각
+  const BASIS2 = [
+    ['10월 1일 당시 신청 가능한 공모전 알려줘', '2026-10-01', '신청 가능한 공모전 알려줘', undefined],
+    ['작년 10월 1일 기준 신청 가능한 장학금', '2026-10-01', '신청 가능한 장학금', undefined],
+    ['지난 12월 18일 기준으로 일반공지에서 신청 가능한 교내 공모전 알려줘', '2026-12-18', '일반공지에서 신청 가능한 교내 공모전 알려줘', undefined],
+    ['2026년 10월 1일 오전 10시 기준 신청 가능한 장학금 알려줘', '2026-10-01', '신청 가능한 장학금 알려줘', '10:00'],
+    ['10월 1일 15:30 기준으로 신청 가능한 공모전 알려줘', '2026-10-01', '신청 가능한 공모전 알려줘', '15:30'],
+    ['10월 1일 오후 3시 반 기준 신청 가능한 공모전', '2026-10-01', '신청 가능한 공모전', '15:30'],
+    ['10월 1일 정오 기준 신청 가능한 장학금', '2026-10-01', '신청 가능한 장학금', '12:00'],
+  ];
+  for (const [q, date, rest, time] of BASIS2) {
+    const b = core.basisDateOf(q, TODAY);
+    ok(b && b.date === date && b.rest === rest && b.time === time, '기준 날짜와 시각 읽기: ' + q + ' → ' + JSON.stringify(b));
+  }
+  for (const q of ['당시 신청 가능한 공모전 알려줘', '오전 10시 기준 신청 가능한 공모전', '10월 1일 10시까지 신청 가능한 공모전 알려줘', '작년 기준 장학금 알려줘', '10월 1일 무렵 신청 가능한 공모전']) {
+    ok(core.basisDateOf(q, TODAY) === null, '기준 날짜 아님: ' + q + ' → ' + JSON.stringify(core.basisDateOf(q, TODAY)));
+  }
+  {
+    const r = await core.answerQuestion({ question: '2026년 12월 1일 오전 10시 기준으로 ' + QUESTIONS[4] });
+    ok(r.as_of === '2026-12-01 10:00 KST', '질문에 적은 시각이 기준 시각 ' + r.as_of);
+  }
   // 마감 조건, 게시일, 날짜가 아닌 수, 없는 날짜는 기준 날짜가 아니다
   for (const q of ['10월 1일까지 신청 가능한 공모전 알려줘', '10월 1일에 올라온 공지 알려줘', '성적 기준이 어떻게 돼?', '평점 3.5 기준으로 장학금 받을 수 있어?',
     '수업일수 2/3 기준으로 출석 인정돼?', '2월 30일 기준 공모전 알려줘', '오늘 기준 신청 가능한 공모전', '2026학년도 2학기 기준으로 수강신청 최대 학점', '오늘 10월 1일까지 마감인 공모전 알려줘', '2026년 10월 1일 기준',
@@ -326,6 +347,47 @@ const QUESTIONS = [
     for (const tail of ['가능한지 알려줘', '가능한가요?', '가능한지 궁금해', '가능할까?', '되는지 알려줘', '들을 수 있는지 알려줘', '신청할 수 있어?', '가능한지 좀 알려줄래?']) {
       const r = await core.answerQuestion({ question: HEAD + tail, as_of: D, time: T });
       ok(r.kind === base.kind && r.sources[0] === base.sources[0] && noted(r) === noted(base), '학점 예시의 끝말 바꾸기: ' + tail + ' → [' + r.kind + '] ' + r.sources.map(seqOf).join(',') + ' ' + String(r.answer).slice(0, 40));
+    }
+  }
+
+  // 11. 날짜를 여러 꼴로 적은 조건: 글이 올라온 날, 마감일. 꼴이 달라도 답한 공지가 같다. 문의할 곳을 돌려 물어도 같다.
+  {
+    const st = await core.ensureLoaded();
+    const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const srcSet = r => r.sources.map(seqOf).sort().join(',');
+    // 올라온 글이 1~4건인 날을 자료에서 고른다
+    const byDay = new Map();
+    for (const d of st.agent.docs) { if (!d || !d.id || d.kind === 'menu' || d.board !== '일반공지' || !d.date || d.date < '2026-09-01') continue; if (!byDay.has(d.date)) byDay.set(d.date, []); byDay.get(d.date).push(d); }
+    const days = [...byDay.entries()].filter(([, v]) => v.length >= 1 && v.length <= 4).map(([k]) => k).sort().slice(-12).filter((_, i) => i % 4 === 0);
+    ok(days.length >= 2, '게시일 시험에 쓸 날을 자료에서 찾음 ' + days.join(','));
+    for (const day of days) {
+      const [, m, d] = day.split('-').map(Number); const asof = addDays(day, 2);
+      const want = byDay.get(day).map(x => seqOf(x.url)).sort().join(',');
+      for (const q of [m + '월 ' + d + '일에 올라온 일반공지 알려줘', m + '월 ' + d + '일자 일반공지 뭐 올라왔어?', m + '/' + d + '에 등록된 일반공지 목록', '일반공지 중 ' + m + '월 ' + d + '일에 게시된 글 알려줘',
+        m + '월 ' + d + '일 날짜로 올라온 일반공지 있어?', m + '월 ' + d + '일에 일반공지에 무슨 글이 올라왔는지 알려줘', m + '.' + d + '. 게시된 일반공지 알려줘']) {
+        const r = await core.answerQuestion({ question: q, as_of: asof, time: T });
+        ok(srcSet(r) === want, '게시일을 적은 꼴 ' + asof + ' ' + q + ' → ' + srcSet(r) + ' (기대 ' + want + ')');
+      }
+    }
+    // 마감일을 적은 꼴: 같은 날을 가리키면 답한 공지가 같다
+    for (const [asof, m, d] of [['2026-12-15', 12, 18], ['2026-11-25', 11, 29], ['2026-09-08', 9, 11]]) {
+      const base = await core.answerQuestion({ question: m + '월 ' + d + '일에 마감되는 공모전 알려줘', as_of: asof, time: T });
+      for (const q of [m + '월 ' + d + '일이 접수 마지막 날인 공모전 있어?', m + '월 ' + d + '일에 접수가 끝나는 공모전 알려줘', '마감일이 ' + m + '월 ' + d + '일인 공모전 알려줘', m + '/' + d + ' 마감 공모전 목록',
+        m + '월 ' + d + '일부로 신청이 닫히는 공모전 뭐 있어?', '공모전 중에 ' + m + '월 ' + d + '일까지만 받는 거 알려줘']) {
+        const r = await core.answerQuestion({ question: q, as_of: asof, time: T });
+        ok(srcSet(r) === srcSet(base), '마감일을 적은 꼴 ' + asof + ' ' + q + ' → ' + srcSet(r) + ' (기준 ' + srcSet(base) + ')');
+      }
+    }
+    // 문의할 곳을 돌려 물은 말: 문의처를 물은 것과 같은 공지를 답하고 값(전화나 메일)이 같다
+    const withContact = st.agent.docs.filter(x => x && x.id && x.date >= '2026-09-01' && x.board === '일반공지' && /(?:^|\n)[^\n]{0,6}문의(?:처|사항)?\s*[:：][^\n]*0\d{1,2}-\d{3,4}-\d{4}/.test(String(x.body || ''))).slice(-9).filter((_, i) => i % 3 === 0);
+    const telOf = t => (String(t).match(/0\d{1,2}\s*-\s*\d{3,4}\s*-\s*\d{4}/g) || []).map(x => x.replace(/\s/g, '')).sort().join(',');
+    for (const x of withContact) {
+      const title = String(x.title).replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/[「」『』<>‘’“”"']/g, ' ').replace(/\s+/g, ' ').trim();
+      const base = await core.answerQuestion({ question: title + ' 문의처 알려줘', as_of: x.date, time: '18:00' });
+      for (const tail of [' 담당자한테 직접 물어보고 싶은데 연락할 방법 있어?', ' 질문은 어디에 하면 돼?', ' 물어볼 데가 어디야?', ' 관련 문의하려면 어디로 연락해야 해?']) {
+        const r = await core.answerQuestion({ question: title + tail, as_of: x.date, time: '18:00' });
+        ok(r.sources[0] === base.sources[0] && telOf(r.answer) === telOf(base.answer), '문의할 곳을 돌려 물음: ' + title.slice(0, 24) + tail + ' → ' + r.sources.map(seqOf).join(',') + ' ' + telOf(r.answer) + ' (기준 ' + telOf(base.answer) + ')');
+      }
     }
   }
 

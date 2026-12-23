@@ -316,8 +316,12 @@ const BD_DATES = [
   // 12.18 (해 없이 점으로 쓴 날짜). '평점 3.5 기준' 같은 수와 헷갈리지 않게 날이 두 자리이거나 끝에 점이 있을 때만, 그리고 점수를 나타내는 말 뒤가 아닐 때만
   '(?<!(?:평점|학점|점수|평균|성적|gpa|GPA|버전|ver|Ver|v|V)\\.?\\s*(?:이|가|은|는)?\\s*)(?<![\\d.])(?<m>\\d{1,2})\\.(?<d>\\d{2}(?!\\d)\\.?|\\d\\.)(?![\\d])' + BD_WD,
 ];
-// 날짜 뒤에 붙는 말: 기준, 현재, 시점
-const BD_AFTER = '\\s*(?:자\\s*)?(?:(?:날짜|일자)\\s*)?(?:(?:현재\\s*)?(?:을|를)?\\s*기준(?:으로는|으로|에서는|에서|일\\s*때|이라면|이면|일)?|현재|시점(?:\\s*기준)?(?:으로는|으로|에서는|에서|에는|에)?)(?![가-힣])';
+// 날짜 뒤에 붙는 말: 기준, 현재, 시점, 당시
+const BD_AFTER = '\\s*(?:자\\s*)?(?:(?:날짜|일자)\\s*)?(?:(?:현재\\s*)?(?:을|를)?\\s*기준(?:으로는|으로|에서는|에서|일\\s*때|이라면|이면|일)?|현재|시점(?:\\s*기준)?(?:으로는|으로|에서는|에서|에는|에)?|당시(?:\\s*기준)?(?:으로는|으로|에는|에|엔|의)?)(?![가-힣])';
+// 날짜 뒤에 시각까지 적은 꼴: '오전 10시', '오후 3시 30분', '15:30', '10시 반', '정오'. 기준 시각으로 쓴다
+const BD_TIME = '(?:\\s*(?:(?<ap>오전|오후|아침|낮|저녁|밤|새벽)\\s*)?(?:(?<hh>\\d{1,2})\\s*시(?:\\s*(?<mm>\\d{1,2})\\s*분|\\s*(?<half>반))?|(?<hh2>\\d{1,2}):(?<mm2>\\d{2})(?!\\d))|\\s*(?<noon>정오|자정))?';
+// 날짜 앞에 해를 가리키는 말: '작년 12월 18일 기준', '지난 12월 18일 기준'
+const BD_YEAR_WORD = '(?:(?<yw>재작년|작년|지난\\s*해|올해|금년|내년|지난|저번)\\s*)?';
 // 날짜 앞에 붙는 말: 기준일, 오늘(이)
 const BD_LEAD_BASIS = '기준\\s*(?:일자|일|날짜|시점)\\s*(?:은|는|이|가|을|를)?\\s*[:：]?\\s*';
 const BD_LEAD_TODAY = '(?:오늘|현재)\\s*(?:날짜|일자)?\\s*(?:이|가|은|는|을|를)?\\s*';
@@ -329,7 +333,7 @@ const BD_FORMS = [];
 for (const d of BD_DATES) {
   BD_FORMS.push(new RegExp(BD_LEAD_TODAY + d + BD_SUPPOSE + '\\s*[.,!]?\\s*'));
   BD_FORMS.push(new RegExp(BD_LEAD_BASIS + d + '(?:' + BD_SUPPOSE + ')?\\s*[.,!]?\\s*'));
-  BD_FORMS.push(new RegExp(d + BD_AFTER + '\\s*,?\\s*'));
+  BD_FORMS.push(new RegExp(BD_YEAR_WORD + d + BD_TIME + BD_AFTER + '\\s*,?\\s*'));
 }
 const BD_PAST_FORMS = BD_DATES.slice(0, 2).map(d => new RegExp(d + '\\s*(?:에는|에|엔)?(?=[^?？]{0,40}?' + BD_PAST + ')\\s*'));
 const BD_PAST_FIX = [[/가능했었?던/g, '가능한'], [/할\s*수\s*있(?:었)?던/g, '할 수 있는'], [/받고\s*있던|받던/g, '받는'], [/중이(?:었)?던/g, '중인'], [/열려\s*있던/g, '열려 있는'], [/진행\s*중이던|진행되던/g, '진행 중인']];
@@ -344,17 +348,41 @@ function basisDateOf(q, today) {
   let y = m.groups.y ? +m.groups.y : 0;
   if (!y) {
     const ty = +String(today).slice(0, 4), t = Date.parse(today + 'T00:00:00Z');
-    let best = Infinity;
-    for (const c of [ty - 1, ty, ty + 1]) { const diff = Math.abs(Date.UTC(c, mo - 1, da) - t); if (diff < best) { best = diff; y = c; } }
+    const yw = String(m.groups.yw || '').replace(/\s+/g, '');
+    if (yw === '작년' || yw === '지난해') y = ty - 1;
+    else if (yw === '재작년') y = ty - 2;
+    else if (yw === '올해' || yw === '금년') y = ty;
+    else if (yw === '내년') y = ty + 1;
+    else if (yw) { y = Date.UTC(ty, mo - 1, da) <= t ? ty : ty - 1; }         // '지난 12월 18일': 오늘보다 앞선 가장 가까운 그 날짜
+    else {
+      let best = Infinity;
+      for (const c of [ty - 1, ty, ty + 1]) { const diff = Math.abs(Date.UTC(c, mo - 1, da) - t); if (diff < best) { best = diff; y = c; } }
+    }
+  }
+  // 시각을 적었으면 기준 시각으로 삼는다
+  let time = '';
+  if (m.groups.noon) time = m.groups.noon === '정오' ? '12:00' : '00:00';
+  else if (m.groups.hh != null || m.groups.hh2 != null) {
+    let h = +(m.groups.hh != null ? m.groups.hh : m.groups.hh2);
+    const mi = m.groups.hh != null ? (m.groups.half ? 30 : +(m.groups.mm || 0)) : +m.groups.mm2;
+    const ap = m.groups.ap || '';
+    if (/오후|저녁|밤|낮/.test(ap) && h < 12 && !(ap === '낮' && h >= 10)) h += 12;
+    else if (/오전|아침|새벽/.test(ap) && h === 12) h = 0;
+    if (h === 24 && mi === 0) time = '23:59';
+    else if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) time = String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+    else return null;                                                      // 없는 시각
   }
   const dt = new Date(Date.UTC(y, mo - 1, da));
   if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== da) return null;   // 2월 30일처럼 없는 날짜
   let rest = (q.slice(0, m.index) + ' ' + q.slice(m.index + m[0].length))
     .replace(/[(（\[]\s*[)）\]]/g, ' ')                 // 날짜를 빼고 남은 빈 괄호
     .replace(/\s+/g, ' ').replace(/^[\s,.·:;]+/, '').replace(/[\s,·:;]+$/, '').trim();
-  if (past) for (const [re, to] of BD_PAST_FIX) rest = rest.replace(re, to);
+  // 그날을 기준으로 삼았으니 지난 일로 말한 꼴('가능했던', '받던')은 그날의 지금으로 읽는다
+  for (const [re, to] of BD_PAST_FIX) rest = rest.replace(re, to);
   if (!/[가-힣A-Za-z]/.test(rest)) return null;
-  return { date: y + '-' + String(mo).padStart(2, '0') + '-' + String(da).padStart(2, '0'), rest };
+  const out = { date: y + '-' + String(mo).padStart(2, '0') + '-' + String(da).padStart(2, '0'), rest };
+  if (time) out.time = time;
+  return out;
 }
 
 async function answerQuestion(args) {
@@ -366,7 +394,10 @@ async function answerQuestion(args) {
   {
     // 질문에 기준 날짜를 적었으면 그날을 기준으로 답한다. as_of를 따로 줬으면 그 값을 쓰고, 질문의 날짜 말은 검색어로 남지 않게 뺀다
     const basis = basisDateOf(q, asOf.date);
-    if (basis) { if (!ISO_RE.test(String((args && args.as_of) || ''))) asOf = resolveAsOf(st0, Object.assign({}, args, { as_of: basis.date })); q = basis.rest; }
+    if (basis) {
+      if (!ISO_RE.test(String((args && args.as_of) || ''))) asOf = resolveAsOf(st0, Object.assign({}, args, { as_of: basis.date }, (basis.time && !HM_RE.test(String((args && args.time) || ''))) ? { time: basis.time } : {}));
+      q = basis.rest;
+    }
   }
   const st = await stateAsOf(st0, asOf.date);
   const r = await st.KL.ask(q, { today: asOf.date, hm: asOf.hm });

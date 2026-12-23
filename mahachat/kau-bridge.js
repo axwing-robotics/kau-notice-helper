@@ -399,6 +399,8 @@
     t[t.length - 1] = stem; return t.join(' ');
   };
   const cleanTopicEnd = function (str) { let a = String(str).trim(), b; for (let k = 0; k < 3; k++) { b = dropTopicParticle(dropPronounClause(a)); if (b === a) break; a = b; } return a; };
+  // 답에 늘 딸려 나가는 것(출처, 링크). '○○와 함께 알려줘'의 ○○ 자리에 오면 조건이 아니다
+  const ANSWER_PART_RE = /^(?:원문|공지|게시글|게시물|홈페이지)?(?:링크|출처|원문|주소|URL|url|근거|바로가기)(?:이랑|랑|하고|와|과|도|까지|를|을)?$/;
   const ASK_ALL_RE = /^(?:다|싹|몽땅|죄다|모조리)$/;                      // '남김없이'라는 뜻. 뒤 단계가 아는 '전부'로 바꾼다
   const CONNECTIVE_VOWELS = { 0: 1, 1: 1, 4: 1, 5: 1, 6: 1, 9: 1, 10: 1, 14: 1 };   // ㅏ ㅐ ㅓ ㅔ ㅕ ㅘ ㅙ ㅝ
   const R_AMOUNT_NOT_COST = /(?:학점|인원|정원|기간|기한|시간|한도|상한선?|하한선?|점수|평점|횟수|경쟁률|분량|나이|비율)(?:이|가|은|는|도)?\s*(?:대략|보통|최대|최소|총)?\s*얼마/;
@@ -481,17 +483,25 @@
     }
     if (toks) {
       // 부탁하는 말 앞에 딸린 조각: '찾아서', '있으면', '뭐가', '자세히', '한번', '싹 다'
-      let askedAll = false;
+      let askedAll = false, withFrag = false;
       const listCond = LIST_COND_RE.test(s);
       for (let k = 0; k < 6 && toks.length; k++) {
         const t = toks[toks.length - 1];
         if (t === '좀' || ASK_ADVERB_RE.test(t)) { toks.pop(); continue; }
+        // 덧붙여 달라는 말('링크와 함께', '출처랑 같이', '원문 주소 포함해서'). 답에 늘 딸려 나가는 것(링크, 출처)은 조건이 아니라 뗀다.
+        // 그 밖의 말('마감일과 함께')은 묻는 항목이라 남기고 '함께'와 이어 주는 조사만 뗀다
+        if (toks.length >= 3 && /^(?:함께|같이)$/.test(t)) { toks.pop(); withFrag = true; continue; }
+        if (withFrag && toks.length >= 2 && ANSWER_PART_RE.test(t)) { toks.pop(); continue; }
+        if (withFrag && toks.length >= 2) {
+          const wj = t.match(/^([가-힣A-Za-z0-9]{2,})(?:이랑|랑|하고|와|과)$/);
+          if (wj && !usedAsNoun(t) && usedAsNoun(wj[1])) { toks[toks.length - 1] = wj[1]; withFrag = false; continue; }
+        }
         if (toks.length >= 3 && /^(?:목록|리스트|표|한\s*줄)(?:으로|로)$/.test(t)) { toks.pop(); continue; }   // 답의 모양을 말한 것(표로 만들어줘)
         if (listCond && toks.length >= 3 && ASK_INFO_NOUN_RE.test(t)) { toks.pop(); continue; }
         if (t === '번' && toks[toks.length - 2] === '한') { toks.pop(); toks.pop(); continue; }
         if (ASK_ALL_RE.test(t)) { toks.pop(); askedAll = true; continue; }
         // '찾아서, 골라서'처럼 동사에 '-서'가 붙은 조각. 명사에 조사가 붙은 말(일반공지에서, 교수님께서, 학생으로서)은 조건이라 둔다
-        if (t.length >= 2 && t[t.length - 1] === '서' && !/(?:에|에게|한테|께|로)서$/.test(t) && isConnectiveVerb(t.slice(0, -1)) && !usedAsNoun(t)) { toks.pop(); if (t === '해서') popVerbalObject(toks); continue; }
+        if (t.length >= 2 && t[t.length - 1] === '서' && !/(?:에|에게|한테|께|로)서$/.test(t) && isConnectiveVerb(t.slice(0, -1)) && !usedAsNoun(t)) { toks.pop(); if (t === '해서') popVerbalObject(toks); withFrag = true; continue; }
         if (EXIST_FRAG_RE.test(t) && toks[toks.length - 2] !== '수') { toks.pop(); continue; }
         { const j1 = toks.join(' '), c1 = cleanTopicEnd(j1); if (c1 !== j1) { toks = c1.split(' ').filter(Boolean); continue; } }
         { const j2 = toks.join(' '), e2 = j2.match(EXIST_FRAG2_RE); if (e2 && toks[toks.length - 3] !== '수') { toks = j2.slice(0, e2.index).trim().split(' ').filter(Boolean); continue; } }
@@ -645,23 +655,27 @@
    * 기준일의 달이나 그 앞 달일 때만 바꾼다. 더 앞의 달은 엔진이 좁히지 못해 그대로 둔다. */
   let askToday = '';
   const R_POST_MONTH = /(?<![\d가-힣])(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월\s*(?:달|중)?\s*(?:에는|에|엔)?(?=\s)/;
-  const R_POSTED = /(?:올라온|올라와\s*있는|올린|게시된|게시한|등록된|등록한|공지된|나온|뜬)(?![가-힣])/;
+  const R_POSTED = /(?:올라온|올라와\s*있는|올린|게시된|게시한|등록된|등록한|공지된|나온|뜬)(?![가-힣])|올라왔|올라와\s*있|올렸|게시됐|게시되었|등록됐|등록되었|공지됐|떴/;
   /* 글이 올라온 날을 날짜로 적은 말('12월 4일에 올라온', '2026년 9월 4일자로 올린'). 엔진이 아는 말(오늘, 어제, N일 전에)로 바꾼다 */
-  const R_POST_DAY = /(?<![\d가-힣])(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:자로|자|날)?\s*(?:에는|에|엔)?(?=\s)/;
+  const POST_DAY_TAIL = '\\s*(?:날짜로|날짜에|일자로|자로|자|날)?\\s*(?:에는|에|엔)?(?=\\s)';
+  const R_POST_DAY = new RegExp('(?<![\\d가-힣\\/.\\-])(?:(20\\d{2})\\s*년\\s*)?(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일' + POST_DAY_TAIL);
+  // 숫자와 기호로 적은 날짜: '2026.9.1.', '9/1', '9.1.'. 올라왔다는 말이 있는 문장에서만 본다
+  const R_POST_DAY_NUM = new RegExp('(?<![\\d가-힣\\/.\\-])(?:(20\\d{2})\\s*[.\\/\\-]\\s*)?(\\d{1,2})\\s*[.\\/]\\s*(\\d{1,2})(?![\\d\\/\\-])\\.?\\s*일?' + POST_DAY_TAIL);
   function canonicalPostMonth(s) {
     const ref = ISO_DATE_RE.test(askToday || '') ? askToday : currentAsof;
     if (!ISO_DATE_RE.test(ref || '') || !R_POSTED.test(s)) return s;
-    const md = s.match(R_POST_DAY);
+    const md = s.match(R_POST_DAY) || s.match(R_POST_DAY_NUM);
     if (md) {
       const ry = +ref.slice(0, 4), qm = +md[2], qd = +md[3];
-      if (qm < 1 || qm > 12 || qd < 1 || qd > 31) return s;
+      const dt = new Date(Date.UTC(md[1] ? +md[1] : ry, qm - 1, qd));
+      if (qm < 1 || qm > 12 || qd < 1 || qd > 31 || dt.getUTCMonth() !== qm - 1) return s;
       const day = function (yy) { return Math.floor(Date.UTC(yy, qm - 1, qd) / 864e5); };
       const refN = Math.floor(Date.UTC(ry, +ref.slice(5, 7) - 1, +ref.slice(8, 10)) / 864e5);
       let dn = day(md[1] ? +md[1] : ry);
       if (!md[1] && dn > refN) dn = day(ry - 1);                       // 해를 안 적었는데 앞날이면 지난해의 그날
       const diff = refN - dn;
       if (diff < 0 || diff > 400) return s;
-      return s.replace(R_POST_DAY, diff === 0 ? '오늘' : diff === 1 ? '어제' : (diff + '일 전에'));
+      return s.slice(0, md.index) + (diff === 0 ? '오늘' : diff === 1 ? '어제' : (diff + '일 전에')) + s.slice(md.index + md[0].length);
     }
     const m = s.match(R_POST_MONTH);
     if (!m) return s;
@@ -814,7 +828,38 @@
     }
     return s.replace(R_BOARD_ONLY, function (x, b) { return b.replace(/\s*게시판$/, '') + '에서'; });
   }
-  function canonicalQuestion(q) { return creditAmountForm(canonicalFilters(canonicalAskTail(boardPickForm(countAskForm(creditAmountForm(q)))))); }
+  /* 문의할 곳을 돌려 묻는 끝말('담당자한테 직접 물어보고 싶은데 연락할 방법 있어', '질문은 어디에 하면 돼', '물어볼 데가 어디야')을
+   * 한 가지 꼴('문의처 알려줘')로 바꾼다. 문장 끝에서 거슬러 올라가며 문의를 가리키는 말과 군말만 이어진 자리까지를 끝말로 본다.
+   * 묻거나 연락한다는 말이 있고, 어디·누구를 묻거나 방법·곳을 찾는 말이 함께 있을 때만 바꾼다.
+   * 사람 직함이 든 질문과 개인 번호를 묻는 말은 건드리지 않는다(거절 규칙이 그대로 본다). */
+  const CT_JOSA = '(?:이|가|은|는|을|를|도|만|로|으로|에|에게|한테|께|의)?';
+  const CT_NOUN = new RegExp('^(?:담당자|담당부서|담당|부서|문의처|문의사항|문의|연락처|연락|전화번호|전화|번호|메일주소|메일|이메일)(?:님|분)?' + CT_JOSA + '$');
+  const CT_ASKNOUN = new RegExp('^(?:질문|질의|궁금한|궁금)' + CT_JOSA + '$');
+  const CT_VERB = /^(?:물어|여쭤|여쭈|문의하|문의할|문의해|문의드|연락하|연락할|연락해|연락드|전화하|전화할|전화해|전화드|질문하|질문할|질문해|질문드)[가-힣]{0,5}$/;
+  const CT_QWORD = /^(?:어디|누구|어느|어떻게)[가-힣]{0,3}$/;
+  const CT_METHOD = new RegExp('^(?:방법|수단|길|곳|데|창구|경로|통로)' + CT_JOSA + '(?:야|예요|이에요|인가요?)?$');
+  const CT_FILL = /^(?:직접|좀|혹시|따로|바로|그냥|관련|관련해서?|관련하여|대해서?|관해서?|싶[가-힣]{1,4}|가능[가-힣]{0,3}|알려[가-힣]{0,4}|수|때|건|것|거|게|점|사항|하면|하나요?|하지|하죠|할까요?|해요?|해야|해도|하는|할|한|하려면|돼요?|되나요?|될까요?|되는지|되지|되죠|되는|될|있어요?|있나요?|있을까요?|있니|있는지|있는데요?|있으면|있는|줘요?|줄래요?|주세요)$/;
+  const CT_PERSON = /총장|학장|처장|원장|교수|팀장|선생|조교|직원|개인|휴대폰|핸드폰|폰\s*번호|집\s*주소|카톡|카카오톡|주민|계좌|비밀번호|(?:자주|많이|흔히)\s*묻는/;
+  function contactAskForm(q0) {
+    const src = String(q0 || '');
+    const punct = (src.match(/[\s?？!！.。~…]*$/) || [''])[0];
+    const s = src.slice(0, src.length - punct.length).replace(/\s+/g, ' ').trim();
+    if (!s || !/물어|여쭤|여쭈|문의|연락|전화|질문|질의|궁금/.test(s) || CT_PERSON.test(s)) return src;
+    const toks = s.split(' ');
+    let i = toks.length, ask = 0, target = 0;
+    while (i > 0) {
+      const t = toks[i - 1].replace(/[,，]$/, '');
+      if (CT_VERB.test(t) || CT_ASKNOUN.test(t)) ask++;
+      else if (CT_QWORD.test(t) || CT_METHOD.test(t)) target++;
+      else if (!CT_NOUN.test(t) && !CT_FILL.test(t)) break;
+      i--;
+    }
+    if (i < 1 || toks.length - i < 2 || !ask || !target) return src;
+    const head = toks.slice(0, i).join(' ').replace(/\s*(?:에\s*대해서?|에\s*관해서?)$/, '');
+    if (!/[가-힣A-Za-z]{2}/.test(head)) return src;
+    return head + ' 문의처 알려줘';
+  }
+  function canonicalQuestion(q) { return creditAmountForm(canonicalFilters(canonicalAskTail(contactAskForm(boardPickForm(countAskForm(creditAmountForm(q))))))); }
 
   function normalizeColloquialQuery(rawQ, keepTail) {
     let s = String(rawQ || '').trim();
@@ -2533,11 +2578,23 @@
         ? rawQ.match(/(동계\s*방학|겨울\s*방학|하계\s*방학|여름\s*방학|방학)\s*(?:중|동안|기간|때|에)?/)
         : null;
       const asksBreakProgram = Boolean(breakMatch && /(?:열리는|개최|진행|운영|하는|할\s*만한|참여|신청|프로그램|특강|캠프|연수|활동|인턴|현장실습|있어|있나|뭐|알려)/.test(rawQ));
-      const asksHeldEventInWindow = (!/마감/.test(rawQ) && (
+      // 신청·접수가 끝나는 때를 물은 말('접수가 끝나는 특강', '신청 마감인 행사')은 행사가 열리는 날이 아니라 마감일을 묻는다
+      const saysApplyEnd = /마감|마지막\s*날|데드라인|(?:신청|접수|모집|지원|응모|등록|제출)\s*(?:이|가|은|는|도)?\s*(?:끝나|끝내|종료|닫히|닫는|만료)|(?:까지|안에|이내에)\s*(?:만\s*)?(?:신청|접수|제출|지원|해야|받)/.test(rawQ);
+      const asksHeldEventInWindow = (!saysApplyEnd && (
         /(?:열리는|개최(?:되는|하는)?|진행(?:되는|하는)?)\s*(?:행사|특강|세미나|공연|설명회|캠프|프로그램|활동)/.test(rawQ) ||
         (/(?:오늘|금일|내일|모레|이번\s*주말|주말|[월화수목금토일](?:요일|욜)|이번\s*주|금주|다음\s*주|차주|이번\s*달|이달|다음\s*달|내달)/.test(rawQ) && /(?:행사|특강|세미나|공연|설명회|프로그램)\s*(?:있어|있나|뭐|알려)/.test(rawQ))
-      )) || (asksBreakProgram && !/마감/.test(rawQ));
-      const hasDeadlinePredicate = /마감|종료|끝나|(?:까지|안에|이내에)\s*(?:신청|접수|제출|지원|해야)/.test(rawQ) || asksHeldEventInWindow || asksBreakProgram;
+      )) || (asksBreakProgram && !saysApplyEnd);
+      const hasDeadlinePredicate = /마감|종료|끝나|끝내|닫히|닫는|닫힘|마지막\s*날|데드라인|만료|(?:까지|안에|이내에)\s*(?:만\s*)?(?:신청|접수|제출|지원|해야|받)|기한\s*(?:이|은|는)?\s*(?:20\d{2}\s*년\s*)?\d{1,2}\s*(?:월|\/)/.test(rawQ) || asksHeldEventInWindow || asksBreakProgram;
+      // 날짜를 찍어 물은 마감일의 꼴. 날짜가 앞에 오는 꼴과 마감을 가리키는 말이 앞에 오는 꼴이 있다
+      //   '9월 11일에 마감되는', '9/11 마감인', '9월 11일까지 신청해야 하는', '9월 11일이 접수 마지막 날인', '9월 11일부로 신청이 닫히는', '9월 11일까지만 받는'
+      //   '마감일이 9월 11일인', '접수 기한이 9/11인', '데드라인이 9월 11일인'
+      const DL_DATE = '(?:(20\\d{2})\\s*년\\s*)?(\\d{1,2})\\s*(?:월|\\/)\\s*(\\d{1,2})\\s*일?\\s*(?:[(（][월화수목금토일][)）])?';
+      const DL_ACT = '(?:참가\\s*신청|서류\\s*제출|신청|접수|모집|지원|응모|제출|등록)';
+      const DL_END = '(?:마감|끝나|끝내|종료|닫히|닫는|닫힘|마지막\\s*날|데드라인|만료)';
+      const R_DL_DATE_FIRST = new RegExp(DL_DATE + '\\s*(?:(?:에|까지|날|자|이|가|부로|자로|로)\\s*)?(?:' + DL_ACT + '\\s*(?:이|가|을|를|은|는|도)?\\s*)?(?:' + DL_END + '|신청|접수|제출|행사|열리)[가-힣]{0,4}');
+      const R_DL_UNTIL_ONLY = new RegExp(DL_DATE + '\\s*까지\\s*만?\\s*(?:' + DL_ACT + '\\s*(?:을|를|은|는|도)?\\s*)?(?:받|모집하)[가-힣]{0,4}');
+      const R_DL_PRED_FIRST = new RegExp('(?:' + DL_ACT + '\\s*)?(?:마감\\s*(?:일자|일|날짜|기한)?|기한|데드라인|마지막\\s*날)\\s*(?:이|가|은|는)?\\s*' + DL_DATE + '\\s*(?:까지)?\\s*(?:인지|인|이고|이며|이야|이에요|입니다|으로|로)?(?![가-힣])');
+      const dlDateClause = function (text) { const t = String(text || ''); return t.match(R_DL_DATE_FIRST) || t.match(R_DL_UNTIL_ONLY) || t.match(R_DL_PRED_FIRST); };
       let deadlineWin = null;
       if (!isRemainingHoursAsk && hasDeadlinePredicate && !/대관/.test(rawQ)) {
         const todayNum = A.dnum(today);
@@ -2555,7 +2612,7 @@
         const weekdayMatch = rawQ.match(/(?:(이번\s*주|금주|다음\s*주|차주|돌아오는|오는)\s*)?([월화수목금토일])(?:요일|욜)(\s*까지)?/);
         const nDayMatch = rawQ.match(/(\d{1,2})\s*일\s*(?:안|이내|내)/);
         // 날짜를 찍어 물은 마감일: '9월 11일에 마감되는', '9/11 마감인', '2027년 1월 10일까지 신청해야 하는'. 달 없이 날만 적으면('11일에 마감되는') 이번 달, 이미 지난 날이면 다음 달로 본다
-        const expDateMatch = rawQ.match(/(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?\s*(?:[(（][월화수목금토일][)）])?\s*(?:에|까지|날|자)?\s*(?:마감|신청|접수|제출|행사|열리|끝나|종료)/);
+        const expDateMatch = dlDateClause(rawQ);
         const expDayOnlyMatch = expDateMatch ? null : rawQ.match(/(?<![\d월\/.])(\d{1,2})\s*일\s*(?:[(（][월화수목금토일][)）])?\s*(?:에|까지|날|자)?\s*(?:마감|끝나|종료)/);
         // 며칠 뒤('사흘 뒤에 마감되는', '3일 후', '2주 뒤')와 며칠 안('열흘 안에 마감되는', '일주일 이내')
         const REL_DAY_WORDS = { '하루': 1, '이틀': 2, '사흘': 3, '나흘': 4, '닷새': 5, '엿새': 6, '이레': 7, '일주일': 7, '여드레': 8, '아흐레': 9, '열흘': 10, '보름': 15 };
@@ -2717,7 +2774,10 @@
         let dlScope = '';
         try { const P0 = (A && typeof A.parseQuery === 'function') ? A.parseQuery(normQ) : null; dlScope = (P0 && P0.scope) || ''; } catch (_) { dlScope = ''; }
         const R_SCOPE_TOKEN = /^(?:교내|학내|본교|교외|외부|학교|우리|안|밖|내부|바깥)$/;
-        const extraTopicTokens = getSpecificSubjectTokens(subjectTokens).filter(function (tk) {
+        // 날짜를 찍은 마감 조건은 통째로 조건이다. 그 말을 뺀 나머지에서 찾는 낱말을 고른다('접수 마지막 날인'의 '날인', '닫히는'이 찾는 낱말이 되지 않게)
+        const dlCut = deadlineWin.dated ? dlDateClause(normQ) : null;
+        const dlSubjectTokens = dlCut ? extractSubjectTokens(String(normQ).replace(dlCut[0], ' ')) : subjectTokens;
+        const extraTopicTokens = getSpecificSubjectTokens(dlSubjectTokens).filter(function (tk) {
           return !/^(장학|장학금|국가장학금|학자금|학자금대출|공모전|경진대회|대외활동|챌린지|행사|프로그램|활동)$/.test(tk) && !R_WIN_TOKEN.test(tk) && !(dlScope && R_SCOPE_TOKEN.test(tk));
         });
 
@@ -3393,7 +3453,8 @@
       const today = ISO_DATE_RE.test(res.asOf || '') ? res.asOf : currentAsof;
       const hm = HM_RE.test(res.asOfTime || '') ? res.asOfTime : currentHm;
       // '얼마나 들을 수 있어'는 학점 한도를 묻는 말로, '몇 건 있어'는 무엇이 있는지 묻는 말로 읽는다
-      const rawQ = countAskForm(creditAmountForm(String(queryText == null ? '' : queryText).trim()));
+      // 글이 올라온 날을 날짜로 적은 말('9월 1일 날짜로 올라온')은 조건이다. 바꾼 꼴로 넘겨 그 말이 묻는 항목(날짜)으로 읽히지 않게 한다
+      const rawQ = contactAskForm(canonicalPostMonth(countAskForm(creditAmountForm(String(queryText == null ? '' : queryText).trim()))));
       const out = await RD.refine(res, {
         agent: loadedCtx.agent,
         A: root.KauAgent,
