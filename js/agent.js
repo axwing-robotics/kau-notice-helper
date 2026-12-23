@@ -381,7 +381,7 @@
     /(?<!\d)\d{1,2}\s*월(?:\s*중|\s*달|\s*에|\s*안\s*에?)?(?:에|\s*부터)?\s*(?:신청\s*|접수\s*|모집\s*)?(?:시작|열리|열릴|오픈)\s*(?:인|되는|하는|된|한)?/g,
     /(?<!\d)\d{1,2}\s*월(?:\s*중|\s*달|\s*에|\s*안\s*에?)?(?:에|\s*까지)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
     /(?:겨울\s*방학|동계\s*방학|여름\s*방학|하계\s*방학|방학)\s*(?:중|기간|동안|때)(?:에)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난])|신청\s*(?:가능\s*한?|할\s*수\s*있\s*는?)|모집\s*(?:하는|중\s*인)?|접수\s*(?:하는|중\s*인)?)/g,
-    /(신청|접수|지원|참가|참여|응모|제출|등록|모집)\s*(이|도|은|는)?\s*(지금|현재)?\s*(가능한|가능해요?|가능|할\s*수\s*있는|할\s*수\s*있어요?|중인|중이야|중|되는|열려\s*있는|진행\s*중인|아직\s*(가능한|되는))/g, /(신청|접수|모집|응모|제출)\s*(을|도)?\s*(지금|현재)?\s*받(는|고\s*있는?|나요?|아요?)/g,
+    /(신청|접수|지원|참가|참여|응모|제출|등록|모집)\s*(이|도|은|는)?\s*(지금|현재)?\s*(가능한지|가능한가요?|가능할까요?|가능한|가능해요?|가능|할\s*수\s*있는지|할\s*수\s*있을까요?|할\s*수\s*있나요?|할\s*수\s*있는|할\s*수\s*있어요?|중인지|중인가요?|중인|중이야|중|되는지|되나요?|되는|열려\s*있는지|열려\s*있는|진행\s*중인지|진행\s*중인|아직\s*(가능한지|가능한|되는지|되는))/g, /(신청|접수|모집|응모|제출)\s*(을|도)?\s*(지금|현재)?\s*받(는|고\s*있는?|나요?|아요?)/g,
     /(신청|접수|모집|공모)\s*(이|가)?\s*(곧|앞으로)?\s*(시작되는|시작하는|시작할|시작돼|열리는|열릴|예정인|예정)/g, /(곧|앞으로|다음에|이제)\s*(시작되는|시작하는|시작할|열리는|열릴|예정인)/g, /(시작되는|시작하는|열리는|예정인)/g,
     /(마감|종료|끝)\s*(된|난|한)/g, /이미\s*(마감|종료|끝)\s*(된|난|한)?/g,
     /마감\s*(임박|곧)\s*(한|인)?/g, /곧\s*(?:마감|종료)\s*(되는|하는|인)?/g, /(이번\s*(주|달)|이\s*달(?:\s*말)?|금주|이번주|오늘|내일\s*모레|내일|모레|글피)\s*(안\s*(?:으\s*로|에)?|중\s*(?:으\s*로|에)?|까지|에(?:는)?)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
@@ -719,6 +719,22 @@
     const AL = alias || {};
     const ix = KS.build(docs, menus || [], { now: data.now || undefined, alias: d => AL['n' + d.seq] || '', eagerRef });
     const byId = new Map(); for (const d of docs) byId.set(d.id, d);
+    // 지난 날짜를 기준으로 물으면 그 뒤에 올라온 글은 없는 것으로 본다(그날에는 볼 수 없던 글이다).
+    // 엔진을 따로 만들지 않고 후보에서만 뺀다. 오늘을 기준으로 물을 때는 아무것도 바뀌지 않는다
+    let lastDate = ''; for (const d of docs) if (d && d.date && d.date > lastDate) lastDate = d.date;
+    let cutDate = '';
+    const cutCache = new Map();
+    function docsAsOf(day) {
+      if (!day || !(String(day) < lastDate)) return docs;
+      let v = cutCache.get(day);
+      if (!v) {
+        v = docs.filter(d => !(d && d.date && d.date > day));
+        if (cutCache.size >= 4) cutCache.delete(cutCache.keys().next().value);
+        cutCache.set(day, v);
+      }
+      return v;
+    }
+    const vdocs = () => (cutDate ? docsAsOf(cutDate) : docs);
     // 어디까지 읽었는지(게시판별 본문 수집 범위)
     const cover = {};
     for (const d of docs) if (d.hb && !d.pin) { const c = cover[d.board] || (cover[d.board] = { n: 0, min: '9999', max: '0000' }); c.n++; if (d.date < c.min) c.min = d.date; if (d.date > c.max) c.max = d.date; }
@@ -820,7 +836,7 @@
           }
         }
       }
-      const ord = []; for (let i = 0; i < bmN; i++) if (sc[i] > 0) ord.push(i); ord.sort((a, b) => sc[b] - sc[a]);
+      const ord = []; for (let i = 0; i < bmN; i++) if (sc[i] > 0 && !(cutDate && bmItems[i].d && bmItems[i].d.date > cutDate)) ord.push(i); ord.sort((a, b) => sc[b] - sc[a]);
       return ord.slice(0, k || 60).map(i => ({ id: bmItems[i].id, d: bmItems[i].d, txt: bmItems[i].txt, bmScore: sc[i] }));
     }
     // 엔진 v3 결과(시리즈 대표)를 BM25 순위와 RRF로 합쳐 다시 정렬. 1위가 바뀌면 '확신'을 낮춘다.
@@ -1004,6 +1020,13 @@
     const NONE_ANSWER = '학교 공지에서 답이 될 만한 글을 찾지 못했어요. 없는 정보를 지어내지 않으려고 안내를 멈춰요. 학교 대표전화(02-300-0114) 또는 kau.ac.kr에서 직접 확인해 주세요.';
 
     function ask(question, opt) {
+      const day = String((opt && opt.today) || '');
+      const cut = day && day < lastDate ? day : '';
+      const prevCut = cutDate, prevMax = ix.maxDate;
+      cutDate = cut; ix.maxDate = cut;
+      try { return askAt(question, opt); } finally { cutDate = prevCut; ix.maxDate = prevMax; }
+    }
+    function askAt(question, opt) {
       opt = opt || {};
       const now = kstNow();
       const today = opt.today || now.date, hm = opt.today ? (opt.hm || '12:00') : now.hm;
@@ -1116,7 +1139,7 @@
       const wg = w => { const c = String(w || '').trim().slice(-1).charCodeAt(0); return (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? '과' : '와'; };
       if (P.post && !P.time) {
         const inWin = d => d.date && dnum(d.date) <= T && (!postWin || (dnum(d.date) >= postWin[0] && dnum(d.date) <= postWin[1]));
-        const base0 = docs.filter(d => (d.kind === undefined || d.kind === 'notice') && (!P.board || d.board === P.board) && matchDept(d) && !matchNeg(d) && d.date && dnum(d.date) <= T);
+        const base0 = vdocs().filter(d => (d.kind === undefined || d.kind === 'notice') && (!P.board || d.board === P.board) && matchDept(d) && !matchNeg(d) && d.date && dnum(d.date) <= T);
         let pool = base0.filter(inWin);
         // 같은 글이 여러 게시판에 함께 올라온 경우(제목·게시일이 같음) 한 장만 남긴다. 일반·학사공지를 먼저
         {
@@ -1176,7 +1199,7 @@
 
       // ── 시간 조건이 있는 질문: 날짜를 먼저 걸러서 후보를 줄인다
       if (P.time && !opt._noTime) {
-        const pool = docs.filter(d => d.hb && (!P.board || d.board === P.board) && matchDept(d) && !matchNeg(d) && (!postWin || (d.date && dnum(d.date) >= postWin[0] && dnum(d.date) <= postWin[1])));
+        const pool = vdocs().filter(d => d.hb && (!P.board || d.board === P.board) && matchDept(d) && !matchNeg(d) && (!postWin || (d.date && dnum(d.date) >= postWin[0] && dnum(d.date) <= postWin[1])));
         const withSt = pool.map(d => ({ d, st: statusAt(d, today, hm) }));
         const want = P.time === 'open' ? ['open', 'rolling'] : P.time === 'soon' ? ['open'] : P.time === 'upcoming' ? ['upcoming'] : P.time === 'event' ? ['event'] : ['closed'];
         let hit = withSt.filter(x => want.includes(x.st.state));
@@ -1336,7 +1359,7 @@
       // ── 시간 조건이 없는 질문: 검색 엔진으로 가장 맞는 공지 찾기
       // 부서만 지정하고 주제가 없는 질문(예: "생활관에서 올린 공지 찾아줘")은 해당 부서의 최신 공지를 바로 보여 준다
       if (P.dept && !P.topic) {
-        const dHits = docs.filter(d => (!P.board || d.board === P.board) && matchDept(d) && !matchNeg(d))
+        const dHits = vdocs().filter(d => (!P.board || d.board === P.board) && matchDept(d) && !matchNeg(d))
           .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
         if (!dHits.length) return Object.assign(base, { kind: 'none', intent: P, kws: [P.dept], near: [], contacts: [], fresh, window: winObj, answer: NONE_ANSWER });
         const maxC = P.limit || 3;
@@ -1461,7 +1484,7 @@
       if (top && base.partialEdition) top.flags.unshift('요청한 '+base.partialEdition+' 조건을 제목에서 모두 확인하지 못했어요. 원문을 확인해 주세요.');
       if (top && top.id && top.id[0] === 'n') {
         const sk = KS.seriesKey(top.title);
-        const newer = docs.filter(d => d.date > top.date && d.id !== top.id && KS.seriesKey(d.title) === sk && sk.length >= 6).sort((a, b) => b.date.localeCompare(a.date))[0];
+        const newer = vdocs().filter(d => d.date > top.date && d.id !== top.id && KS.seriesKey(d.title) === sk && sk.length >= 6).sort((a, b) => b.date.localeCompare(a.date))[0];
         if (newer) top.flags.push(`같은 이름의 더 최근 공지가 있어요: ${newer.date} ${newer.title}`), top.newer = { title: newer.title, date: newer.date, url: urlOf(newer) };
       }
       const wPrefix = winObj ? winObj.text + ', ' : '';
@@ -1478,7 +1501,7 @@
       const terms = [...new Set((kws || []).map(k => KS.norm(k).replace(/\s+/g, '')).filter(k => k.length >= 2))];
       if (!terms.length || terms.length > 3) return [];
       if (terms.some(t => /(학부|학과|전공|대학원|대학|센터|연구소|사업단|위원회|협회|재단|처|팀)$/.test(t))) return [];   // 학과·기관 이름은 본문에 한 번 스친 것만으로 그 곳을 다룬 글이라 할 수 없다(없는 학과를 묻는 질문은 기권 그대로)
-      const pool = docs.filter(d => d.kind !== 'menu' && d.hb && (!P.board || d.board === P.board));
+      const pool = vdocs().filter(d => d.kind !== 'menu' && d.hb && (!P.board || d.board === P.board));
       const df = t => { let n = 0; for (const d of pool) { const b = bodySpOf(d); if (b && b.includes(t)) n++; } return n; };
       const use = terms.filter(t => df(t) <= pool.length * 0.15);   // 본문의 15%가 넘는 글에 나오는 흔한 낱말('신청', '안내')은 조건에서 뺀다
       if (!use.length) return [];
@@ -1505,7 +1528,7 @@
       return out;
     }
 
-    return { ask, card, statusAt, parseQuery, meta, cover, docs, ix, byId, bm25, fuse };
+    return { ask, card, statusAt, parseQuery, meta, cover, docs, docsAsOf, ix, byId, bm25, fuse };
   }
 
   const api = { makeAgent, isResultNotice, statusAt, statusLabel, periodText, parseQuery, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtRange, scopeOf, scopeWhy, organizer };

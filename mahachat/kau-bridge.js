@@ -360,6 +360,8 @@
    * 받는 중이라는 뜻의 꾸밈절(열린, 할 수 있는, 해도 되는)은 떼지 않고 '신청 가능한 것'으로 바꾼다. 앞에서 이미 그 조건을 말했으면 겹치니 뗀다.
    * 조건을 말한 절('이번 주에 마감되는 거', '1학년이 낼 수 있는 거'의 '1학년이')은 여기 없는 꼴이라 남는다. */
   const ACT_STEM = '(?:신청|지원|참여|참가|도전|응모)';
+  // 신청할 때 내는 것. '지원서 낼 수 있는', '원서를 넣을 수 있는'은 접수 중이라는 말이고 그 낱말은 찾는 것이 아니다
+  const APPLY_DOC = '(?:(?:참가|참여|응모|지원|입사)\\s*)?(?:신청서|지원서|원서|서류|작품|응모작|출품작)';
   const PRON_TAIL = '\\s*(?:거|것|게|건|걸|데)(?:들)?(?:이|은|는|도|를|을|만)?$';
   const PRON_EMPTY_RE = new RegExp('\\s(?:'
     + '그런|이런|저런|그러한|이러한'
@@ -369,7 +371,7 @@
     + ')' + PRON_TAIL);
   const PRON_OPEN_RE = new RegExp('\\s(?:'
     + '열린|열려\\s*있는|진행\\s*중인|진행되는|받고\\s*있는'
-    + '|(?:할|해\\s*볼|넣을|낼|나갈|' + ACT_STEM + '(?:할|해\\s*볼))\\s*수\\s*있는'
+    + '|(?:' + APPLY_DOC + '(?:를|을|도)?\\s*)?(?:할|해\\s*볼|넣을|낼|나갈|보낼|제출\\s*할|' + ACT_STEM + '(?:할|해\\s*볼))\\s*수\\s*있는'
     + '|(?:' + ACT_STEM + ')?해도\\s*되는'
     + ')' + PRON_TAIL);
   const HEAD_OPEN_RE = /(?:신청|접수|지원|응모|모집|참가|참여)\s*(?:이|을)?\s*(?:가능|중|받|할\s*수|되는|열려)/;
@@ -532,6 +534,7 @@
   const F_HOST = '(?:(?:직접\\s*)?(?:(?:주최|주관|개최)\\s*(?:(?:하는|한|하고\\s*있는|인|의)(?![가-힣]))?|(?:진행|운영)\\s*(?:하는|한|하고\\s*있는))|(?:직접\\s*)?(?:여는|열리는|하는|만든))';   // '주최 인턴'의 '인'은 다음 낱말이다
   const F_ORG_OUT = '(?:기관|단체|기업|회사)';                           // 학교 밖을 가리킬 수 있는 곳. '다른 부서'는 학교 안이다
   const F_ORG = '(?:기관|단체|기업|회사|부서|곳|데)';
+  const F_ORG_IN = '(?:기관|부서|단체|조직|센터|학과|학부|동아리)';        // 학교에 딸린 곳을 가리키는 말
   // 주최 쪽을 이름이 아니라 종류로 말한 것('기업이 주최하는', '정부 기관이나 지자체에서 여는'): 어느 곳이든 학교 밖이다
   const F_ORG_KIND = '(?:(?:민간|일반|국내|해외|외국)\\s*)?(?:대기업|중소기업|중견기업|공기업|스타트업|기업체|기업|회사|공공\\s*기관|정부\\s*기관|정부\\s*부처|중앙\\s*부처|정부|부처|지자체|지방\\s*자치\\s*단체|민간\\s*단체|민간|재단|협회)(?:들)?';
   // 여기서는 주최를 분명히 말한 꼴만 받는다. '기업에서 하는 현장실습'은 학교가 맡아 여는 것일 수 있다
@@ -563,6 +566,8 @@
     [new RegExp(F_NOW + '남(?:은|아\\s*있는)\\s*(게|것이|것|거)(?![가-힣])', 'g'), function (m, g) { return OPEN_TO(m) + (g === '게' ? '것이' : g) + ' '; }],
     [new RegExp(F_NOW + '(?:' + F_ACT + '\\s*(?:이|가)?\\s*)?(?:열려\\s*있는|오픈\\s*(?:된|되어\\s*있는|돼\\s*있는))', 'g'), OPEN_TO],
     [new RegExp(F_NOW + '(?:' + F_ACT + '\\s*(?:이|가)?\\s*)?진행\\s*(?:중인|되고\\s*있는|하고\\s*있는)', 'g'), OPEN_TO],
+    // 신청할 때 내는 것(신청서, 지원서, 원서, 서류)을 낼 수 있다는 말도 접수 중이라는 뜻이다. 그때나 방법을 묻는 말('서류 낼 수 있는 기간')은 둔다
+    [new RegExp(F_NOW + APPLY_DOC + '\\s*(?:를|을|도)?\\s*' + F_NOW + '(?:넣을|낼|내\\s*볼|보낼|올릴|제출\\s*할|접수\\s*할)\\s*수\\s*있는(?!\\s*(?:기간|기한|날짜|시간|시기|때|방법|곳|장소|사람|학생|대상))', 'g'), OPEN_TO],
     [new RegExp(F_NOW + '(?:넣을|낼|도전할|나갈|' + F_ACT2 + '\\s*할)\\s*수\\s*있는', 'g'), OPEN_TO],
     [new RegExp(F_NOW + F_ACT2 + '\\s*(?:을|를|이|가|도)?\\s*' + F_NOW + '(?:받는|받고\\s*있는|하는\\s*중인|중인|가능한)', 'g'), OPEN_TO],
     // '지금 받는 거', '아직 받는 공모전': 때를 나타내는 말이 앞에 있을 때만 접수 중이라는 뜻으로 읽는다
@@ -575,7 +580,7 @@
     [new RegExp('(?<![가-힣])(?:타|다른)\\s*(?:곳|데)\\s*(?:에서|이|가)?\\s*' + F_HOST, 'g'), OUT_WORD],
     [new RegExp('(?<![가-힣])' + F_ORG_KIND + '(?:\\s*(?:이나|나|또는|혹은|및|와|과|이랑|랑|·|,|\\/)\\s*' + F_ORG_KIND + ')*\\s*(?:등)?\\s*(?:에서|이|가|의|측에서)?\\s*' + F_HOST_CLEAR, 'g'), OUT_WORD],
     // 주최한 곳의 종류가 공모전·대회 바로 앞에 온 꼴('정부 공모전', '기업에서 하는 공모전'). 다른 말 앞에서는 건드리지 않는다(기업에서 하는 현장실습은 학교가 맡는 일일 수 있다)
-    [new RegExp('(?<![가-힣])' + F_ORG_KIND + '(?:\\s*(?:에서|이|가|의|측에서))?\\s*(?:하는|여는|한)?\\s*(?=(?:공모전|경진\\s*대회|대회|콘테스트|챌린지|해커톤)(?![가-힣]))', 'g'), OUT_WORD],
+    [new RegExp('(?<![가-힣])' + F_ORG_KIND + '(?:\\s*(?:이나|나|또는|혹은|및|와|과|이랑|랑|·|,|\\/)\\s*' + F_ORG_KIND + ')*\\s*(?:등)?(?:\\s*(?:에서|이|가|의|측에서))?\\s*(?:하는|여는|한)?\\s*(?=(?:공모전|경진\\s*대회|대회|콘테스트|챌린지|해커톤)(?![가-힣]))', 'g'), OUT_WORD],
     // 다른 대학이 여는 것. 학점교류처럼 다른 대학과 하는 제도를 가리킬 때는 둔다
     [new RegExp('(?<![가-힣])(?:타\\s*대학교?|타교|다른\\s*대학교?)(?!\\s*(?:학점|교류|수강|학생|편입|출신|재학))\\s*(?:에서|이|가|의)?\\s*' + F_HOST + '?', 'g'), OUT_WORD],
     // 교내
@@ -586,6 +591,8 @@
       const n = String(next || '').replace(R_NOUN_PARTICLE, '');
       return compoundInCorpus('자체', n.length >= 2 ? n : next) ? m : IN_WORD(m);
     }],
+    // '우리 학교 기관이 주최하는', '학교 부서에서 여는': 학교에 딸린 곳이 연다는 말도 교내다
+    [new RegExp(F_SCHOOL + '\\s*(?:의\\s*|(?:안|내)(?:의)?\\s*)?(?:소속\\s*)?' + F_ORG_IN + '(?:들)?\\s*(?:에서|이|가)?\\s*' + F_HOST, 'g'), IN_WORD],
     [new RegExp(F_SCHOOL + '\\s*(?:에서|이|가|측에서|측이)?\\s*' + F_HOST, 'g'), IN_WORD],
     [new RegExp('(?<![가-힣])(?:교내|학내)\\s*' + F_ORG + '?\\s*(?:에서|이|가)?\\s*' + F_HOST, 'g'), IN_WORD],
     // '우리 학교'는 엔진이 아는 꼴이라 둔다. '우리 대학'만 같은 뜻으로 바꾼다
@@ -670,10 +677,14 @@
     let s = String(q || '');
     if (!s) return s;
     s = canonicalDept(canonicalPostMonth(s));
+    // 붙여 쓴 상태 말('모집중', '접수중인')은 띄어 쓴 꼴로 바꾼다. 한 낱말로 남으면 찾는 낱말이 된다
+    s = s.replace(/(?<![가-힣])(신청|접수|모집|지원|참가|참여|응모|진행)중(?=인|이|$|\s|[?？!.,])/g, '$1 중');
     // '대외활동'은 뒤에 종류를 말한 낱말이 이어질 때만 범위로 읽는다('대외활동 공모전'). 혼자 쓰이면 그 자체가 찾는 것이다
     s = s.replace(/(?<![가-힣])대외\s*활동(?=\s+(?!알려줘|뭐\s*있어|있어|관련|공지|안내|정보|소식|글|게시|목록|리스트|모집|신청|접수|지원|추천|중)[가-힣A-Za-z]{2,})/g, ' 학교 밖 ');
     for (let i = 0; i < FILTER_RULES.length; i++) s = s.replace(FILTER_RULES[i][0], FILTER_RULES[i][1]);
     s = s.replace(/\s+/g, ' ').replace(/((?:지금 )?신청 가능한)(?: (?:지금 )?신청 가능한)+/g, '$1').replace(/(^| )(교내|학내|본교|교외|외부|학교 안|학교 밖)(?: \2)+(?= |$)/g, '$1$2');
+    // 상태를 돌려 물은 꼴('접수 중인지', '아직 받는지')은 바꾼 말 뒤에 '지'만 남는다. 다시 붙인다
+    s = s.replace(/(신청 가능한) 지(?= |$|[?？!.])/g, '$1지');
     return openListForBareKind(s.replace(/\s+/g, ' ').trim());
   }
   /* 게시판이나 범위(교내·외부)로 좁혀 종류만 말한 질문('외부 공모전 알려줘', '일반공지에서 교내 공모전 있어?')과
@@ -1442,11 +1453,18 @@
     return cnt;
   }
 
+  /* 기준일까지 올라온 글. 지난 날짜를 기준으로 물으면 그 뒤에 올라온 글은 빠진다 */
+  function docsAt(day) {
+    const a = loadedCtx && loadedCtx.agent;
+    if (!a) return [];
+    return (typeof a.docsAsOf === 'function' ? a.docsAsOf(day) : a.docs) || [];
+  }
+
   /* General corpus scan with Specificity-Coverage dominance, whitespace-normalized compound matching, and partner-exchange demotion */
   function findActiveAndRecentSubjectDocs(subjectTokens, expandedVariants, today, hm, boardFilter, preferNonExchange) {
     if (!loadedCtx || !loadedCtx.agent || !Array.isArray(loadedCtx.agent.docs) || !subjectTokens.length) return [];
     const A = root.KauAgent;
-    const docs = loadedCtx.agent.docs;
+    const docs = docsAt(today);
     const specTokens = getSpecificSubjectTokens(subjectTokens);
     const umbrellaTokens = subjectTokens.filter(function (t) { return specTokens.indexOf(t) < 0; });
     const joinedSpec = specTokens.join(' ');
@@ -2246,7 +2264,7 @@
       // 2. External University Guardrail (non-KAU institutions without credit-exchange intent)
       const extUniv = detectExternalUniversity(rawQ);
       if (extUniv) {
-        const exchDocs = loadedCtx.agent.docs.filter(function (d) {
+        const exchDocs = docsAt(today).filter(function (d) {
           return d && d.title && d.title.indexOf(extUniv.replace(/대학교$/, '대')) >= 0 && /학점교류/.test(d.title);
         }).slice(0, 2);
         const exchCards = await hydrateDocsAndBuildCards(exchDocs, today, hm, rawQ);
@@ -2695,19 +2713,24 @@
         const wantsContest = /공모전|경진대회|대외활동/.test(normQ);
         // 날짜를 가리킨 낱말('9월', '사흘', '월말')은 주제 낱말이 아니다(제목에 그 낱말이 없다고 공지를 빼지 않는다)
         const R_WIN_TOKEN = /^(?:\d{1,2}월(?:달|말|초|중)?|\d{1,2}일|\d{1,4}|20\d{2}년|하루|이틀|사흘|나흘|닷새|엿새|이레|일주일|여드레|아흐레|열흘|보름|\d주(?:일)?|이내|안에|뒤에|후에|말에|월말|달말|이달말|월초|중순|하순|초순|마감일|마감날|마감인|마감된|마감되|마감임박|임박)$/;
+        // 범위 말(교내, 외부)은 찾는 낱말이 아니라 조건이다. 접수 중 목록과 같은 기준으로 거른다(교내를 물으면 교내로 확인된 글만)
+        let dlScope = '';
+        try { const P0 = (A && typeof A.parseQuery === 'function') ? A.parseQuery(normQ) : null; dlScope = (P0 && P0.scope) || ''; } catch (_) { dlScope = ''; }
+        const R_SCOPE_TOKEN = /^(?:교내|학내|본교|교외|외부|학교|우리|안|밖|내부|바깥)$/;
         const extraTopicTokens = getSpecificSubjectTokens(subjectTokens).filter(function (tk) {
-          return !/^(장학|장학금|국가장학금|학자금|학자금대출|공모전|경진대회|대외활동|챌린지|행사|프로그램|활동)$/.test(tk) && !R_WIN_TOKEN.test(tk);
+          return !/^(장학|장학금|국가장학금|학자금|학자금대출|공모전|경진대회|대외활동|챌린지|행사|프로그램|활동)$/.test(tk) && !R_WIN_TOKEN.test(tk) && !(dlScope && R_SCOPE_TOKEN.test(tk));
         });
 
         const matchedDocs = [];
         const otherOpenDocs = [];
         const seenMatchedTitle = new Set();
         const seenOtherTitle = new Set();
-        const allDocs = loadedCtx.agent.docs;
+        const allDocs = docsAt(today);
         for (let i = 0; i < allDocs.length; i++) {
           const d = allDocs[i];
           if (!d) continue;
           if (reqBoard && d.board !== reqBoard) continue;
+          if (dlScope && typeof A.scopeOf === 'function') { const sc = A.scopeOf(d); if ((dlScope === 'in' && sc !== 'in') || (dlScope === 'out' && sc === 'in')) continue; }
           if (deadlineWin.isBreakWindow) {
             if (String(d.date || '') < A.fromNum(todayNum - 90)) continue;
             if (!wantsScholarship && (d.board === '장학/대출공지' || /장학생|장학금|학자금/.test(d.title || ''))) continue;
@@ -2931,11 +2954,14 @@
             )
           : [];
 
-        const scopeName = deadlineWin.isBreakWindow
+        const scopeName0 = deadlineWin.isBreakWindow
           ? (reqBoard || (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 프로그램') : '학생 비교과·특강·프로그램'))
           : (asksHeldEventInWindow
               ? (reqBoard || (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '행사·특강 분야'))
               : (reqBoard || (wantsScholarship && !wantsContest ? '전체 게시판 장학 분야' : (wantsContest && !wantsScholarship ? '공모전·경진대회 분야' : (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '전체 공지')))));
+        // 교내·외부로 좁혀 물었으면 첫 문장에도 그 범위를 적는다
+        const scopeWord = dlScope === 'in' ? '교내' : (dlScope === 'out' ? '학교 밖' : '');
+        const scopeName = !scopeWord ? scopeName0 : (reqBoard && scopeName0 === reqBoard ? (reqBoard + ' ' + scopeWord + ' 공지') : (scopeWord + ' ' + scopeName0));
         const actionNoun = deadlineWin.isBreakWindow ? '동안 열릴 예정이거나 지금 모집 중인' : (asksHeldEventInWindow ? '열리는' : (deadlineWin.past ? '마감된' : '마감되는'));
         const breakCriterionPrefix = deadlineWin.isBreakWindow
           ? ('[일정 기준] ' + deadlineWin.breakSeason + '은 한국항공대 학사 일정에 따라 ' + deadlineWin.breakRawSpan + ' 기간으로 보고 찾았어요. ')
@@ -3279,7 +3305,7 @@
           : (/분할/.test(rawQ) ? '생활관비 분할납부' : '생활관비 납부 세부 방식');
         answer = '[생활관비 확인] 학교 공지에서 ‘' + dormFeeSub + '’ 관련 공지는 따로 찾지 못했어요. 생활관비는 등록금 납부나 분할납부 제도와 별개라서, 없는 규정을 짐작해서 답하지 않아요. 생활관(은익관) 홈페이지 메뉴나 ' + officeCiteMain + '에 직접 확인해 주세요.';
       } else if (!noticeOnlyCards.length && asksThisMonth) {
-        const totalThisMonthAnyState = loadedCtx.agent.docs.filter(function (d) {
+        const totalThisMonthAnyState = docsAt(today).filter(function (d) {
           return d && docMatchesSubjectVariants(d, expandedVariants) && String(d.date || '').slice(0, 7) === curYmPrefix;
         }).length;
         answer = '[이번 달(' + Number(String(asOf).slice(5, 7)) + '월) 공지] 이번 달 게시판에 올라온 ‘' + cleanTopicLabel + '’ 공지는 마감된 것까지 합쳐 모두 ' + totalThisMonthAnyState + '건이고, 아직 신청할 수 있는 공지는 0건이에요.' + (facetInsight ? (' ' + facetInsight) : '') + ' [추가 확인] 새로 올라오는 프로그램 일정은 학교 홈페이지 메뉴나 ' + officeCiteMain + '에서 확인해 주세요.';

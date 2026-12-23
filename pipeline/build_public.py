@@ -162,6 +162,26 @@ BULLET_HEAD = re.compile(r"^[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ]
 VALUE_BUDGET = int(os.environ.get("KAU_VALUE_BUDGET", "110"))  # 값이 적힌 줄에 쓰는 글자 수(공지당). 전체 예산 안에서 쓴다
 
 
+_GAP_SKIP = re.compile(r"^[\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ|]+")
+
+
+def adjacent_in(fbody, a, b):
+    """발췌 줄 a 바로 다음에 b가 본문에서 이어지는가(공백과 글머리표는 무시). 잘린 줄('…') 뒤는 이어진 것으로 보지 않는다."""
+    if a.endswith("…"):
+        return False
+    fa = re.sub(r"\s+", "", a)
+    fb = re.sub(r"\s+", "", b.rstrip("…"))[:12]
+    if len(fa) < 2 or len(fb) < 2:
+        return False
+    i = fbody.find(fa)
+    while i >= 0:
+        rest = _GAP_SKIP.sub("", fbody[i + len(fa): i + len(fa) + 40])
+        if rest.startswith(fb):
+            return True
+        i = fbody.find(fa, i + 1)
+    return False
+
+
 def make_excerpt(d, cands, budget, values=None):
     """공지 한 건의 발췌: ①주최 줄(교내·교외 판정에 필요) ②신청·행사 구간 원문 줄 ③근거로 자주 뽑히는 줄 순서로, 예산(글자 수) 안에서."""
     body = mask_contacts(d["body"])
@@ -176,7 +196,7 @@ def make_excerpt(d, cands, budget, values=None):
         if not force and used + len(t) + 1 > budget:
             return False
         seen.add(key)
-        lines.append((pos_of(body, t) if pos is None else pos, t))
+        lines.append((pos_of(body, t) if pos is None else pos, t, len(lines), force))
         used += len(t) + 1
         return True
 
@@ -218,8 +238,16 @@ def make_excerpt(d, cands, budget, values=None):
                     add(mask_contacts(ev[rank]))  # 예산이 모자라면 건너뛰고 다음 줄을 시도
     for x in c["all"]:
         add(mask_contacts(x["t"]))
+    # 본문에서 떨어져 있던 줄 사이에는 빈 줄을 둔다. 읽는 쪽이 떨어진 줄을 한 항목으로 잇지 않게 하는 표시다.
+    # 싣는 줄은 전과 같고(글자 수 예산은 줄의 글자로만 센다) 빈 줄만 더해진다
+    fbody = re.sub(r"\s+", "", body)
     lines.sort(key=lambda x: x[0])
-    return "\n".join(t for _, t in lines), org
+    out = []
+    for k, row in enumerate(lines):
+        if k and not adjacent_in(fbody, lines[k - 1][1], row[1]):
+            out.append("")
+        out.append(row[1])
+    return "\n".join(out), org
 
 
 def quarter_key(d, board_code):

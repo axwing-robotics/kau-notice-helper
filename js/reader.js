@@ -810,25 +810,45 @@
   }
   function parseBody(doc, info) {
     const ocr = !!doc.ocr;
-    const l0 = [];
+    // 공개용 발췌는 본문에서 떨어져 있던 줄 사이에 빈 줄을 둔다. 그 자리를 넘어서는 줄을 잇거나 한 항목으로 묶지 않는다.
+    // 발췌인지는 검색용 키워드 줄이 있는지로 안다. 본문 전체에서는 빈 줄을 전처럼 그냥 건너뛴다
+    const segs = [[]];
+    let slim = false, gapNext = false;
     for (const r0 of String(doc.body || '').split('\n')) {
-      if (r0.indexOf('\uFEFF') >= 0) continue;                       // 검색용 키워드 줄
+      if (r0.indexOf('\uFEFF') >= 0) { slim = true; continue; }     // 검색용 키워드 줄
       const s = r0.replace(/[\u00a0\u200b]/g, ' ').replace(/\s+/g, ' ').replace(/^\|\s*|\s*\|$/g, '').trim();
-      if (!s || !/[가-힣A-Za-z0-9]/.test(s)) continue;               // 빈 칸('-')만 있는 줄
+      if (!s) { gapNext = true; continue; }
+      if (!/[가-힣A-Za-z0-9]/.test(s)) continue;                     // 빈 칸('-')만 있는 줄
       if (ocr && info && isOcrJunk(s, info)) continue;
-      l0.push(s);
+      if (gapNext && slim && segs[segs.length - 1].length) segs.push([]);
+      gapNext = false;
+      segs[segs.length - 1].push(s);
     }
-    for (let n = 0; n < 8 && l0.length > 2 && isClosing(l0[l0.length - 1]); n++) l0.pop();
-    for (let k = l0.length - 1; k >= 0; k--) if (/^[-–—\s]*(?:다\s*음|아\s*래)[-–—\s:]*$/.test(l0[k])) l0.splice(k, 1);   // "- 다 음 -"
-    // 줄이 '~'나 '→'에서 끊긴 것을 다시 잇는다(표의 한 칸이 여러 줄로 풀린 경우)
-    let lines = [];
-    for (const s of l0) {
-      const p = lines.length ? lines[lines.length - 1] : null;
-      if (p != null && (/^(?:~|→|->|⇒)/.test(s) || /(?:~|→|->|⇒)$/.test(p))) lines[lines.length - 1] = p + ' ' + s;
-      else lines.push(s);
+    const nLines = () => { let n = 0; for (const g of segs) n += g.length; return n; };
+    for (let n = 0; n < 8 && nLines() > 2; n++) {
+      while (segs.length > 1 && !segs[segs.length - 1].length) segs.pop();
+      const g = segs[segs.length - 1];
+      if (!g.length || !isClosing(g[g.length - 1])) break;
+      g.pop();
     }
     const gridRows = new Set();
-    lines = pairColumns(joinNumbered(pairGrid(lines, ocr, gridRows), ocr), ocr);
+    let lines = [];
+    const gapAt = new Set();                                          // 떨어져 있던 줄이 시작하는 자리
+    for (const l0 of segs) {
+      for (let k = l0.length - 1; k >= 0; k--) if (/^[-–—\s]*(?:다\s*음|아\s*래)[-–—\s:]*$/.test(l0[k])) l0.splice(k, 1);   // "- 다 음 -"
+      // 줄이 '~'나 '→'에서 끊긴 것을 다시 잇는다(표의 한 칸이 여러 줄로 풀린 경우)
+      let part = [];
+      for (const s of l0) {
+        const p = part.length ? part[part.length - 1] : null;
+        if (p != null && (/^(?:~|→|->|⇒)/.test(s) || /(?:~|→|->|⇒)$/.test(p))) part[part.length - 1] = p + ' ' + s;
+        else part.push(s);
+      }
+      part = pairColumns(joinNumbered(pairGrid(part, ocr, gridRows), ocr), ocr);
+      if (!part.length) continue;
+      if (lines.length) gapAt.add(lines.length);
+      for (const s of part) lines.push(s);
+    }
+    const gapIn = (a, b) => { if (gapAt.size) for (const g of gapAt) if (g > a && g < b) return g; return -1; };   // a 뒤, b 앞에 끊긴 자리가 있으면 그 자리
     const items = [], at = new Map();
     for (let i = 0; i < lines.length; i++) { const it = classify(lines[i], ocr); if (it) { it.i = i; it.bodyStart = i + 1; items.push(it); at.set(i, it); } }
     // 양쪽 기호 제목 줄이 여러 번 나오면 가장 큰 묶음(그 사이에 번호 항목이 다시 시작한다), 한 번이면 번호 항목 아래의 작은 묶음
@@ -837,7 +857,7 @@
     // 기호 글머리에 짧은 이름만 있고 바로 아래에 내용이 이어지면 이름표로 본다(□배포시간, □유의사항)
     for (let a = 0; a < items.length; a++) {
       const A = items[a];
-      if (A.lv !== 3 || A.label || !A.value || A.value.length > 20 || R_PREDICATE_END.test(A.value) || isCaption(A.value) || A.i + 1 >= lines.length) continue;
+      if (A.lv !== 3 || A.label || !A.value || A.value.length > 20 || R_PREDICATE_END.test(A.value) || isCaption(A.value) || A.i + 1 >= lines.length || gapAt.has(A.i + 1)) continue;
       const nx = at.get(A.i + 1);
       if (!nx || (nx.lv >= 3 && nx.sym && nx.sym !== A.sym) || gridRows.has(lines[A.i + 1])) { A.label = A.value; A.value = ''; A.head = true; }   // 바로 아래가 되돌린 표의 행이어도 그 표의 제목이다
     }
@@ -845,7 +865,7 @@
     const deeper = new Map();
     for (const A of items) {
       if (A.lv < 3 || A.lv >= 5 || !A.label || A.value) continue;
-      const B = at.get(A.i + 1);
+      const B = gapAt.has(A.i + 1) ? null : at.get(A.i + 1);
       if (B && B.lv >= 3 && B.lv < 5 && B.lv <= A.lv && B.sym && B.sym !== A.sym) deeper.set(B.sym, Math.max(deeper.get(B.sym) || 0, A.lv + 0.3));
     }
     if (deeper.size) for (const x of items) if (x.sym && deeper.has(x.sym) && x.lv >= 3 && x.lv < 5) x.lv = Math.max(x.lv, deeper.get(x.sym));
@@ -879,6 +899,7 @@
         if (/^[(（]/.test(ca) || /및$/.test(cp) || (cp.length <= 6 && m === 1 && !inHeader(p))) a = p;
       }
       if (/^[(（]/.test(collapseSpaced(lines[a]))) continue;
+      if (gapIn(a, j + m) >= 0) continue;                              // 이름 줄과 값 줄이 본문에서 떨어져 있었다
       let vEnd = j + m;
       if (m === 1 && vEnd < lines.length && !at.has(vEnd) && /^(?:양일\s*각\s*)?\d{1,2}\s*:\s*\d{2}/.test(lines[vEnd]) && lines[vEnd].length <= 24) vEnd++;   // 다음 줄이 시각만 있으면 같은 칸
       const vals = lines.slice(j, vEnd);
@@ -910,6 +931,8 @@
         // 값이 있는 항목 뒤에 오는 '이름 : 날짜' 줄이나 '첨부 : …' 줄은 그 항목의 내용이 아니라 다음 항목이다
         if (B.lv <= A.lv || (A.kind === 'row' && B.note) || (A.value && fieldish(B))) { end = B.i; break; }
       }
+      // 떨어져 있던 줄은 앞 항목의 내용이 아니다. 값이 없는 제목 줄 아래에 글머리 항목이 이어지는 경우만 그대로 둔다(같은 묶음의 뒤쪽 항목일 수 있다)
+      for (let g = gapIn(A.i, end); g >= 0; g = gapIn(g, end)) { if (A.value || !at.has(g) || g < A.bodyStart) { end = g; break; } }
       A.end = Math.max(end, A.bodyStart);
       let par = null;
       for (let b = a - 1; b >= 0; b--) if (items[b].lv < A.lv && items[b].end > A.i) { par = items[b]; break; }
@@ -928,7 +951,7 @@
       paras.push({ lv: 7, label: '', value: s, note: false, head: false, kind: 'para', sym: '', hd: false, i, bodyStart: i + 1, end: i + 1, parent: par, rows: 0 });
     }
     let size = 0; for (const s of lines) size += s.length;
-    return { lines, items, at, paras, size };
+    return { lines, items, at, paras, size, gapAt };
   }
 
   /* 표가 한 칸씩 줄로 풀린 곳: 머리 k칸 뒤에 값이 k칸씩 이어지면 행으로 다시 묶는다 */
@@ -1260,7 +1283,7 @@
       if (seenText.has(key)) continue;
       seenText.add(key);
       if (!picked.length) first = v0;
-      picked.push({ it, text, v: x0.v, keys: x0.why.filter(w => w.sure).map(w => w.k), front: x0.why.some(w => w.front) });
+      picked.push({ it, text, v: x0.v, keys: x0.why.filter(w => w.sure).map(w => w.k), front: x0.why.some(w => w.front), labs: x0.why.filter(w => w.lab && w.k[0] === 'f').map(w => w.k), label0: x0.it.label || '' });
       for (const w of x0.why) if (w.sure) covered.add(w.k);
       // 묶음째 보여 주면 그 안의 다른 항목이 덮는 것도 덮은 것으로 친다
       if (it !== x0.it) for (const y of scored) if (y.it.i >= it.i && y.it.i < it.end) for (const w of y.why) if (w.sure && (w.lab || w.k[0] === 't')) covered.add(w.k);
@@ -1692,7 +1715,8 @@
     parts.push(sourcePart(d));
     if (dbg) { dbg.ask = ask; dbg.compose = mode; dbg.size = size; dbg.miss = missF.map(f => f.key).concat(missT); }
     if (!found && parts[0].text === generic) parts[0].text = T + ' 공지를 찾았어요.';
-    return { parts, ids: [d.id], found, nBlocks: blocks.length, applyLike, mode, covered: [...covered] };
+    const labeled = []; for (const b of blocks) for (const k of (b.labs || [])) labeled.push({ k, label: b.label0 || '' });
+    return { parts, ids: [d.id], found, nBlocks: blocks.length, applyLike, mode, covered: [...covered], labeled };
   }
 
   /* 질문이 교내·교외를 짚었으면 답 첫 문장에 그 말을 되받는다 */
@@ -1899,6 +1923,8 @@
           if (pk0.top.titleHit >= 2 && pk0.top.titleHit > bestHit && pk0.top.cover >= bestCover + 0.2) named = true;   // 종류를 나타내는 낱말 하나(캠프, 멘토)만으로는 목록을 버리지 않는다
         }
       }
+      // 목록·조건 질문은 종류 낱말과 조건으로 거른 결과다. 그날 맞는 글이 한 건뿐이거나 없어서 공지 하나를 읽어 답하더라도 목록 질문으로 다룬다(근거 확인에서 쓴다)
+      if (!named) env.listAsk = true;
       if (named) { /* 아래에서 하나를 골라 답한다 */ }
       else if (docs.length >= 2) {
         const cards = await env.buildCards(docs.slice(0, LIST_MAX), env.normQ);
@@ -1985,6 +2011,7 @@
     const inScope = c => { if (c.kind === 'menu' || !env.scopeOnly) return true; const d2 = env.agent.byId.get(c.id); return !d2 || scopeFits(env, env.scopeOnly, d2); };
     const rest = env.listZero ? [] : (res.cards || []).filter(c => c && c.id !== lead.id && !(c.kind !== 'menu' && env.info.tAll.get(c.id) === key) && onTopic(c) && inScope(c));
     const cards = [lead].concat(rest).slice(0, 4);
+    env.readInfo = { id: top.d.id, covered: out.covered || [], labeled: out.labeled || [] };
     if (dbg) { dbg.mode = 'single'; dbg.id = top.d.id; }
     if (termRef) {
       const ut = res.unpostedTarget;
@@ -2043,7 +2070,7 @@
   const R_GATE_PRED = new RegExp('(?:' + [
     '[아어여야요죠까네데며러려돼되와워봐줘써쳐혀겨져씩들든던고서면게해나라다]',
     '(?:[아어여해겨려워와])[주준줄]', '(?:[아어여녀라]|나|들어|돌아|찾아)[오온올]', '(?:보|끝|지|꺼|빼|물어|알아|찾아|해|이겨)[내낸낼]',
-    '(?:하|되|있|없|는|은|인|을|일|할|될)지', '(?:하|되|있|없|이|아)니',
+    '(?:하|되|있|없|는|은|인|을|일|할|될|한|된|운|린|쓴|뀐|꾼|힌|긴|른|픈|쁜|싼|떤|던|릴|쓸|뀔|꿀|힐|를)지', '(?:하|되|있|없|이|아)니',
     '[한된는은운린쓴뀐꾼힌긴른픈쁜싼]', '(?:끝|지|떠|만|생겨|늘어|태어|일어)[난날]', '(?:마|겹|다|고|가르|끝마)[친칠]',
     '[어아워라러려져][진질]', '[할될을릴쓸뀔꿀힐를]', '(?:나|들어|올라|내려|돌아)갈', '(?:어|아|해|가|와|여)볼',
   ].join('|') + ')$');
@@ -2067,7 +2094,43 @@
     return true;
   }
   const U_MISS = 6.0, U_BODY = 4.0, SPEC_MIN = 2.5, KNOWN_MISS_MIN = 4.0;
-  const R_GATE_COPULA = /(?:인지|이고|이며|이라|이야|이니|인|일)$/;
+  /* 이름말 뒤에 붙어 풀이말을 만드는 끝: '장소인지', '가능한지', '신청할', '모집중' */
+  const R_GATE_COPULA = /(?:인지|이고|이며|이라|이야|이니|중인지|중이야|중인|중|한지|하는지|할지|하는|하고|하면|해서|해야|했던|하게|인|일|한|할|함|해)$/;
+  /* '-ㄴ다', '-었다'로 끝난 풀이말: '한다고 (들었는데)', '뽑는다던데', '열린다는'. 뒤에 이어 주는 끝이 붙었거나 '하다, 되다, 있다, 없다'가 혼자 쓰인 경우만 본다 */
+  const R_DECL_TAIL = /^(?:고|구|는데|던데|며|면서|길래|니까|지만|더라|더니|는|던|네|니|면|고요|구요)$/;
+  const R_LIGHT_VERB = /^(?:한다|된다|했다|됐다|있다|없다)$/;
+  function declarative(label, tail) {
+    if (!/다$/.test(label) || label.length < 2) return false;
+    const p = label.charCodeAt(label.length - 2) - 0xAC00;
+    const nFinal = p >= 0 && p <= 11171 && (p % 28) === 4;             // 받침 ㄴ: 한다, 된다, 뽑는다, 열린다
+    if (!nFinal && !/[했됐였었았있없]다$/.test(label)) return false;
+    return tail ? R_DECL_TAIL.test(tail) : R_LIGHT_VERB.test(label);
+  }
+  /* 돈을 묻는 말의 갈래: 내는 돈, 받는 상금, 일한 값, 지원받는 돈, 돌려받는 돈. 갈래가 다르면 같은 항목이 아니다('참가비'를 물었는데 '시상'을 답함) */
+  const COST_KINDS = [/비용|요금|가격|참가비|수강료|응시료|등록비|등록금|회비|관비|사용료|납부|입금|수수료|보증금/, /상금|시상|포상|부상/, /시급|급여|수당|임금|보수/, /지원금|장학|혜택|지원/, /환불|반환|환급/];
+  /* 질문의 낱말이 물은 값의 이름('정원', '발표', '평점 기준'의 '평점')이고, 답 읽기 계층이 그 종류의 항목을 공지에서 찾아 답했는가.
+   * 공지는 같은 것을 다른 이름으로 적는다(정원 ↔ 모집 인원, 결과 발표 ↔ 선발 결과 안내). 그 값이 답에 있으면 이름이 달라도 빠진 것이 아니다.
+   * 날짜와 방법은 어느 공지에나 있는 넓은 종류라 근거로 삼지 않는다 */
+  function facetAnswered(env, an, ri, word) {
+    if (!ri || !word || word.length < 2) return false;
+    const cov = new Set(ri.covered || []);
+    const rawQ = String(env.rawQ || '');
+    for (const f of an.facets) {
+      const key = String(f.key).split(':')[0];
+      if (key === 'limit' || key === 'when' || key === 'how') continue;
+      const m = f.q ? rawQ.match(f.q) : null;
+      const isName = (f.label && f.label.test(word)) || (m && env.flat(m[0]).includes(word));
+      if (!isName) continue;
+      if (key === 'cost') {
+        const kinds = COST_KINDS.filter(re => re.test(word));
+        const labs = (ri.labeled || []).filter(x => x.k === 'f:cost').map(x => String(x.label || ''));
+        if (kinds.length && labs.some(l => kinds.some(re => re.test(l)))) return true;
+        continue;
+      }
+      if (cov.has('f:' + f.key)) return true;
+    }
+    return false;
+  }
   /* 질문의 낱말에서 뒤에 붙은 말을 뗀 꼴: '동아리방은' → '동아리방' */
   const R_GATE_JOSA = /(?:에서는|에서도|으로는|에서|에게|한테|으로|이랑|까지|부터|보다|이나|라도|에는|에도|로는|은|는|이|가|을|를|의|에|로|와|과|랑|도|만)$/;
   function groundCheck(env, an, d, more) {
@@ -2092,12 +2155,19 @@
       // 질문에서 이 묶음을 만든 낱말(붙은 말을 뗀 꼴). 한글로 옮겨 적은 말은 원래 철자로도 찾는다('아이엘츠' → ielts)
       const qw = words.find(x => x === g.label) || words.find(x => x.startsWith(g.label)) || words.find(x => x.includes(g.label)) || '';
       let full = qw; for (let k = 0; k < 2; k++) { const c = full.replace(R_GATE_JOSA, ''); if (c !== full && c.length >= 2 && c.length >= g.label.length) full = c; else break; }
+      // 낱말과 뒤에 붙은 말에 걸쳐 생긴 묶음('공모전과'의 '전과')은 질문에 없는 말이다
+      if (qw && qw !== g.label && qw.includes(g.label) && !full.includes(g.label)) { soft.push(g.label); continue; }
+      // 풀이말로 쓰인 말('한다고 들었는데'의 '한다')은 주제가 아니다
+      if (qw && qw.includes(g.label) && declarative(g.label, qw.slice(qw.indexOf(g.label) + g.label.length))) { soft.push(g.label); continue; }
+      // '○○중'(방학중, 수강중)은 그런 상태나 때를 말한다. 앞말이 공지에 있으면 맞은 것으로, 없어도 빠진 것으로 치지 않는다
+      const stateStem = /^[가-힣]{2,}중$/.test(g.label) ? g.label.slice(0, -1) : '';
+      if (stateStem && !ts.includes(stateStem)) ts.push(stateStem);
       for (const k in TRANSLIT) if ((qw && qw.includes(k)) || (g.lit || []).some(x => x.includes(k))) { if (!ts.includes(TRANSLIT[k])) ts.push(TRANSLIT[k]); if (!ts.includes(k)) ts.push(k); }
       // 영문·숫자로 쓴 낱말의 토막만 묶음이 된 경우('atm'의 'at')는 온 낱말로 찾는다
       const latin = /^[a-z0-9]+$/.test(full) && full !== g.label && full.includes(g.label) && /^[a-z0-9]+$/.test(g.label);
       // 계절 낱말뿐인 묶음은 고를 때 약하게 봤지만(학기 맞춤에서 따로 따지므로) 여기서는 원래 무게로 센다
       const gw = (seasonQ && g.known && g.terms.every(x => R_SEASON.test(x[0]))) ? g.w / 0.35 : g.w;
-      rows.push({ g, gw, ts: latin ? [full] : ts, qw, full, latin, wt: g.known ? 1 : (g.w / 0.3), show: latin ? full : ((g.lit && g.lit[0]) || g.label) });
+      rows.push({ g, gw, ts: latin ? [full] : ts, qw, full, latin, state: !!stateStem, wt: g.known ? 1 : (g.w / 0.3), show: latin ? full : ((g.lit && g.lit[0]) || g.label) });
     }
     for (const r of rows) {
       const g = r.g;
@@ -2122,6 +2192,7 @@
         continue;
       }
       if (r.latin) { missW += U_MISS; miss.push({ label: r.full, show: r.full, w: U_MISS, known: false }); continue; }
+      if (r.state) { soft.push(g.label); continue; }
       if (g.known) {
         if (r.gw >= KNOWN_MISS_MIN) { missW += r.gw; miss.push({ label: g.label, show: r.show, w: r.gw, known: true }); } else soft.push(g.label);
         continue;
@@ -2164,6 +2235,15 @@
     if (!used.length) return out;
     const d = used[0];
     const gc = groundCheck(env, an, d, used.slice(1));
+    // 물은 값의 이름이 공지에 그대로 없어도 답 읽기 계층이 같은 종류의 항목을 찾아 답했으면 빠진 낱말로 치지 않는다
+    const ri = env.readInfo && env.readInfo.id === d.id ? env.readInfo : null;
+    if (ri && gc.miss.length) {
+      const left = [];
+      for (const m of gc.miss) {
+        if (!m.part && facetAnswered(env, an, ri, m.label)) { gc.soft.push(m.label); gc.missW = Math.max(0, gc.missW - m.w); } else left.push(m);
+      }
+      gc.miss = left;
+    }
     // 공지 이름을 그대로 옮긴 질문은 그 글이 맞다(공지를 잘못 골랐는지는 따지지 않는다)
     const tl = env.info.tLit.get(d.id) || [];
     const named = tl.length >= 3 && tl.every(w => an.qFlat.includes(w));
@@ -2184,6 +2264,9 @@
       else if (env.fullBody !== false && ratioAll >= 0.7) verdict = 'caveat';
     }
     if (verdict === 'pass' && asked) verdict = 'asked';
+    // 목록·조건 질문('지금 신청 가능한 ○○')은 종류 낱말과 조건으로 거른 답이다. 종류 낱말이 공지에 있으면 함께 적은 군말이나 꾸밈말 때문에 막지 않는다
+    // (두 건 이상이면 목록으로 답해 이 확인을 거치지 않는다. 그날 한 건뿐이거나 없을 때도 같게 다룬다)
+    if (env.listAsk && gc.hitW > 0) verdict = 'pass';
     const info = { verdict, id: d.id, hit: gc.hit, miss: gc.miss.map(m => m.label + ':' + m.w.toFixed(1) + (m.known ? '' : '?')), soft: gc.soft, hitW: +gc.hitW.toFixed(2), missW: +gc.missW.toFixed(2), spec: gc.spec };
     const withInfo = o => (env.debug ? Object.assign({}, o, { reader: Object.assign({}, o.reader || {}, { ground: info }) }) : o);
     if (verdict === 'pass' || env.gate === 'log') return withInfo(out);

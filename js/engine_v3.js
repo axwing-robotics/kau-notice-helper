@@ -739,8 +739,26 @@
     const lexHits = [];
     const rawS = sp(raw);
     const activeLex = p2On() ? LEX_ALL.concat(EN_LEX_PAIRS) : LEX_ALL;
+    // 낱말과 그 뒤에 붙은 조사에 걸쳐 맞은 것('공모전과 신청 방법'의 '전과', '이전과 같이'의 '전과')은 질문에 없는 말이다.
+    // 어절 가운데서 시작해 조사 자리까지 이어지고, 조사를 뗀 말이 공지에 쓰이는 낱말일 때만 그렇게 본다
+    const straddlesJosa = (s, at, len) => {
+      let ws = at; while (ws > 0 && s[ws - 1] !== ' ') ws--;
+      if (ws === at) return false;
+      let we = at + len; while (we < s.length && s[we] !== ' ') we++;
+      const eo = s.slice(ws, we), stem = stripJosa(eo);
+      if (stem === eo || stem.length < 2 || at + len - ws <= stem.length) return false;
+      return (ix.vocab.get(stem) || 0) >= 2;
+    };
+    const lexMatch = re => {
+      const m = raw.match(re);
+      if (!m) return rawS.match(re);
+      if (!ix || !ix.vocab || m.index == null || !straddlesJosa(raw, m.index, m[0].length)) return m;
+      const g = new RegExp(re.source, re.flags.replace('g', '') + 'g');       // 다른 자리에 온전히 쓰였으면 그것을 쓴다
+      let x; while ((x = g.exec(raw))) { if (!x[0].length) { g.lastIndex++; continue; } if (!straddlesJosa(raw, x.index, x[0].length)) return x; }
+      return null;
+    };
     for (const [re, ts0, aux] of activeLex) {
-      const m = raw.match(re) || rawS.match(re); if (!m) continue;
+      const m = lexMatch(re); if (!m) continue;
       const ts = ts0.concat((LEX_EXT[ts0[0]] || []).filter(e => ruleOn(e[1])).map(e => e[0]));
       lexHits.push(m[0]);
       const terms = ts.map((t, i) => [sp(norm(t)), i === 0 ? 1 : (i >= ts0.length ? EXT_W : 0.85)]); // 덧붙인 동의어(상반기·하반기)는 본래 용어보다 가볍게
@@ -852,6 +870,7 @@
     for (const d of ix.docs) {
       if (cand && !cand[d._i]) continue;
       if (ix.only && !ix.only(d)) continue; // [2026-12-14 추가] 후보 제한(시간 조건으로 먼저 거른 공지만 점수)
+      if (ix.maxDate && d.date && d.date > ix.maxDate) continue;      // 지난 날짜를 기준으로 물으면 그 뒤에 올라온 글은 후보가 아니다
       let s = 0, hitW = 0;
       if (mode !== 'fuzzy') {
         for (const g of G) { let best = 0; for (const [t, tw] of g.terms) { const m = matchQ(d, t); if (m) best = Math.max(best, m * tw * (g.cap && !g.said.includes(t) ? Math.min(ix.idf(t), g.cap) : ix.idf(t))); } if (best) { s += g.w * best; if (!g.bonus) hitW += g.w * Math.min(1, best / (ix.idf(g.terms[0][0]) || best)); } }
@@ -905,7 +924,7 @@
     const content = U.groups.filter(g => !g.bonus && !g.aux && g.src !== 'join' && !GENERIC.test(g.label) && !GENERIC.test(g.show || ''));
     if (content.length === 1 && !U.neg.length && !U.intents.includes('when') && !U.intents.includes('how')) {
       const g = content[0], key = g.said && g.said.length ? g.said : g.terms.map(([t]) => t);
-      const hit = ix.docs.filter(d => d.kind === 'notice' && key.some(t => d._t.includes(t)));
+      const hit = ix.docs.filter(d => d.kind === 'notice' && !(ix.maxDate && d.date && d.date > ix.maxDate) && key.some(t => d._t.includes(t)));
       if (hit.length >= BROAD_DF) {
         const cnt = {}; for (const d of hit) cnt[d.board] = (cnt[d.board] || 0) + 1;
         const [bb, bn] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];

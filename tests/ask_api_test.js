@@ -37,6 +37,9 @@ const enc = encodeURIComponent;
 const KAU_URL = /^https?:\/\/([a-z0-9-]+\.)*kau\.ac\.kr\//;
 const NOTICE_URL = /^https:\/\/www\.kau\.ac\.kr\/kaulife\/(notice|acdnoti|scholnoti|event)\.php\?mode=read&seq=\d+$/;   // 공식 예시와 같은 모양
 const seqOf = u => (String(u || '').match(/[?&]seq=(\d+)/) || [])[1] || '';
+// 답의 출처 주소는 공식 예시와 같은 짧은 꼴이고 자료의 주소는 게시판 코드가 붙은 꼴이다. 게시판 파일 이름과 글 번호로 같은 공지를 찾는다
+const urlKey = u => { const m = String(u || '').match(/\/([a-z_]+)\.php\?/); const q = seqOf(u); return m && q ? m[1] + ':' + q : ''; };
+const docIndex = docs => { const by = new Map(); for (const d of docs) { const k = d && urlKey(d.url); if (k) by.set(k, d); } return u => by.get(urlKey(u)); };
 const D = '2026-12-22', T = '10:00';
 const fixed = '?as_of=' + D + '&time=' + enc(T);
 
@@ -228,6 +231,102 @@ const QUESTIONS = [
     ok(/^2026-12-01 /.test(viaText.as_of), '기준일이 그 날짜 ' + viaText.as_of);
     const both = await core.answerQuestion({ question: '2026년 12월 1일 기준으로 ' + q, as_of: D, time: T });
     ok(both.as_of === D + ' ' + T + ' KST', 'as_of를 주면 그것이 먼저 ' + both.as_of);
+  }
+
+  // 9. 지난 날짜를 기준으로 물으면 그 뒤에 올라온 글은 답의 출처가 될 수 없다. 그날에는 없던 글이다.
+  //    엔진을 날짜마다 따로 만들지 않는 설정(공개 서버가 그렇다)에서도 같아야 한다
+  {
+    const prevSnap = process.env.KAU_ASOF_SNAPSHOT;
+    try {
+      const st = await core.ensureLoaded();
+      const A = st.A, last = st.lastDate, docOf = docIndex(st.agent.docs);
+      const back = n => A.fromNum(A.dnum(last) - n);
+      const PAST_Q = ['일반공지에서 현재 신청 가능한 교내 공모전 알려줘', '현재 신청 가능한 장학금은?', '학사공지에서 지금 신청할 수 있는 것 알려줘',
+        '이번 달에 올라온 일반공지 알려줘', '수강신청 기간 알려줘', '일반공지에서 이번 주 마감인 것 알려줘'];
+      ok(typeof st.agent.docsAsOf === 'function' && st.agent.docsAsOf(last) === st.agent.docs, '마지막 게시일을 기준으로 하면 문서 목록이 그대로');
+      for (const n of [20, 75, 140]) {
+        const day = back(n);
+        const seen = st.agent.docsAsOf(day);
+        ok(seen.length < st.agent.docs.length && seen.every(d => !(d.date && d.date > day)), '기준일까지 올라온 글만 ' + day + ' (' + seen.length + '건)');
+        for (const q of PAST_Q) {
+          process.env.KAU_ASOF_SNAPSHOT = '0';
+          const off = await core.answerQuestion({ question: q, as_of: day, time: T });
+          const srcDocs = off.sources.map(u => docOf(u));
+          ok(srcDocs.every(Boolean), '출처 주소가 자료의 공지와 맞음 ' + day + ' ' + q + ' → ' + off.sources.filter((u, i) => !srcDocs[i]).join(', '));
+          const late = srcDocs.filter(d => d && d.date > day).map(d => d.id + ' ' + d.date);
+          ok(late.length === 0, '기준일 뒤 글이 출처에 없음 ' + day + ' ' + q + ' → ' + late.join(', '));
+          ok(off.answer.length > 10 && /^\d{4}-\d\d-\d\d /.test(off.as_of) && off.as_of.indexOf(day) === 0, '답과 기준일 ' + day + ' ' + q);
+        }
+      }
+      // 엔진을 따로 만드는 설정과 답이 같다(한 날짜, 세 질문만. 엔진을 새로 만드는 데 시간이 든다)
+      {
+        const day = back(75);
+        for (const q of PAST_Q.slice(0, 3)) {
+          process.env.KAU_ASOF_SNAPSHOT = '0';
+          const off = await core.answerQuestion({ question: q, as_of: day, time: T });
+          delete process.env.KAU_ASOF_SNAPSHOT;
+          const on = await core.answerQuestion({ question: q, as_of: day, time: T });
+          ok(on.answer === off.answer && on.sources.join() === off.sources.join(), '엔진을 따로 만든 답과 같음 ' + day + ' ' + q);
+        }
+      }
+      // 마감 목록 도구도 같다
+      {
+        const day = back(75);
+        const r = await core.listDeadlines({ as_of: day, time: T, within_days: 60, include_upcoming: true, limit: 30 });
+        const items = (r && r.results) || [];
+        ok(Array.isArray(items) && items.every(x => !(x && x.posted && x.posted > day)), '마감 목록에 기준일 뒤 글이 없음 ' + day + ' (' + items.length + '건)');
+      }
+    } finally {
+      if (prevSnap === undefined) delete process.env.KAU_ASOF_SNAPSHOT; else process.env.KAU_ASOF_SNAPSHOT = prevSnap;
+    }
+  }
+
+  // 10. 같은 것을 다른 말로 물으면 답한 공지가 같다. 근거를 확인하는 단계가 목록·조건 질문이나 끝말만 바꾼 질문을 막지 않는다.
+  //     접수 중인 것이 두 건 이상이면 목록으로 답해 그 단계를 거치지 않으므로, 공식 예시 문장이 접수 중인 공지 한 건으로 답하는 날을 자료에서 골라 본다.
+  //     날짜와 공지 번호는 적어 두지 않는다. 마지막 게시일에서 거꾸로 훑어 고른다
+  {
+    const st = await core.ensureLoaded();
+    const A = st.A, last = st.lastDate, docOf = docIndex(st.agent.docs);
+    const back = n => A.fromNum(A.dnum(last) - n);
+    const openOn = (d, day) => !!d && (d.per || []).some(p => p && p.end && p.end >= day && (!p.start || p.start <= day));
+    const noted = r => /^\[확인 안 됨\]/.test(String(r.answer));
+    const BASE = '일반공지에서 현재 신청 가능한 교내 공모전 알려줘';
+    const oneDays = [];
+    for (let n = 0; n <= 240 && oneDays.length < 2; n += 2) {
+      const day = back(n);
+      const r = await core.answerQuestion({ question: BASE, as_of: day, time: T });
+      // 접수 중인 것이 없어 가장 가까운 공지를 덧붙인 날은 뺀다
+      if (r.kind === 'found' && r.sources.length === 1 && !/찾지 못했/.test(r.answer) && openOn(docOf(r.sources[0]), day) && !oneDays.some(x => x.src === r.sources[0])) oneDays.push({ day, src: r.sources[0] });
+    }
+    ok(oneDays.length >= 1, '공식 예시 문장이 접수 중인 공지 한 건으로 답하는 날이 있음 (' + oneDays.map(x => x.day).join(', ') + ')');
+    // 조건을 말하는 꼴, 군말, 함께 물은 항목만 바꾼 문장들
+    const LIST_SHAPES = [
+      '교내 공모전 현재 모집중 목록',
+      '교내 공모전 중에 아직 신청 되는 거 알려줘',
+      '교내 공모전, 지금 신청서 낼 수 있는 것만 알려줘',
+      '지금 지원서 낼 수 있는 교내 공모전 알려줘',
+      '교내 공모전 지금 신청 가능한지 알려줘',
+      '일반공지에서 지금 접수 중인 교내 공모전 있는지 알려줘',
+      '우리 학교 기관이 주최하는 공모전 중에 아직 신청 되는 거 알려줘',
+      '일반공지에서 현재 신청 가능한 교내 공모전 제목만 알려줘',
+      '일반공지에서 현재 신청 가능한 교내 공모전과 신청 방법 알려줘',
+      '일반공지에서 현재 신청 가능한 교내 공모전 링크랑 같이 알려줘',
+      '교내 공모전 요즘 참가 신청 받는 곳 있어?',
+    ];
+    for (const { day, src } of oneDays) {
+      for (const q of LIST_SHAPES) {
+        const r = await core.answerQuestion({ question: q, as_of: day, time: T });
+        ok(r.kind !== 'none' && r.sources.indexOf(src) >= 0 && !noted(r), '한 건뿐인 날의 목록 말투 ' + day + ' ' + q + ' → [' + r.kind + '] ' + r.sources.map(seqOf).join(',') + ' ' + String(r.answer).slice(0, 50));
+      }
+    }
+    // 공식 학점 예시의 끝만 바꾼 질문: 답한 공지와 답의 종류가 같고, 못 찾았다는 말이 새로 붙지 않는다
+    const HEAD = '2026학년도 2학기 수강신청은 보통 몇 학점까지 ';
+    const base = await core.answerQuestion({ question: HEAD + '가능해?', as_of: D, time: T });
+    ok(base.kind === 'found' && base.sources.length >= 1, '학점 예시 문장이 공지를 답함 [' + base.kind + ']');
+    for (const tail of ['가능한지 알려줘', '가능한가요?', '가능한지 궁금해', '가능할까?', '되는지 알려줘', '들을 수 있는지 알려줘', '신청할 수 있어?', '가능한지 좀 알려줄래?']) {
+      const r = await core.answerQuestion({ question: HEAD + tail, as_of: D, time: T });
+      ok(r.kind === base.kind && r.sources[0] === base.sources[0] && noted(r) === noted(base), '학점 예시의 끝말 바꾸기: ' + tail + ' → [' + r.kind + '] ' + r.sources.map(seqOf).join(',') + ' ' + String(r.answer).slice(0, 40));
+    }
   }
 
   if (fails.length) console.log('실패:\n - ' + fails.slice(0, 30).join('\n - '));

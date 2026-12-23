@@ -134,7 +134,8 @@ async function ensureLoaded() {
 }
 
 /* 지난 날짜(as_of)를 기준으로 물으면 그날까지 올라온 공지만으로 만든 엔진을 따로 쓴다. 시험용이다.
- * 한 번에 하나만 들고 있는다. 공개 서버는 메모리를 아끼려고 끈다(KAU_ASOF_SNAPSHOT=0). 끄면 기준일은 상태 계산에만 쓰인다. */
+ * 한 번에 하나만 들고 있는다. 공개 서버는 메모리를 아끼려고 끈다(KAU_ASOF_SNAPSHOT=0).
+ * 꺼도 엔진이 기준일 뒤에 올라온 글을 후보에서 빼므로 답에 섞이지 않는다(js/agent.js docsAsOf). 켜면 낱말 통계까지 그날 것으로 맞춘다. */
 let snapshot = null;   // { key, st }
 async function stateAsOf(st, date) {
   if (process.env.KAU_ASOF_SNAPSHOT === '0' || !st.lastDate || !(date < st.lastDate)) return st;
@@ -422,7 +423,7 @@ async function listDeadlines(args) {
   const limit = clampInt(args && args.limit, 1, 30, 15);
   const today = A.dnum(asOf.date);
   const out = [];
-  for (const d of st.agent.docs) {
+  for (const d of (typeof st.agent.docsAsOf === 'function' ? st.agent.docsAsOf(asOf.date) : st.agent.docs)) {   // 기준일 뒤에 올라온 글은 그날에는 없던 글이다
     if (!d || (board && d.board !== board)) continue;
     if (A.isResultNotice && A.isResultNotice(d)) continue;
     const s = A.statusAt(d, asOf.date, asOf.hm);
