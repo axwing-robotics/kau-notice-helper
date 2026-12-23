@@ -256,6 +256,7 @@ async function searchNotices(args) {
  * 출처는 답이 실제로 근거로 삼은 페이지만 넣는다: 답 글이 제목을 댄 공지들, 그런 공지가 없으면 맨 앞 공지 하나,
  * 공지가 없으면 홈페이지 메뉴, 부서 연락처 답이면 대학기구 안내 페이지. 찾지 못했다고 답한 경우(none, list0 등)는 비운다. */
 const NO_SOURCE_KINDS = ['none', 'list0', 'refuse', 'hello', 'clarify', 'external_univ'];
+const NONE_TEXT = '학교 공지에서 답이 될 만한 글을 찾지 못했어요. 없는 정보를 지어내지 않으려고 안내를 멈춰요. 학교 대표전화(02-300-0114) 또는 kau.ac.kr에서 직접 확인해 주세요.';
 const MAX_SOURCES = 12;
 
 /* 학교 공지 주소를 대회 공식 예시와 같은 모양으로 맞춘다.
@@ -311,26 +312,33 @@ const BD_DATES = [
   '(?<y>20\\d{2})\\s*(?:년|[.\\-\\/])\\s*(?<m>\\d{1,2})\\s*(?:월|[.\\-\\/])\\s*(?<d>\\d{1,2})\\s*(?:일|\\.)?' + BD_WD,   // 2026년 10월 1일, 2026.10.1., 2026-10-01
   '(?<m>\\d{1,2})\\s*월\\s*(?<d>\\d{1,2})\\s*일' + BD_WD,                                                               // 10월 1일
   '(?<=^\\s*|[(（\\[,，]\\s*)(?<m>\\d{1,2})\\/(?<d>\\d{1,2})(?![\\d\\/])' + BD_WD,                                        // 12/20
+  // 12.18 (해 없이 점으로 쓴 날짜). '평점 3.5 기준' 같은 수와 헷갈리지 않게 날이 두 자리이거나 끝에 점이 있을 때만, 그리고 점수를 나타내는 말 뒤가 아닐 때만
+  '(?<!(?:평점|학점|점수|평균|성적|gpa|GPA|버전|ver|Ver|v|V)\\.?\\s*(?:이|가|은|는)?\\s*)(?<![\\d.])(?<m>\\d{1,2})\\.(?<d>\\d{2}(?!\\d)\\.?|\\d\\.)(?![\\d])' + BD_WD,
 ];
 // 날짜 뒤에 붙는 말: 기준, 현재, 시점
-const BD_AFTER = '\\s*(?:자\\s*)?(?:(?:현재\\s*)?(?:을|를)?\\s*기준(?:으로는|으로|에서는|에서|일\\s*때|이라면|이면|일)?|현재|시점(?:\\s*기준)?(?:으로는|으로|에서는|에서|에는|에)?)(?![가-힣])';
+const BD_AFTER = '\\s*(?:자\\s*)?(?:(?:날짜|일자)\\s*)?(?:(?:현재\\s*)?(?:을|를)?\\s*기준(?:으로는|으로|에서는|에서|일\\s*때|이라면|이면|일)?|현재|시점(?:\\s*기준)?(?:으로는|으로|에서는|에서|에는|에)?)(?![가-힣])';
 // 날짜 앞에 붙는 말: 기준일, 오늘(이)
 const BD_LEAD_BASIS = '기준\\s*(?:일자|일|날짜|시점)\\s*(?:은|는|이|가|을|를)?\\s*[:：]?\\s*';
 const BD_LEAD_TODAY = '(?:오늘|현재)\\s*(?:날짜|일자)?\\s*(?:이|가|은|는|을|를)?\\s*';
 // '오늘이 ○월 ○일'에 이어지는 말: 이라면, 이라고 하면, 이야
 const BD_SUPPOSE = '\\s*(?:(?:이라고|라고|이라|라|으로|로)\\s*(?:하면|하고|치면|치고|가정하면|가정하고|가정할\\s*때|한다면|친다면|했을\\s*때|할\\s*때|보면|보고|생각하면|생각하고)|이라면|라면|이면|일\\s*때|인\\s*경우(?:에는|에)?|인데|이고|이야|야|입니다|이에요|예요|이다|임)(?![가-힣])';
+// 지난 일로 물은 꼴: '12월 18일에 신청 가능했던 공모전'. 그날을 기준일로 읽는다
+const BD_PAST = '(?:가능했던|가능했었던|할\\s*수\\s*있었던|할\\s*수\\s*있던|받던|받고\\s*있던|중이던|중이었던|열려\\s*있던|진행\\s*중이던|진행되던)';
 const BD_FORMS = [];
 for (const d of BD_DATES) {
   BD_FORMS.push(new RegExp(BD_LEAD_TODAY + d + BD_SUPPOSE + '\\s*[.,!]?\\s*'));
   BD_FORMS.push(new RegExp(BD_LEAD_BASIS + d + '(?:' + BD_SUPPOSE + ')?\\s*[.,!]?\\s*'));
   BD_FORMS.push(new RegExp(d + BD_AFTER + '\\s*,?\\s*'));
 }
+const BD_PAST_FORMS = BD_DATES.slice(0, 2).map(d => new RegExp(d + '\\s*(?:에는|에|엔)?(?=[^?？]{0,40}?' + BD_PAST + ')\\s*'));
+const BD_PAST_FIX = [[/가능했었?던/g, '가능한'], [/할\s*수\s*있(?:었)?던/g, '할 수 있는'], [/받고\s*있던|받던/g, '받는'], [/중이(?:었)?던/g, '중인'], [/열려\s*있던/g, '열려 있는'], [/진행\s*중이던|진행되던/g, '진행 중인']];
 function basisDateOf(q, today) {
   q = String(q || '');
-  let m = null;
+  let m = null, past = false;
   for (const re of BD_FORMS) { m = q.match(re); if (m) break; }
+  if (!m) for (const re of BD_PAST_FORMS) { m = q.match(re); if (m) { past = true; break; } }
   if (!m) return null;
-  const mo = +m.groups.m, da = +m.groups.d;
+  const mo = +m.groups.m, da = parseInt(m.groups.d, 10);
   if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
   let y = m.groups.y ? +m.groups.y : 0;
   if (!y) {
@@ -340,9 +348,10 @@ function basisDateOf(q, today) {
   }
   const dt = new Date(Date.UTC(y, mo - 1, da));
   if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== da) return null;   // 2월 30일처럼 없는 날짜
-  const rest = (q.slice(0, m.index) + ' ' + q.slice(m.index + m[0].length))
+  let rest = (q.slice(0, m.index) + ' ' + q.slice(m.index + m[0].length))
     .replace(/[(（\[]\s*[)）\]]/g, ' ')                 // 날짜를 빼고 남은 빈 괄호
     .replace(/\s+/g, ' ').replace(/^[\s,.·:;]+/, '').replace(/[\s,·:;]+$/, '').trim();
+  if (past) for (const [re, to] of BD_PAST_FIX) rest = rest.replace(re, to);
   if (!/[가-힣A-Za-z]/.test(rest)) return null;
   return { date: y + '-' + String(mo).padStart(2, '0') + '-' + String(da).padStart(2, '0'), rest };
 }
@@ -353,14 +362,17 @@ async function answerQuestion(args) {
   if (!q) { const e = new Error('question이 비어 있습니다.'); e.code = 'EMPTY_QUESTION'; throw e; }
   const st0 = await ensureLoaded();
   let asOf = resolveAsOf(st0, args);
-  if (!ISO_RE.test(String((args && args.as_of) || ''))) {
+  {
+    // 질문에 기준 날짜를 적었으면 그날을 기준으로 답한다. as_of를 따로 줬으면 그 값을 쓰고, 질문의 날짜 말은 검색어로 남지 않게 뺀다
     const basis = basisDateOf(q, asOf.date);
-    if (basis) { asOf = resolveAsOf(st0, Object.assign({}, args, { as_of: basis.date })); q = basis.rest; }
+    if (basis) { if (!ISO_RE.test(String((args && args.as_of) || ''))) asOf = resolveAsOf(st0, Object.assign({}, args, { as_of: basis.date })); q = basis.rest; }
   }
   const st = await stateAsOf(st0, asOf.date);
   const r = await st.KL.ask(q, { today: asOf.date, hm: asOf.hm });
-  const answer = stripFeff((r && r.answer) || '');
+  let answer = stripFeff((r && r.answer) || '');
   const details = pickSources(r, answer, st.agent && st.agent.byId);
+  // 화면은 '가까운 공지'를 카드로 따로 보여 주지만 API는 출처를 비운다. 출처 없이 가까운 공지를 보여 준다고 말하지 않게 한다
+  if (!details.length && NO_SOURCE_KINDS.includes(String(r && r.kind))) answer = answer.replace('똑같은 공지는 못 찾았고, 가까운 공지를 보여 드려요.', NONE_TEXT);
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   return {
     answer,
