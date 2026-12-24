@@ -221,8 +221,8 @@ def docs_list(rows):
 COUNT_ONLY = re.compile(r"[:：]\s*(?:총\s*)?\d{1,2}\s*(?:종|가지|개|건|부)\s*$")  # '제출서류 : 5종'은 무엇을 내는지 알려 주지 않는다
 
 
-def must_lines(body, have, owners):
-    """발췌(have)에 빠진 꼭 찾는 줄(MUST)을 본문에서 하나씩 고른다. 바로 앞이 짧은 소제목이면 함께 담아 무엇에 대한 줄인지 남긴다.
+def must_lines(body, have, owners, skip=()):
+    """발췌(have)에 빠진 꼭 찾는 줄(MUST)을 본문에서 하나씩 고른다. 바로 앞이 짧은 소제목이면 함께 담아 무엇에 대한 줄인지 남긴다. skip의 줄은 보지 않는다.
     돌려주는 값은 [(본문에서의 자리, 줄), …] 묶음들. '신청서류'처럼 짧은 말은 본문 여러 곳에 있어 자리를 함께 넘긴다."""
     rows, at = [], 0
     for x in body.split("\n"):
@@ -235,7 +235,7 @@ def must_lines(body, have, owners):
             continue
         best = None
         for i, (p, t) in enumerate(rows):
-            if len(t) > MUST_LEN or not is_must(name, rx, t) or (name == "docs" and COUNT_ONLY.search(t)) or owners.get(line_key(t), (0, "", False))[2]:
+            if len(t) > MUST_LEN or line_key(t) in skip or not is_must(name, rx, t) or (name == "docs" and COUNT_ONLY.search(t)) or owners.get(line_key(t), (0, "", False))[2]:
                 continue
             before = [rows[i - 1]] if i and len(rows[i - 1][1]) <= 24 and head.search(rows[i - 1][1]) else []
             named = re.match(r"[^:：]{1,24}[:：]", t)                      # '문의처 : …'처럼 이름표로 적은 줄이 '문의사항은 …로 문의해 주시기 바랍니다'보다 먼저다
@@ -299,15 +299,60 @@ def row_groups(body):
 
 
 MONEY_RE = re.compile(r"\d\s*(?:[천백십]?\s*만|천)?\s*원(?![가-힣])|\d{1,3}(?:,\d{3})+\s*원?")
+PRIZE_ROW = re.compile(r"^[\s○●◦▶□■◆·•※*\-–>]*(?:[가-하]\s*[.)]\s*|\d{1,2}\s*[.)]\s*|[①-⑳]\s*)?"
+                       r"(총\s*장\s*상|대\s*상|최\s*우\s*수\s*[상작]?|우\s*수\s*[상작]?|장\s*려\s*[상작]?|입\s*[선상]|가\s*작|금\s*상|은\s*상|동\s*상|특\s*별\s*상|인\s*기\s*상|[1-9]\s*[등위]상?)"
+                       r"(?:\s*[(（][^)）]*[)）])?(?:\s*\d+\s*(?:명|팀|점|편|작품))?(?:\s*[(（][^)）]*[)）])?(?:\s*(?:상금|장학금|시상금))?\s*(?:[:：]|[-–]\s*(?=[\d각]))\s*\S")
+PRIZE_COUNT = re.compile(r"\d+\s*(?:명|팀|점|편|작품)|상장|상금|부상|상품|장학금|훈격|트로피|메달|기념품")
+PRIZE_WHO = re.compile(r"학생|재학|휴학|졸업|신입|편입|대학원|청년|청소년|시민|국민|교직원|이수한|누구나|[가-힣]{2}자(?![가-힣])")
+PRIZE_TOTAL = re.compile(r"^(?:합\s*계|총\s*계|계)\s*[:：]\s*\S")
+PRIZE_MAX = 190  # 상 이름 줄이 이보다 길면 싣지 않는다. 일부만 실으면 나머지 상이 없는 것처럼 읽힌다
+
+
+def prize_group(body):
+    """상 이름이 차례로 적힌 줄(대상 / 최우수상 / 우수상, 1등 / 2등)과 합계 줄. js/reader.js의 prizeRun과 같은 규칙"""
+    rows, best = body_rows(body), []
+    i = 0
+    while i < len(rows):
+        got, k, last = [], i, i
+        while k < len(rows) and k - last <= 3:
+            t = rows[k][1]
+            m = PRIZE_ROW.match(t)
+            name = re.sub(r"\s", "", m.group(1)) if m else ""
+            if m and (MONEY_RE.search(t) or (PRIZE_COUNT.search(t) and not (name == "대상" and PRIZE_WHO.search(t)))):   # '대상 : 본교 재학생'은 상 이름 줄이 아니다
+                got.append((rows[k], name))
+                last = k + 1
+            elif not got or not re.match(r"※|\*\s*(?!\S{0,6}상)", rows[k][1]):
+                break
+            k += 1
+        if len({n for _, n in got}) >= 2 and any(MONEY_RE.search(r[1]) for r, _ in got) and len(got) > len(best):
+            best = [r for r, _ in got]
+            col = re.match(r"[가-힣]{2,8}(?=\s)", re.split(r"[:：]\s*", best[-1][1], maxsplit=1)[-1])
+            for r in rows[last:last + 16]:                                  # 같은 표에 이어진 이름 다른 상(협회상, 특별 부문)과 합계 줄
+                m = re.match(r"[^:：]{2,40}?\s*[:：]\s*(\S.*)$", r[1])
+                if PRIZE_TOTAL.match(r[1]):
+                    best.append(r)
+                    break
+                if not (m and col and m.group(1).startswith(col.group(0)) and " / " in m.group(1) and MONEY_RE.search(m.group(1))):
+                    break
+                best.append(r)
+        i = max(last, i + 1)
+    return best
+
+
 FILL = bool(int(os.environ.get("KAU_FILL", "1")))
 FACT_RE = re.compile(r"\d\s*(?:명|원|점|학점|시간|시|분|매|부|회|개월|년|학년|학기|층|호|%|％|배|팀|건|주|일|위안|달러|엔|유로)(?![가-힣]{3})|\d:\d\d|(?:증명서|확인서|신청서|계획서|추천서|동의서|사본|등본|초본|조서|성적표|보고서|서약서)")
 
 
-SUB_HEAD = re.compile(r"^(?:[가-하]\s*[.)]|\d{1,2}\s*[.)]|[①-⑳■□◆◇▶●<\[【])\s*[^:：|]{2,22}$")
+SUB_HEAD = re.compile(r"^(?:[가-하]\s*[.)]|\d{1,2}\s*[.)]|[■□◆◇▶●<\[【])\s*[^:：|]{2,22}$")
+MARK_KIND = ((re.compile(r"[가-하]\s*\."), "가."), (re.compile(r"[가-하]\s*\)"), "가)"), (re.compile(r"\d{1,2}\s*\."), "1."), (re.compile(r"\d{1,2}\s*\)"), "1)"))
 OWN_LABEL = re.compile(r"^((?:제출|신청|접수|구비|지원|필요|응모)\s?(?:서류|방법|처|기간|기한|자료|대상)|장\s?소|일\s?시|대\s?상|방\s?법)\s*[:：]\s*\S")
 ITEM_NO = re.compile(r"^(?:[①-⑳]|\d{1,2}\s*[.)]|[가-하]\s*[.)])\s*")
 FULL_DATE = re.compile(r"(20\d\d)\s*[.년]\s*(\d{1,2})\s*[.월]\s*(\d{1,2})")
 DOES = re.compile(r"제출|접수|신청|작성|응모")
+
+
+def mark_kind(t):
+    return next((k for rx, k in MARK_KIND if rx.match(t)), t[:1] if not t[:1].isalnum() else "")
 
 
 def line_key(t):
@@ -325,13 +370,16 @@ def body_rows(body):
 
 def owned_lines(body, today):
     """같은 이름표가 묶음마다 따로 적힌 글(가. 사전신청의 제출서류, 나. 예선 제출의 제출서류)에서 줄 → (소제목 자리, 소제목, 그 묶음의 날짜가 모두 지났는가).
-    소제목 없이 줄만 실으면 다른 묶음의 답으로 읽힌다"""
-    cur, by, last = None, collections.defaultdict(list), {}
-    for p, t in body_rows(body):
+    소제목 없이 줄만 실으면 다른 묶음의 답으로 읽힌다. 이름표가 조금 달라도(신청방법과 제출방법) 한 묶음은 끝나고 한 묶음은 남았으면 같이 본다"""
+    cur, by, kin, last = None, collections.defaultdict(list), collections.defaultdict(list), {}
+    rows = body_rows(body)
+    for i, (p, t) in enumerate(rows):
         m = OWN_LABEL.match(ITEM_NO.sub("", BULLET_HEAD.sub("", t)))
         if m:
-            by[re.sub(r"\s", "", m.group(1))].append((cur, t))
-        elif SUB_HEAD.match(t):
+            name = re.sub(r"\s", "", m.group(1))
+            by[name].append((cur, t))
+            kin[re.sub(r"^(?:제출|신청|접수|구비|지원|필요|응모)(?=.)", "", name).replace("처", "방법")].append((cur, t))
+        elif SUB_HEAD.match(t) and i + 1 < len(rows) and mark_kind(rows[i + 1][1]) != mark_kind(t):   # 바로 뒤가 같은 꼴이면 소제목이 아니라 목록의 한 줄이다
             cur = (p, t)
         for x in FULL_DATE.findall(t):
             last[cur] = max(last.get(cur, ""), "%s-%02d-%02d" % (x[0], int(x[1]), int(x[2])))
@@ -342,10 +390,15 @@ def owned_lines(body, today):
         rows = [(h, t) for h, t in rows if n[said(t)] == 1]                       # 위에서 한 말을 표나 일정에서 되풀이한 줄은 어느 묶음의 것인지 밝힐 까닭이 없다
         if len({h for h, _ in rows}) < 2:
             continue
-        left = any(h and today and last.get(h, "") >= today for h, _ in rows)      # 날짜가 아직 남은 묶음이 있을 때만 끝난 묶음을 가린다
         for h, t in rows:
             if h:
-                out[line_key(t)] = (h[0], BULLET_HEAD.sub("", h[1]), left and "" < last.get(h, "") < today)
+                out[line_key(t)] = (h[0], BULLET_HEAD.sub("", h[1]), False)
+    for rows in kin.values():
+        live = any(h and today and last.get(h, "") >= today for h, _ in rows)      # 날짜가 아직 남은 묶음이 있을 때만 끝난 묶음을 가린다
+        if live and any(h and "" < last.get(h, "") < today for h, _ in rows):
+            for h, t in rows:
+                if h and last.get(h):
+                    out[line_key(t)] = (h[0], BULLET_HEAD.sub("", h[1]), last[h] < today)
     return out
 
 
@@ -368,12 +421,15 @@ def make_excerpt(d, cands, budget, values=None, today=""):
     stage = next_stage(d, mask_contacts(d["body"]), today)
     stage = [stage] if stage else []
     got = pick_lines(d, cands, budget, values, stage, today)
-    have = got[0].split("\n")
-    more = must_lines(mask_contacts(d["body"]), have, owned_lines(mask_contacts(d["body"]), today))
+    body = mask_contacts(d["body"])
+    prize = {line_key(t) for _, t in prize_group(body)}      # '대상 : 1팀, 상금 200만원'은 상 이름이다. 누가 되는지 적은 줄로 치지 않는다
+    have = [t for t in got[0].split("\n") if line_key(t) not in prize]
+    more = must_lines(body, have, owned_lines(body, today), prize)
     if not more:
         return got
     keep = [[(None, t)] for t in have if any(is_must(name, rx, t) for name, rx, _ in MUST)]  # 이미 담긴 줄은 밀려나지 않게 함께 앞세운다
-    return pick_lines(d, cands, budget, values, stage + keep + more, today)
+    rows = [(p, BULLET_HEAD.sub("", t)) for p, t in prize_group(body)][:1]     # 상 이름 줄은 이미 담긴 꼭 찾는 줄 다음, 빠졌던 줄보다 앞에 둔다
+    return pick_lines(d, cands, budget, values, stage + keep + ([rows] if rows else []) + more, today)
 
 
 PLAIN_HEAD = re.compile(r"(?:기타|유의|참고|주의|안내|협조|알림)\s*사항$|(?:^|[\s.)])(?:기타|비고|내용|다\s*음|아\s*래)\s*[-:]?$")  # 무엇에 대한 줄인지 알려 주지 않는 소제목
@@ -404,6 +460,14 @@ def pick_lines(d, cands, budget, values, first, today=""):
     joined = joined_heads(body)
     tables = row_groups(body)
     owners = owned_lines(body, today)
+    prize = [(p, BULLET_HEAD.sub("", t)) for p, t in prize_group(body)]
+    prize_at = {line_key(t) for _, t in prize}
+
+    def prize_rest(extra=0):
+        """아직 안 실은 상 이름 줄. 다 싣지 못하면 None"""
+        rest = [(p, x) for p, x in prize if line_key(x) not in seen]
+        need = sum(len(x) + 1 for _, x in rest)
+        return None if need > PRIZE_MAX or used + extra + need > budget else rest
 
     def add(t, force=False, pos=None):
         nonlocal used
@@ -414,6 +478,12 @@ def pick_lines(d, cands, budget, values, first, today=""):
         pair = joined.get(key)
         if pair:  # 근거 문장은 '2. 교환 방법'과 다음 줄을 한 줄로 이어 준다. 원문처럼 소제목과 값을 따로 실어야 읽는 쪽이 이름표를 알아본다
             fresh = [(p, x) for p, x in pair if re.sub(r"\s+", "", x) not in seen and not same_title(x, title)]
+            if any(line_key(x) in prize_at for _, x in fresh):
+                fresh = [(p, x) for p, x in fresh if line_key(x) not in prize_at]
+                rest = prize_rest(sum(len(x) + 1 for _, x in fresh))
+                if rest is None:
+                    return False
+                fresh += rest
             if not force and used + sum(len(x) + 1 for _, x in fresh) > budget:
                 return False
             for p, x in fresh:
@@ -421,6 +491,13 @@ def pick_lines(d, cands, budget, values, first, today=""):
             return True
         if not force and later is not None and is_greeting(t):
             later.append((t, pos))
+            return True
+        if key in prize_at and not force:                   # 상 이름 줄은 모두 싣거나 하나도 싣지 않는다
+            rest = prize_rest()
+            if rest is None:
+                return False
+            for p, x in rest:
+                add(x, True, p)
             return True
         if key in owners and not force:
             hp, ht, gone = owners[key]
@@ -475,6 +552,8 @@ def pick_lines(d, cands, budget, values, first, today=""):
         if used + sum(len(t) + 1 for _, t in grp) <= budget:
             for p, t in grp:
                 add(t, pos=p)
+    if prize:
+        add(prize[0][1], pos=prize[0][0])                    # 상금은 대회 공지에서 많이 묻는 값이다. 자리가 있으면 통째로 먼저 싣는다
     add_values()  # 구간 줄 다음, 근거 줄보다 먼저(종류별 1위 줄 뒤에 담는 쪽보다 시험 문항에서 나았다)
     # 질문 종류(날짜·방법·대상·문의·장소·혜택)마다 1위 줄을 먼저 고르게 담고(rank0), 남는 예산은 여러 질문 조합에서 자주 뽑힌 줄 순서로 채운다
     order = ("when", "how", "who", "contact", "where", "benefit")

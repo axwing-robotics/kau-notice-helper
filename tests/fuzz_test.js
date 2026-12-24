@@ -142,7 +142,8 @@ function cardInv(c, today, hm, ctx, q) {
   if (s.state === 'upcoming' && p && p.start && dnum(p.start) <= dnum(today)) fail('신청 예정인데 시작일이 오늘 이전', `${p.start} <= ${today}`, repro);
   // 표시된 날짜 글자: 요일이 실제 요일이고 끝·시작 날짜가 구간과 같다
   if (c.period && p && c.period.text && s.state !== 'result') {
-    for (const k of ['start', 'end']) if (p[k] && !c.period.text.includes(dayText(p[k], today))) fail('기간 글자의 날짜·요일이 구간과 다름', `${k} ${p[k]} 기대 "${dayText(p[k], today)}" 실제 "${c.period.text}"`, repro);
+    // 끝나는 날의 해는 시작한 날과 다를 때만 적는다. 시작한 날이 없으면 기준일과 견준다
+    for (const k of ['start', 'end']) { const want = p[k] && dayText(p[k], k === 'end' && p.start ? p.start : today); if (want && !c.period.text.includes(want)) fail('기간 글자의 날짜·요일이 구간과 다름', `${k} ${p[k]} 기대 "${want}" 실제 "${c.period.text}"`, repro); }
   }
   if (c.period && !p && s.state !== 'result') fail('상태에 구간이 없는데 기간 글자가 있음', `${s.state} ${c.period.text}`, repro);
   if (!Array.isArray(c.flags) || c.flags.some(f => typeof f !== 'string' || !f)) fail('flags 형식 이상', JSON.stringify(c.flags), repro);

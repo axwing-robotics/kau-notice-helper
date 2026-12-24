@@ -355,6 +355,7 @@ const LOST = {
   제출처: '제출처는',
   장소: '장소는',
   혜택: '금액은',
+  상금: '상금은',
   비용: '비용은',
   인원: '인원은',
   학점: '학점 제한은',
@@ -371,6 +372,7 @@ function answerHtml(q, parts, one, quote, d) {
   const rounds = one && d ? roundPeriods(d.periods) : null,
     num = q.match(/(\d{1,2})\s*(?:회차|차)(?!원|시|량)/);
   let asked = got.asked;
+  if (one && mergeSaidDate(head, rows)) asked = Math.max(asked, 1);
   // 'n차'를 물으면 그 회차의 기간을 먼저, 기간만 물으면 회차별 기간을 함께 보여 준다
   if (rounds) {
     const hit = num && rounds.list.find(x => x.n === +num[1]);

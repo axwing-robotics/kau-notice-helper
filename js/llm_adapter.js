@@ -130,6 +130,9 @@
       else { mo = +m[11]; d = +m[12]; }
       if (!validMD(mo, d)) continue;
       const rec = { y, m: mo, d, start: m.index, end: m.index + m[0].length, key: mo + '-' + d };
+      // '2026년 8월 3일(월) 09:00 ~ 8월 17일(월)'처럼 범위 끝에 해를 적지 않으면 시작한 해로 본다(달이 거꾸로면 이듬해)
+      const prev = out[out.length - 1], py = prev && (prev.y || prev.yi);
+      if (!y && py && /^\s*(?:\([월화수목금토일]\))?\s*(?:\d{1,2}:\d{2})?\s*[~\-–∼]\s*$/.test(t.slice(prev.end, rec.start))) rec.yi = py + (mo * 40 + d < prev.m * 40 + prev.d ? 1 : 0);
       out.push(rec);
       // '5월 8일(금) ~ 12일'처럼 뒤에 '일'만 오는 범위 끝은 같은 달로 본다
       const tail = t.slice(rec.end).match(/^\s*(?:\([월화수목금토일]\))?\s*[~\-–∼]\s*(\d{1,2})\s*일/);
@@ -244,7 +247,7 @@
     for (const a of sA) if (!poolAmt.has(a.v)) return { ok: false, why: '근거에 없는 금액' };
     // 날짜: 5월 8일 = 5/8 = 05.08 = 2026-05-08 로 맞춰 근거에 있는 날짜인지 본다
     const evD = datesOf(pool), evKeys = new Set(evD.map(d => d.key));
-    const evYear = new Map(); for (const d of evD) if (d.y) { if (!evYear.has(d.key)) evYear.set(d.key, new Set()); evYear.get(d.key).add(d.y); }
+    const evYear = new Map(); for (const d of evD) if (d.y || d.yi) { if (!evYear.has(d.key)) evYear.set(d.key, new Set()); evYear.get(d.key).add(d.y || d.yi); }
     const asYear = +(String(ans.asOf || '').slice(0, 4)) || 0;
     const poolYears = new Set((pool.match(/20\d\d/g) || []).map(Number));
     const sD = datesOf(body);
@@ -254,7 +257,7 @@
       if (d.y && evYear.has(d.key) && !evYear.get(d.key).has(d.y)) return { ok: false, why: '근거와 다른 연도: ' + d.y };
       const wd = body.slice(d.end).match(/^\s*\(\s*([월화수목금토일])\s*\)|^\s*([월화수목금토일])요일/);
       if (wd && !d.inherited) {
-        const yy = d.y || (evYear.has(d.key) ? [...evYear.get(d.key)][0] : asYear);
+        const yy = d.y || d.yi || (evYear.has(d.key) ? [...evYear.get(d.key)][0] : asYear);
         if (yy && wdOf(yy, d.m, d.d) !== (wd[1] || wd[2])) return { ok: false, why: '요일이 맞지 않음' };
       }
     }

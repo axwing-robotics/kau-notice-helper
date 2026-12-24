@@ -187,7 +187,7 @@
     { key: 'dow', q: /요일/, label: /요일|시간/, line: /매주|[월화수목금토일]요일|[월화수목금토일]\s*[,·ㆍ\/]\s*[월화수목금토일](?![가-힣])/, lineW: 2.0 },
     { key: 'clock', q: /몇\s*시|시간|시각/, label: /시간|일시/, line: /\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*시(?!간)/, lineW: 1.0 },
     { key: 'how', q: /어떻게|어떡해|방법|절차|하려면\s*(?:어떻게|어떡|뭘|뭐|무엇|무얼)|뭐부터|인터넷으로|온라인으로|메일\s*주소|어디(?:서|에서|로|에|다)\s*(?:신청|접수|제출|지원|내|해|하|보내|넣)/, label: /방법|절차|접수처|제출처|신청처|경로|시스템|(?:제출|접수|신청)\s*장소/, line: /방법|절차|제출|접수|이메일|메일|방문|온라인|시스템|홈페이지|구글\s*폼|링크|https?:|전화|유선|사무실|QR/, lineW: 0.5 },
-    { key: 'who', q: /대상(?!\s*(?:상금|수상|팀|작품)|(?:은|이)\s*(?:얼마|몇))|자격|누가|누구|조건|요건|(?:성적|평점|선발|지원|신청|참가)\s*기준|도\s*(?:돼|되나|되는|참가|신청|지원|가능)|해당/, label: /(?:대상|자격|요건|조건|기준)자?\s*(?:[(（][^)）]*[)）])?\s*$|^(?:지원|신청|참가|참여|모집|선발|응모|교육|수혜|장학|이수|수강)\s*(?:대상|자격)/, line: /대상|자격|재학생|휴학생|학년|이상|이하|제외|불가/, lineW: 0.5 },
+    { key: 'who', q: /대상(?!\s*(?:상금|시상|수상|타면|받으면|팀|작품)|(?:은|이)\s*(?:얼마|몇))|자격|누가|누구|조건|요건|(?:성적|평점|선발|지원|신청|참가)\s*기준|도\s*(?:돼|되나|되는|참가|신청|지원|가능)|해당/, label: /(?:대상|자격|요건|조건|기준)자?\s*(?:[(（][^)）]*[)）])?\s*$|^(?:지원|신청|참가|참여|모집|선발|응모|교육|수혜|장학|이수|수강)\s*(?:대상|자격)/, line: /대상|자격|재학생|휴학생|학년|이상|이하|제외|불가/, lineW: 0.5 },
     { key: 'where', q: /어디서|어디에서|어디야|장소|위치|몇\s*호|어디로|어디에|어디(?=\s|$|\?)/, label: /장소|위치|제출처|접수처|반납/, line: /장소|위치|\d+\s*호|센터|강당|홀|회관|\d\s*층/, lineW: 0.8 },
     { key: 'docs', q: /서류|제출물|준비물|양식|(?:뭐|뭘|무엇을?|무얼)\s*(?:어디[가-힣]*\s*)?(?:내|제출|준비|챙|가져|들고)|필요한/, label: /서류|제출물|준비물|양식|제출\s*자료|구비/, line: /서류|신청서|증명서|사본|계획서|동의서|양식|보고서|서약서|전역증|초본|등본/, lineW: 1.0 },
     { key: 'limit', q: /최대|최소|한도|상한|하한|제한|몇\s*[가-힣]{0,3}\s*(?:까지|이상|이하|이내)|얼마\s*까지/, label: /최대|최소|한도|제한/, line: /최대|최소|까지|이상|이하|이내|한도/, lineW: 0.6 },
@@ -206,6 +206,16 @@
   const R_PAY_Q = /(?:수강료|등록금|수업료|학비|회비|참가비|응시료|생활관비|기숙사비|관비|비용|대금|(?<![가-힣])돈)[^.?!]{0,14}?(?:(?<![가-힣])내(?:야|나요|요|는|면|려면|고|지|니|라|도|기|(?=\s*(?:[?？!.]|$)))|낼|납부|납입|입금)/;
   /* 돈이 들어오는 때를 묻는 말: '장학금 언제 들어와', '근로장학금 언제 나와' */
   const R_PAYOUT_Q = /(?:장학금|장학|지원금|보조금|상금|월급|급여|시급|인건비|근로비|알바비|환급금)(?:은|이|는)?\s*(?:언제|며칠|몇\s*일)[^.?!]{0,8}?(들어(?:와|오|옴|왔|온)[가-힣]{0,3}|나(?:와|오나|옴|올)[가-힣]{0,3}|입금[가-힣]{0,3}|받아[가-힣]{0,2}|줘[가-힣]{0,2})/;
+  /* 상으로 무엇을 주는지 묻는 말: '상금 얼마야', '시상 내역', '1등 하면 뭐 줘' */
+  const R_PRIZE_Q = /상금|포상(?!\s*휴가)|시상\s*(?:내역|내용|규모|품|금)|상품\s*(?:은|이|도)?\s*(?:뭐|얼마|있)|(?:수상|입상|우승|[1-9]\s*등)(?:을|를)?\s*(?:하면|시)\s*(?:뭐|뭘|얼마|무엇)|(?:최우수상|우수상|장려상|금상|은상|동상|특별상)(?:은|이)?\s*(?:얼마|뭐)/;
+  const R_PRIZE_GROUP = /^(?:상금|시상금?|시상내역|시상규모|시상내용|내역|규모|포상금?|상품|수상|입상|우승)$/;
+  const R_PRIZE_WORD = /상금|시상|포상|부상(?=[\s:：]|$)|상장|상품권|장학금/;
+  const R_PRIZE_MONEY = /\d[\d,.]*\s*(?:만|천|백|억)?\s*원|\d{1,3}(?:,\d{3})+|상품권/;
+  const R_PRIZE_COUNT = /\d+\s*(?:명|팀|점|편|작품)|상장|상금|부상|상품|장학금|훈격|트로피|메달|기념품/;
+  const R_PRIZE_WHO = /학생|재학|휴학|졸업|신입|편입|대학원|청년|청소년|시민|국민|교직원|이수한|누구나|[가-힣]{2}자(?![가-힣])/;
+  const PRIZE_NAME = '(?:총\\s*장\\s*상|대\\s*상|최\\s*우\\s*수\\s*[상작]?|우\\s*수\\s*[상작]?|장\\s*려\\s*[상작]?|입\\s*[선상]|가\\s*작|금\\s*상|은\\s*상|동\\s*상|특\\s*별\\s*상|인\\s*기\\s*상|[1-9]\\s*[등위]상?)';
+  const R_PRIZE_LEAD = /^[\s○●◦▶□■◆·•※*⁕\-–>]*(?:[가-하]\s*[.)]\s*|\d{1,2}\s*[.)]\s*|[①-⑳]\s*)?/;
+  const R_PRIZE_ROW = new RegExp('^(' + PRIZE_NAME + ')((?:\\s*[(（][^)）]*[)）])?(?:\\s*\\d+\\s*(?:명|팀|점|편|작품))?(?:\\s*[(（][^)）]*[)）])?(?:\\s*(?:상금|장학금|시상금))?)\\s*(?:[:：]\\s*|[-–]\\s*(?=[\\d각]))(\\S.*)$');
   const R_PAY_ONLY = /^(?:장학금?|지원금|보조금|상금|월급|급여|시급|지급|입금)$/;
   const asksWhen = facets => facets.some(f => f.key === 'when');
   const R_HOWMUCH_Q = /얼마|금액|가격|유료|무료|공짜|몇\s*(?:만\s*|천\s*)?원/;
@@ -436,7 +446,14 @@
     // 묶음마다 질문에서 그 묶음을 만든 낱말(엔진이 동의어로 묶은 것)
     const saidOf = new Map();
     for (const g of (U.groups || [])) { if (!g || g.bonus || !Array.isArray(g.said)) continue; for (const s0 of g.said) { const s = flat(s0); if (s.length < 2) continue; let L = saidOf.get(s); if (!L) saidOf.set(s, L = []); for (const [t, w] of (g.terms || [])) if ((+w || 0) >= 0.6) L.push(flat(t)); } }
-    return { U, P, facets, groups, tails, words, extraAsk, submitPlace: !!submitM, payQ: payQ || /등록금/.test(q), payHow: payQ && !asksWhen(facets), payout: !!payout, tterms, statusQ, consequenceQ, saidOf, qFlat: flat(env.askQ || q), scheduleQ: /일정|스케줄/.test(q), applyQ: R_APPLY_Q.test(q), leadQ: R_LEAD_Q.test(q), ys: yearSemOf(q), board: P.board || '' };
+    // 상금을 물었으면 상금은 찾는 값이다. 주제 낱말이 따로 있으면 제목에 '상금'이 적힌 다른 글로 끌려가지 않게 공지를 고르는 데서 뺀다
+    const prizeQ = !payout && R_PRIZE_Q.test(q);
+    if (prizeQ) {
+      if (!facets.some(f => f.key === 'cost')) facets = facets.concat(FACETS.find(f => f.key === 'cost'));
+      const rest = groups.filter(g => !R_PRIZE_GROUP.test(g.label));
+      if (rest.length < groups.length && rest.some(g => g.said && g.known && !g.aux) && !(P && (P.list || P.time))) groups.splice(0, groups.length, ...rest);
+    }
+    return { U, P, prizeQ, facets, groups, tails, words, extraAsk, submitPlace: !!submitM, payQ: payQ || /등록금/.test(q), payHow: payQ && !asksWhen(facets), payout: !!payout, tterms, statusQ, consequenceQ, saidOf, qFlat: flat(env.askQ || q), scheduleQ: /일정|스케줄/.test(q), applyQ: R_APPLY_Q.test(q), leadQ: R_LEAD_Q.test(q), ys: yearSemOf(q), board: P.board || '' };
   }
 
   // ───────── 고르기 ─────────
@@ -546,9 +563,10 @@
     // 날짜를 물었고, 물은 말 그대로를 이름으로 단 날짜 줄이 이 글에 있으면 그 글이 답을 가진 글이다
     if (an.facets.some(f => f.key === 'when') && Array.isArray(d.per) && d.per.length) {
       if (env.stageW === undefined) env.stageW = stageWords(env);
-      const same = env.stageW ? d.per.filter(p => p && p.lc && p.label && (p.start || p.end) && env.stageW.exact(p.label)) : [];
+      const same = env.stageW ? d.per.filter(p => p && p.lc && p.label && (p.start || p.end) && env.stageW.exact(p.label, env.info.tAll.get(d.id) || '')) : [];
       if (same.length) a += same.some(p => (p.end || p.start) >= env.today) ? 0.22 : 0.1;   // 아직 오지 않은 날짜를 먼저
     }
+    if (an.prizeQ) a += prizeOf(d) ? 0.12 : /상금|시상(?!식)|포상/.test(d.body || '') ? 0.06 : 0;   // 상금을 물었으면 상금이 적힌 글이 답을 가진 글이다
     if (an.leadQ && R_LEAD_A.test(d.body || '')) a += 0.05;                       // 앞선 날수를 물었으면 그 날수를 적은 글이 답을 가진 글이다
     sc.stAdj = a;
     finish(an, sc);
@@ -591,7 +609,7 @@
       const next = [];
       if (env.stageW) for (const d of env.agent.docs || byId.values()) {
         if (!d || !d.hb || !d.per || d.date > env.today || env.T - dnumOf(d.date) > 200) continue;
-        if (d.per.some(p => p && p.lc && p.label && (p.end || p.start || '') >= env.today && env.stageW.exact(p.label))) { add(d.id, 0); next.push(d.id); }
+        if (d.per.some(p => p && p.lc && p.label && (p.end || p.start || '') >= env.today && env.stageW.exact(p.label, env.info.tAll.get(d.id) || ''))) { add(d.id, 0); next.push(d.id); }
       }
       // 그런 날짜가 남은 공지가 하나뿐이면(게시판만 다른 같은 글은 하나로 친다) 그 공지를 물은 것이다: '예선 결과 발표 언제야'
       const alone = ids => (ids.length && new Set(ids.map(id => env.info.tAll.get(id))).size === 1 ? new Set(ids) : null);
@@ -756,10 +774,12 @@
     return { lv, label, value, note, head: lv <= 2 && !!label && !value, kind: 'item', sym: (m && lv >= 3 && lv < 5) ? symOf(m[0]) : '', hd: false };
   }
   /* 이미지에서 읽은 글(d.ocr)에 섞인 깨진 줄: 짧고, 날짜나 금액이 없고, 제목들에 쓰인 어떤 낱말도 들어 있지 않은 줄 */
+  const R_FORM_WORD = /문의|연락처|장소|일시|시간|기간|대상|자격|방법|절차|서류|목적|배경|혜택|접수|제출|신청|주최|주관|후원|임기|분량|상금|교시/;
   function isOcrJunk(s, info) {
     if (s.length > 22) return false;
     if (/[ㄱ-ㅎㅏ-ㅣ]/.test(s)) return true;
-    if (/\d{1,2}\s*[.\/월]\s*\d{1,2}|\d[\d,]*\s*(?:원|명|학점|회차?|일간|시간|%)/.test(s) && !/[|]/.test(s)) return false;
+    if (/\d{1,2}\s*[.\/월]\s*\d{1,2}|(?<!\d)\d{1,2}:\d{2}(?!\d)|\d[\d,]*\s*(?:[만천백억]\s*)?(?:원|명|학점|회차?|일간|시간|%)|[A-Za-z0-9._-]{2,}@[A-Za-z0-9-]+\./.test(s) && !/[|]/.test(s)) return false;
+    if (R_FORM_WORD.test(s)) return false;                             // '7. 문의처', '임기 : 위촉일로부터 2년'처럼 안내문에 늘 쓰는 이름이 또렷이 읽힌 줄
     const runs = s.match(/[가-힣]{2,}/g) || [];
     for (const r of runs) for (let a = 0; a < r.length - 1; a++) for (let n = 2; n <= 6 && a + n <= r.length; n++) if ((info.vocabDf.get(r.slice(a, a + n)) || 0) >= 2) return false;
     return true;
@@ -898,6 +918,8 @@
   }
   /* 새 항목이 시작하는 줄: '14:00 ~' 다음 줄이 '나. 장 소 : 강의동 102호'이면 앞줄에 이어진 것이 아니다 */
   const R_NEW_ITEM = /^(?:[가-하]\s*[.)]\s*[가-힣]|\d{1,2}\s*[.)]\s*[가-힣A-Za-z]|[①-⑳○●◦◎▶▷►■□◆◇※☞]\s*\S|[·•ㆍ\-]\s*[가-힣]{2,8}\s*[:：])/;
+  /* 낼 것을 한 줄에 늘어놓은 글('보고서, 서약서 및 발표영상 제출'). 이런 줄을 보여 주면서 서류를 못 찾았다고 하지 않는다 */
+  const R_PAPER_LIST = /(?:신청서|신청원|지원서|보고서|계획서|서약서|동의서|증명서|추천서|확인서|소개서|이력서|사본|등본|초본|성적표|영상|소스\s?코드|발표\s?자료)[^.\n,]{0,12}(?:,|\s및|[와과]\s|·)[^.\n]{1,60}(?:제출|첨부|업로드)/;
   /* 몇 가지인지만 적었거나 아래를 보라고만 한 값: '5종', '총 3가지', '아래 중 하나에 해당하는 자' */
   const R_COUNT_ONLY = /^(?:총\s*)?(?:\d{1,2}|한|두|세|네|다섯)\s*(?:종|가지|개|건|부|항목)$|^(?:아래|다음|하기)(?:의|와)?\s[^.:]{1,24}$/;
   function parseBody(doc, info) {
@@ -1234,6 +1256,65 @@
     return { strong, weak };
   }
 
+  /* 상 이름이 차례로 적힌 줄(대상 / 최우수상 / 우수상, 1등 / 2등)과 그 금액. '대상 : 재학생'처럼 신청 대상을 적은 줄은 아니다 */
+  function prizeRun(lines) {
+    const bare = s => String(s || '').replace(R_PRIZE_LEAD, '').trim();
+    const isNote = s => /^\s*(?:※|\*\s*(?!\S{0,6}상)|⁕)/.test(s);
+    const real = m => R_PRIZE_MONEY.test(m[2] + ' ' + m[3]) || (R_PRIZE_COUNT.test(m[2] + ' ' + m[3]) && !(/^대\s*상$/.test(m[1]) && R_PRIZE_WHO.test(m[3])));
+    const rowOf = s => { const m = R_PRIZE_ROW.exec(bare(s)); return m && real(m) ? { name: m[1].replace(/\s+/g, ''), head: (m[1].replace(/\s+/g, '') + m[2]).replace(/\s+/g, ' ').trim(), val: m[3].trim() } : null; };
+    let best = null;
+    for (let i = 0; i < lines.length; i++) {
+      const rows = [], notes = [];
+      let j = i;
+      for (let k = i; k < lines.length && k - j <= 3; k++) {            // 상 이름 줄 사이에 낀 '※ 시상 내역은 변경될 수 있음' 같은 줄은 건너뛴다
+        const r = rowOf(lines[k]);
+        if (r) { rows.push(r); j = k + 1; } else if (!rows.length || !isNote(lines[k])) break;
+      }
+      for (let k = i; k < Math.min(lines.length, j + 1); k++) if (isNote(lines[k]) && !rowOf(lines[k]) && lines[k].length <= 70 && /(?:상|시상|규모|내역|인원).*(?:변경|변동|조정)/.test(lines[k])) notes.push(lines[k].trim());
+      if (rows.length >= 2 && new Set(rows.map(r => r.name)).size >= 2 && rows.some(r => R_PRIZE_MONEY.test(r.head + ' ' + r.val))) {
+        // 같은 표에 이어진 이름 다른 상(협회상, 특별 부문)과 합계 줄도 함께 읽는다
+        const col = (rows[rows.length - 1].val.match(/^[가-힣]{2,8}(?=\s)/) || [''])[0], n0 = rows.length;
+        for (; j < lines.length && rows.length < n0 + 16; j++) {
+          const m = /^([^:：]{2,40}?)\s*[:：]\s*(\S.*)$/.exec(bare(lines[j]));
+          if (!m) break;
+          const total = /^(?:합\s*계|총\s*계|계)$/.test(m[1]);
+          if (!total && !(col && m[2].startsWith(col) && m[2].includes(' / ') && R_PRIZE_MONEY.test(m[2]))) break;
+          rows.push({ name: total ? '합계' : m[1].trim(), head: total ? '합계' : m[1].trim(), val: m[2].trim() });
+          if (total) { j++; break; }
+        }
+        // 바로 위에 적힌 총액('총 시상금 : 2,900만원', '시상(총 9팀, 310만원)')
+        let s = i, total = '';
+        const up = i > 0 ? bare(lines[i - 1]) : '';
+        if (up.length <= 60 && /시상|상금/.test(up) && R_PRIZE_MONEY.test(up) && !rowOf(up)) { total = up; s = i - 1; }
+        if (!best || rows.length > best.rows.length) best = { s, e: j, rows, total, note: notes[0] || '' };
+      }
+      if (j > i) i = j - 1;
+    }
+    return best;
+  }
+  const prizeMemo = new WeakMap();
+  const prizeOf = d => { let v = prizeMemo.get(d); if (v === undefined) { v = prizeRun(String(d.body || '').split('\n')); prizeMemo.set(d, v); } return v; };
+  /* 질문이 짚은 상('우수상은 얼마야', '1등 상금') */
+  const PRIZE_SAID = [[/총장상/, /^총장상/], [/최우수상/, /^최우수/], [/(?<!최)우수상/, /^우수/], [/장려상/, /^장려/], [/대상\s*(?:상금|타면|받으면|하면)|대상(?:은|이)\s*(?:얼마|뭐)/, /^대상/], [/(?<!상)금상/, /^금상/], [/은상/, /^은상/], [/동상/, /^동상/], [/특별상/, /^특별상/], [/입선/, /^입선/], [/가작/, /^가작/]];
+  function prizeText(run, rawQ) {
+    const q = String(rawQ || '').replace(/\s+/g, ' ');
+    const want = PRIZE_SAID.filter(([a]) => a.test(q)).map(([, b]) => b);
+    const nth = q.match(/([1-9])\s*등/);
+    if (nth) want.push(new RegExp('^' + nth[1] + '[등위]'));
+    let rows = want.length ? run.rows.filter(r => want.some(b => b.test(r.name))) : run.rows;
+    const all = !rows.length || rows.length === run.rows.length;
+    if (all) rows = run.rows;
+    const one = s => String(s).replace(/(?:\s+\/)+\s+/g, ', ').replace(/\s+/g, ' ').trim();
+    const tot = all && run.total ? [one(run.total.replace(/\s*[:：]\s*/, ': '))] : [];
+    const out = [];
+    for (let i = 0, j; i < rows.length; i = j) {                      // 이름만 다르고 값이 같은 줄이 셋 이상 이어지면 한 줄로 묶는다
+      for (j = i + 1; j < rows.length && one(rows[j].val) === one(rows[i].val); j++);
+      if (j - i < 3) j = i + 1;
+      out.push(rows[i].head.replace(/\s+(?=[)）])/g, '') + (j - i > 1 ? ' 외 ' + (j - i - 1) + '개, 각각' : '') + ': ' + one(rows[i].val));
+    }
+    return tot.concat(out, all && run.note ? [run.note.replace(/^\s*[※*⁕]+\s*/, '※ ')] : []).join(' / ');
+  }
+
   /* 질문과 맞는 본문 항목을 고른다.
    * 항목마다 어떤 질문 낱말, 질문 종류와 맞았는지를 적어 두고, 두 번째 항목부터는 아직 답하지 못한 것을 새로 덮는 항목만 고른다. */
   /* 값(수, 양, 돈)을 묻는 질문 종류 */
@@ -1391,6 +1472,20 @@
     const smallGroup = it => !!it.label && !it.hd && (it.end - it.i) <= 8 && blockLen(it) <= 330;
     const picked = [], seenText = new Set(), covered = new Set();
     let used = 0, first = 0;
+    // 상금을 물었고 상 이름이 차례로 적혀 있으면 그 줄들을 빠짐없이 한 묶음으로 보여 준다
+    const run = an.prizeQ ? prizeRun(parsed.lines) : null;
+    if (run) {
+      const it = { kind: 'item', label: '시상 내역', value: '', i: run.s, end: run.e, bodyStart: run.s, rows: run.rows.length, parent: null };
+      const text = prizeText(run, env.rawQ);
+      picked.push({ it, text, v: 9, keys: ['f:cost'], front: true, labs: ['f:cost'], label0: it.label });
+      covered.add('f:cost'); covered.add('f:benefit');
+      for (const t of ask.strong) if (/상금|시상|포상|상품|대상|우수상|장려상|[1-9]등/.test(t)) covered.add('t:' + t);
+      used = text.length; first = 2.5;
+      for (let i = scored.length - 1; i >= 0; i--) {                  // 상 이름 줄과 겹치거나, 상금 말고는 물은 것에 답하지 않는 항목은 뺀다
+        const y = scored[i].it;
+        if ((y.i < run.e && run.s < y.end) || R_PRIZE_ROW.test(String(y.label || '') + ' : 0') || !scored[i].why.some(w => w.sure && !covered.has(w.k))) scored.splice(i, 1);
+      }
+    }
     const pool = scored.slice(0, 40);
     const maxPick = (an.facets.length + ask.strong.length) >= 4 ? 4 : 3;
     while (picked.length < maxPick && pool.length) {
@@ -1615,6 +1710,8 @@
    * 다른 말이 붙은 이름표('본선 제출')만 있으면 찾지 못한 것으로 보고 원래 고른 구간을 쓴다. */
   const R_STAGE_PARTICLE = /(?:은|는|이|가|을|를|의|에서|에|도|만|으로|로|까지|부터|이야|야|인가요|인지|요)$/;
   const R_STAGE_SKIP = /^(?:언제|날짜|일정|기간|기한|마감|시작|종료|며칠|알려|어떻게|뭐|무슨|몇|지금|현재|오늘|내일|올해|이번|신청|접수|모집|지원|참가|안내|공지|공고)/;
+  /* 날짜를 묻는 말의 풀이말('언제 나와', '언제 떠'): 이름표에 적힐 말이 아니다 */
+  const R_STAGE_VERB = /^(?:나(?:와|오나|오는지|오지|옴|올까|온대|왔어)|뜨(?:나|는지|지)|떠|열려|열리(?:나|는지|지)|해|하(?:나|는지|지)|돼|되(?:나|는지|지)|있어|있(?:나|는지|지)|시작(?:해|하나|하는지)|끝나|끝나는지|궁금해|궁금한데)(?:요|죠|유)?$/;
   const R_DATE_IN = /\d{1,2}\s*[.\/월]\s*\d{1,2}/;
   const R_WHEN_WORD = /^(?:기간|기한|일정|일시|일자|날짜)$/;
   const R_STAGE_NAME = /^(?:예선|본선|결선|준결승|결승전?|시상식?|발대식|해단식|수료식|개막식|폐막식|개회식|폐회식)(?:일정|일시|일자|날짜|기간)?$/;
@@ -1624,10 +1721,11 @@
     const words = new Set(), said1 = [];
     for (const w0 of String(env.askQ || env.normQ || '').replace(/[^가-힣a-zA-Z0-9\s]/g, ' ').split(/\s+/)) {
       const forms = [w0, w0.replace(R_STAGE_PARTICLE, '')].filter(w => flat(w).length >= 2 && !R_STAGE_SKIP.test(w)).map(flat);
-      if (!forms.length) continue;
+      if (!forms.length || R_STAGE_VERB.test(w0)) continue;
       forms.forEach(f => words.add(f)); said1.push(forms);
     }
     if (!words.size) return null;
+    if (words.has('결과')) words.add('발표');                             // '예선 결과 언제 나와'는 결과 발표를 물은 말이다
     const same = (t, w) => t === w || (w.startsWith(t) && w.length - t.length <= 1);   // '시상식'은 '시상'과 같은 말로 본다
     const said = t => [...words].some(w => same(t, w));
     const byLen = [...words].sort((a, b) => b.length - a.length);
@@ -1640,7 +1738,11 @@
       return left === '' || (R_WHEN_WORD.test(left) && byLen.some(w => ts.join('').startsWith(w)));
     };
     // 이름표가 질문의 낱말을 빠짐없이 담고 다른 말은 없는가('성적 상담 기간 언제야' ↔ '성적상담기간')
-    const exact = label => said1.length >= 2 && allSaid(label) && said1.every(fs => fs.some(f => flat(label).includes(f)));
+    // 이름표에 없는 말은 제목에 있어야 한다('공모전 예선 결과 언제 나와' ↔ 「…」 공모전의 '예선 결과발표'). 이름표가 담은 말은 둘 이상이어야 한다
+    const exact = (label, title) => {
+      const inL = said1.map(fs => fs.some(f => flat(label).includes(f)));
+      return inL.filter(Boolean).length >= 2 && allSaid(label) && said1.every((fs, i) => inL[i] || (!!title && fs.some(f => title.includes(f))));
+    };
     // 대회나 프로그램 안에서만 쓰는 단계 이름('본선')이 이름표의 한 조각과 같고('본선 및 시상'), 조각에 없는 물은 말은 모두 제목에 있는가('공모전 본선')
     const has = (t, fs) => fs.some(f => t.includes(f) || same(t, f));
     const part = (label, title) => String(label).split(/\s+및\s+|\s*[·\/,]\s*/).some(ps => R_STAGE_NAME.test(flat(ps)) && allSaid(ps) && said1.every(fs => has(flat(ps), fs) || fs.some(f => title.includes(f))));
@@ -1848,6 +1950,14 @@
         .map(p => perLabel(p.label) + ' ' + env.A.periodText(p, env.today));
       if (others.length) parts.push({ tag: '다른 신청 일정', text: others.join(' / ') });
     }
+    // 신청은 끝났어도 이미 신청한 사람에게는 남은 일정이 있다(예선 제출, 결과 발표, 본선). 날짜순으로 넷까지
+    if (mode === 'status' && applyLike && st === 'closed' && !parts.some(p => p.tag === '다른 신청 일정')) {
+      const at = x => String(x.p.end || x.p.start), had = new Set([pp ? flat(pp.label) : '']);
+      const left = cleanPers(d).filter(x => x.p.lc && x.p.conf === 'high' && perRel(env, x.p) !== 'past')
+        .sort((a, b) => at(a).localeCompare(at(b)))
+        .filter(x => { const k = flat(x.label), t = [x.p.start, x.p.end].join(); if (had.has(k) || had.has(t)) return false; had.add(k); had.add(t); return true; });   // 같은 날짜를 두 이름으로 적은 것은 한 번만
+      if (left.length) parts.push({ tag: '남은 일정', text: left.slice(0, 4).map(x => x.label.replace(/^[^가-힣A-Za-z0-9(「『]+/, '') + ' ' + env.A.periodText(x.p, env.today)).join(' / ') });
+    }
     // 신청 방법: 기간, 방법, 상태를 묻는 질문이면 붙인다(이미 고른 항목이 방법을 말했으면 생략)
     let how = null;
     const wantHow = fKeys.includes('how') || ((mode === 'status' || mode === 'apply') && st !== 'closed');
@@ -1861,7 +1971,7 @@
     }
     // 드는 돈: 금액을 물었거나 지금 신청하는 공지일 때
     let fee = null;
-    if (!covered.has('f:cost') && (fKeys.includes('cost') || ((mode === 'status' || mode === 'apply') && st !== 'closed'))) {
+    if (!covered.has('f:cost') && !an.prizeQ && (fKeys.includes('cost') || ((mode === 'status' || mode === 'apply') && st !== 'closed'))) {
       fee = findFee(parsed);
       if (fee && !shown(fee.text) && !taken.some(r => fee.line >= r[0] && fee.line < r[1])) { parts.push(partOf(fee.label, fee.text, '비용')); taken.push([fee.line, fee.line + 1]); covered.add('f:cost'); } else fee = null;
     }
@@ -1903,8 +2013,10 @@
     }
     // 본문이 앞부분만 실려 있는데 물은 것(학점, 금액, 자격 등)을 그 안에서 못 찾았으면, 다른 내용만 보여 주고 끝내지 않고 못 찾았다고 알린다
     if (found && (d.bl || 0) > String(d.body || '').length + 80 && !parts.some(p => p.tag === '참고')) {
-      const askedMiss = an.facets.filter(f => !['when', 'how', 'result', 'limit'].includes(f.key) && !covered.has('f:' + f.key));
-      if (askedMiss.length) parts.push({ tag: '참고', text: '물으신 내용은 여기에 실린 공지 본문 일부에서는 찾지 못했어요. 원문에서 확인해 주세요.' });
+      const askedMiss = an.facets.filter(f => !['when', 'how', 'result', 'limit'].includes(f.key) && !covered.has('f:' + f.key) && !(f.key === 'docs' && parts.some(p => p.tag !== '그 밖의 내용' && R_PAPER_LIST.test(p.text))));
+      // 상금을 물었는데 상 이름 줄이 실려 있지 않아 다른 혜택(사전신청 상품권)만 보여 준 때도 같다
+      const prizeMiss = an.prizeQ && !parts.some(p => p.tag !== '그 밖의 내용' && /상금|시상(?!식)|포상|상장|장학금|부상|최우수|우수상|장려상|[1-9]\s*등(?![급록])/.test(p.tag + ' ' + p.text));
+      if (askedMiss.length || prizeMiss) parts.push({ tag: '참고', text: '물으신 내용은 여기에 실린 공지 본문 일부에서는 찾지 못했어요. 원문에서 확인해 주세요.' });
     }
     { const s = found && slipNote(env, d, parts); if (s) parts.push({ tag: '날짜 확인', text: s }); }
     if (d.ocr && found) parts.push({ tag: '확인 필요', text: '이 공지는 이미지로 올라와 글자를 기계가 읽었어요. 날짜와 금액은 원문에서 한 번 더 확인해 주세요.' });
@@ -2519,6 +2631,6 @@
     try { return groundGate(res, out, env) || out; } catch (_) { return out; }
   }
 
-  const api = { stageWords, refine, spanText, wordIn, groundCheck, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, stageSelfRow, markSideTopics, sideTail, targetFacet };
+  const api = { stageWords, refine, spanText, wordIn, groundCheck, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, stageSelfRow, markSideTopics, sideTail, targetFacet, prizeRun, prizeText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauReader = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -38,7 +38,9 @@ const RULES = [
   ['서류', new RegExp('^' + P + '{0,3}(?:서류|제출물|서식|구비서류)$')],
   [
     '혜택',
-    new RegExp('^' + P + '{0,3}(?:금액|혜택|특전|규모)$|^(?:지원|장학|시상|지급|수혜)내용$|^(?:장학금|상금|시상|시상내역|지원내역|장학내역)$'),
+    new RegExp(
+      '^' + P + '{0,3}(?:금액|혜택|특전|규모)$|^(?:지원|장학|시상|지급|수혜)내용$|^(?:장학금|상금|시상|시상내역|총?시상금|총상금|지원내역|장학내역)$',
+    ),
   ],
   ['비용', /^(?:참가비|참가비용|수강료|교육비|비용|응시료|등록비|관람료|회비|프로그램비용|납부금액|수강금액)$/],
   ['학점', /^(?:수강신청학점|신청학점|신청가능학점|최대신청학점|수강학점|최대학점|이수학점)$/],
@@ -89,6 +91,9 @@ const lastPiece = s =>
     .split(/(?:^|[\s\-–])(?:\d{1,2}\s?[.)]|[가-하]\s?[.)]|[①-⑳])\s*/)
     .at(-1);
 const PRETTY = {
+  시상금: '시상금',
+  총시상금: '총 시상금',
+  총상금: '총 상금',
   담당부서: '담당 부서',
   구비서류: '구비 서류',
   자격요건: '자격 요건',
@@ -204,6 +209,10 @@ function tidyValue(v, max = 220) {
     );
 }
 const DATE = /\d{1,2}\s*[.월\/]\s*\d{1,2}|20\d\d\s*[.년]|\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*시/;
+// '시상 : 2027. 2. 3.(수)'는 시상식 날이고, '대상 : 1팀, 상금 200만원'은 상 이름이다. 받는 것이나 신청 대상으로 읽지 않는다
+const ONLY_DATE = /^(?:20\d\d\s*[.년]\s*)?\d{1,2}\s*[.월\/]\s*\d{1,2}\s*[.일]?\s*(?:\([^)]{1,4}\))?[\s\d:~시분부터까지예정중.()월화수목금토일]*$/;
+const PRIZE_OF = /\d+\s*(?:명|팀|편|점|작품)?.{0,24}(?:\d\s*(?:만|천|억)?\s*원|상금|시상금|상품|상장|장학금)/;
+const PERSON = /학생|재학|휴학|졸업|신입|편입|대학|청년|청소년|시민|국민|교직원|누구|이수|[가-힣]{2}자(?![가-힣])/;
 function valid(k, v, raw, colon) {
   const t = squash(v);
   if (
@@ -216,9 +225,8 @@ function valid(k, v, raw, colon) {
   if (k === '기간' || k === '일시') return DATE.test(v) || /상시|수시|매주|매월|선착순|소진/.test(v);
   if (k === '인원') return /\d|명|제한/.test(v);
   if (k === '비용') return /\d|무료|없음|전액/.test(v);
-  if (k === '혜택') return colon || /\d\s*(?:만|천|억)?\s*원|전액|반액|\d\s*%/.test(v);
-  if ((k === '대상' || k === '자격') && (!/[가-힣]{2}/.test(v) || /^\D{0,3}\d+\s*(?:명|팀|편|점|작품).{0,14}(?:원|상금|상품|상장)/.test(v)))
-    return false;
+  if (k === '혜택') return /\d\s*(?:만|천|억)?\s*원|전액|반액|\d\s*%/.test(v) || (colon && !ONLY_DATE.test(v.trim()));
+  if ((k === '대상' || k === '자격') && (!/[가-힣]{2}/.test(v) || (PRIZE_OF.test(v) && !PERSON.test(v)))) return false;
   if (/^(?:step|스텝)?\s*1\s*(?:단계|[.)])/i.test(v) && !/2\s*(?:단계|[.)])/.test(v)) return false;
   if ((k === '방법' || k === '선발') && (t.length < 5 || /^[가-힣]{2,8}(?:팀|처|과|실|센터|사업단)$/.test(t))) return false;
   if (k === '문의') return /\d{3,4}|@|[가-힣]{2,}(?:팀|처|과|실|센터|사업단|본부|재단|협회|부|담당자|사무국)(?![가-힣])/.test(v);
@@ -296,7 +304,7 @@ function fieldOf(seg) {
     const r = RULES.concat(WIDE_RULES).find(([, re]) => re.test(h));
     if (!r) continue;
     const rest = t.slice(n).join(' ');
-    if (/^[>→]/.test(rest)) return null;
+    if (/^[>→]/.test(rest) || (r[0] === '대상' && /^[가-힣]{2,6}(?:은|는|이|가|을|를)\s/.test(rest))) return null; // '대상 도서는 4월 1일부터'는 이름표가 아니라 문장이다
     if (OTHER_DATE.test(h) && /^(?:기간|일시)$/.test(r[0])) return null;
     const v = tidyValue(rest);
     if (!valid(r[0], v, rest, false) || (r[0] === '서류' && /^(?:작성|제출|접수|준비|구비|업로드|다운로드|발송|확인)(?=\s|하|및|후)/.test(rest)))
@@ -317,6 +325,8 @@ function join2(p, f) {
   p.many++;
   return true;
 }
+const PRIZE_ASKED = /상금|포상(?!\s*휴가)|시상\s*(?:내역|내용|규모|금)/;
+const PRIZE_TOLD = /상금|시상(?!식)|포상|상장|장학금|부상|최우수|우수상|장려상|[1-9]\s*등(?![급록])/;
 const ORDER = ['기간', '일시', '대상', '자격', '방법', '제출처', '서류', '혜택', '비용', '장소', '인원', '내용', '선발', '문의'];
 // 소제목만 있는 줄 아래에 이어 적힌 줄을 그 항목의 내용으로 묶는다: [항목, 묶을 줄 수]
 const UNDER = { 방법: 3, 제출처: 2, 서류: 8, 대상: 3, 자격: 3, 장소: 2, 문의: 2 };
@@ -458,7 +468,7 @@ const ASKED = [
     '자격',
     /자격|조건|요건|나도|(?:성적|평점|학점)\s?기준|(?:학생|학년|생|자)(?:도|은|이)?\s.{0,14}(?:가능|할\s?수\s?있|돼|되나)|(?:인데|이면|이어도|여도)\s?(?:돼|되나|되니|가능|괜찮|신청|지원|참여)/,
   ],
-  ['대상', /대상|누가|누구|자격|나도/],
+  ['대상', /대상(?!\s*(?:상금|시상|수상|타면|받으면)|[은이]?\s*얼마)|누가|누구|자격|나도/],
   ['선발', /기준(?!으로|\s?(?:현재|오늘))|(?:선발|심사|평가)\s?방법/],
   ['학점', /몇\s?학점|학점\s?(?:까지|제한|한도)|최대\s?학점/],
   ['기간', /기간|기한|언제|마감|며칠|몇\s?시|날짜|일정|시점|지금|아직/],
@@ -484,8 +494,16 @@ const LOOKS = {
   장소: /[가-힣]{1,8}(?:관|센터|동)\s*(?:지하\s*)?\d+\s*(?:층|호)/,
   자격: /(?:평점|평균평점|성적).{0,20}이상/,
 };
-// 이름표가 달라도 이런 값이 든 줄이면 물은 것에 답한 줄이다('운영 방법: 팀원 3~6명으로 구성')
-const INSIDE = { 학점: /\d+\s*학점/, 인원: /\d+\s*(?:명|팀)/, 혜택: /\d[\d,]*\s*(?:만|천|억)?\s*원/, 비용: /\d[\d,]*\s*(?:만|천|억)?\s*원/ };
+// 이름표가 달라도 이런 값이 든 줄이면 물은 것에 답한 줄이다('운영 방법: 팀원 3~6명으로 구성', '예선 제출: … 보고서, 서약서 및 발표영상 제출')
+const PAPER_LIST =
+  /(?:신청서|신청원|지원서|보고서|계획서|서약서|동의서|증명서|추천서|확인서|소개서|이력서|사본|등본|초본|성적표|영상|소스\s?코드|발표\s?자료)[^.\n,]{0,12}(?:,|\s및|[와과]\s|·)[^.\n]{1,60}(?:제출|첨부|업로드)/;
+const INSIDE = {
+  서류: PAPER_LIST,
+  학점: /\d+\s*학점/,
+  인원: /\d+\s*(?:명|팀)/,
+  혜택: /\d[\d,]*\s*(?:만|천|억)?\s*원/,
+  비용: /\d[\d,]*\s*(?:만|천|억)?\s*원/,
+};
 // 날짜로 시작하는 값, 그리고 물은 때가 아니라 곁다리인 단계의 이름
 const STARTS_DATE = /^[~(\s]*(?:20\d\d\s*[.년]|'?\d{2}\s*\.\s*\d|\d{1,2}\s*[.월\/]\s*\d{1,2}|매주|매월|상시)/;
 const SIDE_STEP = [/결과|발표|통보|합격|선정/, /확인|조회|오픈/, /납부|환불|반환/, /검토|심사|면접/, /폐강/, /부여|발급|배부/, /성적/, /결제|지급/];
@@ -563,6 +581,32 @@ const sameDays = v =>
   ]
     .map(m => +m[1] + '/' + +m[2])
     .join();
+// 한 공지가 여러 단계로 나뉠 때의 단계 이름, 그리고 발췌에서 그 줄이 든 묶음의 소제목('나. 예선 제출')
+const STEP = /예선|본선|결선|결승|시상|발대식|해단식|수료식/;
+function headOver(lines, v) {
+  const own = squash(String(v).split('\n')[0]).slice(0, 24);
+  let i = own ? lines.findIndex(l => squash(l).includes(own)) : -1;
+  while (--i >= 0 && lines[i].trim()) if (!fieldsOf(lines[i]).length && lines[i].trim().length <= 26) return squash(lines[i]);
+  return '';
+}
+// 답 코드가 단계의 날짜를 한 문장으로 말한 꼴. 화면에는 이름과 날짜 한 줄로 보인다
+const SAID_DATE =
+  /^\d+월 \d+일\(.\) 기준, ‘.+’ 공지에 적힌 ([^:]{1,30}): (.+?)\. (?:(이미 지났어요)|(아직 시작 전이에요)|(아직 그 날짜 전이에요)|(오늘이 마감일이에요)|(아직 마감 전이에요)|(오늘이에요)|(지금 그 기간이에요))\.$/;
+const SAID_STATE = ['지남', '시작 전', '예정', '오늘 마감', '마감 전', '오늘', '진행 중'];
+/** '…공지에 적힌 예선 제출: 1월 10일(일) 23:59까지. 아직 마감 전이에요.'와 '[예선 제출] 2027. 1. 10. …'처럼 같은 날짜가 문장과 줄에 거듭 나오면 줄 하나로 합친다 */
+function mergeSaidDate(head, rows) {
+  const at = head.findIndex(x => SAID_DATE.test(x));
+  if (at < 0) return false;
+  const m = head[at].match(SAID_DATE),
+    state = SAID_STATE[m.slice(3).findIndex(Boolean)],
+    v = m[2] + ' (' + state + ')',
+    i = rows.findIndex(r => sameDays(r.v.split('\n')[0]) === sameDays(m[2]) && (SAME[r.k] === '때' || !r.k));
+  head.splice(at, 1);
+  const old = i >= 0 ? rows.splice(i, 1)[0] : null,
+    more = old ? old.v.split('\n').slice(1) : [];
+  rows.unshift({ k: old?.k || '일시', name: old?.name || m[1], v: [v, ...more].join('\n') });
+  return true;
+}
 // 엔진이 준 답 조각을 항목으로 나눈다. 이어 붙은 소제목을 풀고, 같은 말을 한 번만 남기고, 물은 항목을 앞에 둔다.
 function answerRows(q, parts, one, quote, title = '') {
   const head = [],
@@ -653,6 +697,11 @@ function answerRows(q, parts, one, quote, title = '') {
     }
     if (NOTE.test(tag)) {
       notes.push(text);
+      continue;
+    }
+    if (tag === '시상 내역') {
+      // 상 이름마다 상금을 적은 줄은 나누지 않는다('대상: 1팀, 상금 200만원'의 대상은 신청 대상이 아니다)
+      rows.push({ k: '혜택', name: tag, v: text.split(/\s+\/\s+/).join('\n'), pre: '' });
       continue;
     }
     if (/^첨부/.test(tag)) {
@@ -806,7 +855,7 @@ function answerRows(q, parts, one, quote, title = '') {
           .concat(own.filter(r => r.k !== k))
           .slice(0, 2),
       );
-      if (has(k)) continue;
+      if (has(k) || (LOOKS[k] && rows.some(r => INSIDE[k]?.test(r.v)))) continue;
       if (k === '방법') {
         const x = rest.concat(loose).find(l => HOW_LINE.test(l) && !headingOnly(l));
         if (x) add([{ k, name: /제출/.test(x) ? '제출 방법' : '신청 방법', v: tidyValue(x, 200) }]);
@@ -848,10 +897,11 @@ function answerRows(q, parts, one, quote, title = '') {
     const x = [...new Set(lines)].filter(l => sameDay(l) && !headingOnly(l) && sum(words, squash(l)) >= 2).sort((a, b) => fit(b) - fit(a))[0];
     if (x) rows.unshift({ k: '일시', name: '', v: carryOn(tidyValue(x, 200), lines), day: true });
   }
-  // 언제까지인지 물은 공지에 신청 방법이 적혀 있으면 기간 다음에 둔다
+  // 언제까지인지 물은 공지에 신청 방법이 적혀 있으면 기간 다음에 둔다. '본선 언제야'처럼 단계를 물었으면 그 단계의 방법일 때만 둔다
   if (one && want.length && want.every(k => SAME[k] === '때') && has() && !rows.some(r => r.k === '방법')) {
-    const how = noticeRows(quote || '', { max: 14 }).rows.find(r => r.k === '방법');
-    if (how && !rows.some(r => squash(r.v).includes(squash(how.v)))) rows.push({ ...how });
+    const how = noticeRows(quote || '', { max: 14 }).rows.find(r => r.k === '방법'),
+      step = q.match(STEP)?.[0];
+    if (how && (!step || headOver(quoted, how.v).includes(step)) && !rows.some(r => squash(r.v).includes(squash(how.v)))) rows.push({ ...how });
   }
   if (one && !rows.length && quote) for (const v of plainLines(noticeRows(quote).rest, '', 2)) rows.push({ k: '', name: '', v });
   for (const r of rows) r.v = carryOn(r.v, lines);
@@ -906,6 +956,8 @@ function answerRows(q, parts, one, quote, title = '') {
   const direct = sorted.length;
   if (want.length && want.every(k => SAME[k] === '때')) take(left.find(r => r.k === '방법'));
   const rank = r => (want.some(k => serves(k, r)) && lateness(r) < 4 ? 0 : SAME[r.k] === '때' ? 1 : 2);
+  // 상금을 물었는데 다른 혜택(사전신청 상품권)만 실려 있으면 답한 것으로 치지 않는다
+  const noPrize = one && PRIZE_ASKED.test(q) && !rows.some(r => PRIZE_TOLD.test(r.name + ' ' + r.v));
   sorted.push(...left.sort((a, b) => rank(a) - rank(b)));
   return {
     head:
@@ -917,9 +969,9 @@ function answerRows(q, parts, one, quote, title = '') {
         : head,
     rows: sorted,
     notes: [...new Set(notes)],
-    missing,
+    missing: noPrize ? '상금' : missing,
     absent,
-    asked: direct,
+    asked: noPrize ? 0 : direct,
   };
 }
 // 한 공지 안에서 1차, 2차(1회차, 2회차)로 나뉜 기간을 한 항목으로 묶는다
@@ -947,6 +999,7 @@ if (typeof module !== 'undefined')
     roundPeriods,
     splitAnswer,
     answerRows,
+    mergeSaidDate,
     titleText,
     noticeRows,
     plainLines,

@@ -272,7 +272,7 @@
   function periodText(p, ref) {
     if (!p) return '';
     const a = p.start ? fmt(p.start, ref) + (p.start_time ? ' ' + tm(p.start_time) : '') : '';
-    const b = p.end ? fmt(p.end, ref) + (p.end_time ? ' ' + tm(p.end_time) : '') : '';
+    const b = p.end ? fmt(p.end, a ? p.start : ref) + (p.end_time ? ' ' + tm(p.end_time) : '') : '';   // 끝나는 날의 해는 시작한 날과 다를 때만 적는다
     if (a && b && p.start === p.end && !p.end_time) return a;
     if (a && b) return `${a} ~ ${b}`;
     if (b) return `${b}까지`;

@@ -67,6 +67,7 @@ node tests/mcp_test.js                       # AI 비서 연결 서버
 node tests/ask_api_test.js                   # 질문 API
 node tests/question_shape_test.js            # 질문 꼴 다듬기와 공지 읽기 규칙. 자료 파일 없이 돈다
 node tests/school_calendar_test.js           # 학사일정으로 답하기. 자료 파일 없이 돈다
+node tests/contest_answer_test.js            # 대회 공지의 상금, 단계별 일정, 남은 일정. 지어낸 공지로 답 엔진 전체를 돌린다
 node tests/word_end_test.js                  # 낱말 끝의 조사 떼기와 본문에 적힌 학기 읽기. 자료 파일 없이 돈다
 node tests/table_text_test.js                # 되풀이된 표 머리글 줄 빼기. 자료 파일 없이 돈다
 python3 tests/table_lines_test.py            # 표를 줄로 옮기기(beautifulsoup4 필요)
