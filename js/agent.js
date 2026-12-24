@@ -89,7 +89,8 @@
   // 1단계(강한 이름표): 위 STRONG_LABEL에 더해 '조사 기간·설문 기간·실시 기간'(설문·조사 공지), '교육 신청 및 수강 기간'처럼 '신청 및 ~ 기간'으로 묶인 이름표
   const STRONG_EXTRA = /(조사|설문|응답|실시)\s*(기간|기한|일정)/;
   const COORD_LABEL = /(신청|접수|모집|지원|응모|제출)\s*(및|·|\/|,|와|과)\s*[가-힣]{2,6}\s*(기간|기한|일정)/;
-  const isStrongLabel = l => { l = l || ''; return ((STRONG_LABEL.test(l) || STRONG_EXTRA.test(l)) && !WEAK_LABEL.test(l)) || COORD_LABEL.test(l); };
+  const isWeakLabel = l => WEAK_LABEL.test(String(l || '').replace(/등록금(?=.{0,24}(?:대출|융자))/g, ''));   // '등록금 및 생활비 대출 신청 기간'의 등록금은 납부 일정이 아니라 대출 이름이다
+  const isStrongLabel = l => { l = l || ''; return ((STRONG_LABEL.test(l) || STRONG_EXTRA.test(l)) && !isWeakLabel(l)) || COORD_LABEL.test(l); };
   // 2단계(동사형 이름표): '온라인 심리검사 신청 : 10.1 ~ 10.18', '참가신청 : ~ 10.28 17:00까지', '지원서 접수 : 7.13 ~ 8.2'처럼 이름표가 신청 행위로 끝나고 날짜(구간·마감)가 콜론 바로 뒤에 오는 줄.
   // 1단계 이름표가 하나도 없을 때만 쓴다. 문장 속 날짜(콜론 뒤에 설명이 끼는 줄)나 하루짜리 날짜는 시작일인지 마감일인지 알 수 없어 제외한다
   const VERB_LABEL = /(신청|접수|예약)\s*$|(지원|신청|참가|응모|원서)서?\s*(접수|제출)\s*$|(참가|참여|참가자|참가팀|사전)\s*등록\s*$/;
@@ -170,12 +171,24 @@
     const pool = doc.per.filter(p => (p.role === 'apply' || p.role === 'event') && p.lc && p.label && p.conf === 'high' && p.form !== 'month' && (p.start || p.end) && p.rel !== 'old'); // 결과 발표·납부·지급일 같은 다른 종류의 구간은 상태 이름표(신청 중·행사 안내)로 표현할 수 없어 기본 흐름에 맡긴다
     const tokHit = (t, w) => t === w || (t.startsWith(w) && t.length - w.length <= 2) || (w.startsWith(t) && w.length - t.length <= 3); // 조사·어미 정도의 길이 차이만 같은 낱말로 본다('언제까지야'가 이름표의 '까지'와 같다고 읽지 않게)
     const ttl = String(doc.title || '').replace(/[^가-힣a-zA-Z0-9]/g, '');
-    const hits = pool.map(p => ({ p, h: labelTokens(p.label).filter(t => !ttl.includes(t) && qw.some(w => tokHit(t, w))).length })).filter(x => x.h > 0);   // 제목에도 있는 낱말('장학금 지원 신청'의 '장학금')은 구간을 가르는 이름표가 아니라 글의 주제어라 뺀다
+    // 제목에도 있는 낱말('장학금 지원 신청'의 '장학금')은 구간을 가르는 이름표가 아니라 글의 주제어라 뺀다
+    const keyW = qw.filter(w => !ttl.includes(w));
+    const fit = p => {
+      const toks = labelTokens(p.label).filter(t => !ttl.includes(t));
+      const hit = toks.filter(t => qw.some(w => tokHit(t, w)) || keyW.some(w => t.endsWith(w) && t.length - w.length <= 3)).length;   // 붙여 쓴 '성적정정기간'에서도 '정정'을 찾는다
+      return { p, h: hit, k: keyW.filter(w => toks.some(t => t.includes(w))).length, extra: toks.length - hit };
+    };
+    const hits = pool.map(fit).filter(x => x.h > 0);
     if (!hits.length) return null;
     const best = Math.max(...hits.map(x => x.h));
     // 질문 낱말이 신청·행사가 아닌 구간(결과 발표·납부·지급일)의 이름표와 더 잘 맞으면 그 질문은 그 구간을 묻는 것이다. 덜 맞는 신청 구간으로 상태를 바꾸지 않고 기본 흐름에 맡긴다
-    const bestOther = Math.max(0, ...doc.per.filter(p => p.role !== 'apply' && p.role !== 'event' && p.lc && p.label && p.conf === 'high' && p.form !== 'month' && (p.start || p.end) && p.rel !== 'old').map(p => labelTokens(p.label).filter(t => !ttl.includes(t) && qw.some(w => tokHit(t, w))).length));
-    if (bestOther > best) return null;
+    const others = doc.per.filter(p => p.role !== 'apply' && p.role !== 'event' && p.lc && p.label && p.conf === 'high' && p.form !== 'month' && (p.start || p.end) && p.rel !== 'old').map(fit).filter(x => x.h > 0);
+    if (Math.max(0, ...others.map(x => x.h)) > best) return null;
+    // 질문이 다른 구간의 이름을 그대로 말했으면('성적 정정 기간 언제야' → '성적정정기간'), 다른 말이 잔뜩 붙은 구간('외부사이버 … 성적열람/이의신청/정정')을 묻는 것이 아니다.
+    // '1차', '취소'처럼 짧은 말만 겹친 것은 이름을 말한 것이 아니다
+    const kBest = Math.max(...hits.map(x => x.k)), lean = Math.min(...hits.filter(x => x.k === kBest).map(x => x.extra));
+    const flatQ = String(q || '').replace(/\s+/g, ''), nameOf = l => String(l || '').replace(/[^가-힣a-zA-Z0-9]/g, '').replace(/(?:기간|기한|일정|일시)$/, '');
+    if (kBest > 0 && lean > 0 && others.some(x => x.extra === 0 && nameOf(x.p.label).length >= 4 && flatQ.includes(nameOf(x.p.label)))) return null;
     let top = hits.filter(x => x.h === best).map(x => x.p);
     const T = dnum(today);
     const stOf = p => {
@@ -207,12 +220,15 @@
         return base;
       }
     }
-    let fu = false, ap;
+    let fu = false, ap, evq = false;
     if (isResultNotice(doc)) { // 결과·폐강·명단 공고는 신청 공지가 아니지만, 후속 신청 기간이 '이름표 : 날짜'로 또렷이 적혀 있으면 그것을 보여 준다
       const pool = resultFollowUps(doc);
       if (!pool.length) return { state: 'result' };
       ap = applyPeriods(doc, pool); fu = true;
     } else ap = applyPeriods(doc);
+    // 신청을 묻지 않았고 글도 신청 공지가 아니면(편입생 오리엔테이션 언제야) 글에 딸린 '수강 신청' 줄이 아니라 행사 날짜를 본다
+    if (ap.length && pref && pref.q && !R_APPLY_T.test(applyTitle(doc)) && !R_ACAD_T.test(doc.title || '') && !/신청|접수|모집|지원|제출|등록|마감|응모|예약/.test(pref.q)
+      && ap.every(isEnrollPeriod) && (doc.per || []).some(p => p.role === 'event' && p.start && p.conf === 'high')) { ap = []; evq = true; }
     if (!ap.length) {
       if (isRolling(doc)) return { state: 'rolling' };
       if (!R_APPLY_T.test(applyTitle(doc))) { // 신청·모집 공지가 아니면 '신청기간 확인 필요'를 붙이지 않는다. 행사 일시가 있으면 그것을 보여 준다
@@ -221,7 +237,7 @@
           const T0 = dnum(today), e0 = evs.map(p => ({ p, s: dnum(p.start), e: dnum(p.end || p.start) })).sort((a, b) => a.s - b.s);
           const nxt = e0.find(x => x.e >= T0) || e0[e0.length - 1];
           const days = nxt.s > T0 ? nxt.s - T0 : (nxt.e >= T0 ? 0 : T0 - nxt.e);
-          return { state: 'event', rel: nxt.s > T0 ? 'future' : (nxt.e >= T0 ? 'today' : 'past'), days, period: nxt.p };
+          return { state: 'event', rel: nxt.s > T0 ? 'future' : (nxt.e >= T0 ? 'today' : 'past'), days, period: nxt.p, evq };   // evq: 질문이 신청을 묻지 않아 행사 날짜를 골랐다
         }
         return { state: 'na' };
       }
@@ -242,7 +258,8 @@
       return { st, days, p };
     });
     const R = { open: 0, upcoming: 1, noend: 2, closed: 3 };
-    const LR = p => (/(신청|접수)/.test(p.label || '') && !WEAK_LABEL.test(p.label || '')) ? 0 : /(모집|지원|제출)/.test(p.label || '') ? 1 : 2;
+    const viaL = l => /(?:에서|으로|로)\s*(?:신청|접수|제출)\s*$/.test(l);      // '역량관리시스템에서 신청'은 방법을 말하는 이름이다. '조사기간', '신청기간'이 따로 있으면 그쪽이 먼저다
+    const LR = p => { const l = p.label || ''; return ((/(신청|접수)/.test(l) && !viaL(l)) || STRONG_EXTRA.test(l)) && !isWeakLabel(l) ? 0 : /(모집|지원|제출|신청|접수)/.test(l) ? 1 : 2; };
     cands.sort((a, b) => { const d = R[a.st] - R[b.st]; if (d) return d; const la = LR(a.p) === 0, lb = LR(b.p) === 0; if (la !== lb) return la ? -1 : 1; const dd = a.st === 'closed' ? a.days - b.days : (a.days == null ? 1e9 : a.days) - (b.days == null ? 1e9 : b.days); return dd || LR(a.p) - LR(b.p); }); // 같은 상태에서는 '신청·접수' 이름표가 붙은 구간을 먼저, 그다음 마감이 가까운(마감 후는 가장 최근) 구간
     const b = cands[0];
     if (b.p.end == null && isRolling(doc) && (b.st === 'noend' || b.st === 'open')) return { state: 'rolling', period: b.p };
@@ -817,7 +834,7 @@
     // ── 글자 2-gram + P1(b) 공백 무시 3-gram 역색인 BM25 (제목 + 학생 표현 + 메뉴 이름). 엔진 v3 순위와 RRF로 합친다.
     const bgr = s => { const x = KS.norm(s).replace(/\s+/g, ''); const o = []; for (let i = 0; i < x.length - 1; i++) o.push(x.slice(i, i + 2)); return o; };
     const tgr = s => { const x = KS.norm(s).replace(/\s+/g, ''); const o = []; for (let i = 0; i < x.length - 2; i++) o.push(x.slice(i, i + 3)); return o; };
-    const STOPQ = /(알려\s*줘요?|알려\s*주세요|보여\s*줘요?|보여\s*주세요|찾아\s*줘요?|찾아\s*주세요|어떻게\s*돼요?|어떻게|어케|어디서|어디|뭐야|뭐예요|있어요?|있나요|해야\s*돼|하려면|하고\s*싶어|싶은데|싶어요?|궁금(?:해요?|한데)?|언제(?:쯤|경)?(?:(?:부터|까지)(?!\s*(?:하|하면|해야|할)))?(?:\s*(?:나와요?|나오나요?|올라와요?|올라오나요?|떠요?|뜨나요?|인가요?|야|예요|에요))?|언제나(?!와)|며칠(?:날|째|쯤|부터|까지)?(?:야|예요|에요|인가요?|이야)?|몇\s*(?:월달?|일날?|시|분|요일)(?:쯤|부터|까지|에)?(?:야|예요|에요|인가요?|이야)?|어느\s*때(?:쯤|부터|까지|야|예요|인가요?)?|나와요?|나오나요?|올라와요?|올라오나요?|떠요?|뜨나요?|할\s*수|돼요|되나요|인가요|이야|예요|에요|인데|좀|혹시|나요|까요|세요)/g;
+    const STOPQ = /(알려\s*줘요?|알려\s*주세요|보여\s*줘요?|보여\s*주세요|찾아\s*줘요?|찾아\s*주세요|어떻게\s*돼요?|어떻게|어케|어디서|어디|뭐야|뭐예요|있어요?|있나요|해야\s*돼|하려면|하고\s*싶어|싶은데|싶어요?|궁금(?:해요?|한데)?|언제(?:쯤|경)?(?:(?:부터|까지)(?!\s*(?:하|하면|해야|할)))?(?:\s*(?:나와요?|나오나요?|올라와요?|올라오나요?|떠요?|뜨나요?|인가요?|야|예요|에요))?|언제나(?!와)|며칠(?:날|째|쯤|부터|까지)?(?:야|예요|에요|인가요?|이야)?|몇\s*(?:월달?|일날?|시|분|요일)(?:쯤|부터|까지|에)?(?:야|예요|에요|인가요?|이야)?|몇\s*(?:퍼센트|프로|%)(?:쯤|정도|까지|이상|이하)?(?:야|예요|에요|인가요?|이야)?|어느\s*때(?:쯤|부터|까지|야|예요|인가요?)?|나와요?|나오나요?|올라와요?|올라오나요?|떠요?|뜨나요?|할\s*수|돼요|되나요|인가요|이야|예요|에요|인데|좀|혹시|나요|까요|세요)/g;
     const bmItems = [];
     const nNotices = docs.length;
     for (let idx = 0; idx < nNotices; idx++) {

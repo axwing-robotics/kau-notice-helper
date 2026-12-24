@@ -936,8 +936,9 @@
         if (/^(수강지도|중복지원|조기졸업|분할납부|대원신고|직무코칭|취업특강|학점교류|창업동아리|마이크로디그리|재학증명서|국가장학금|국가근로|교내근로|학자금대출|학기재수|재수강|생활관비)$/.test(w)) {
           return w;
         }
+        if (/가$/.test(w) && root.KauSearch) return w.replace(root.KauSearch.GA_TAIL, '');   // '평가, 참가, 추가'의 '가'는 조사가 아니다
         return w
-          .replace(/(에서|에게|으로|이란|이랑|하고|이나|부터|까지|인데|이라서|인데도|알려줘|알려|언제예요|언제야|언제|어디서|어디|무엇|은|는|이|가|을|를|의|에|만|좀|임)$/, '')
+          .replace(/(에서|에게|으로|이란|이랑|하고|이나|부터|까지|인데|이라서|인데도|알려줘|알려|언제예요|언제야|언제|어디서|어디|무엇|은|는|이|을|를|의|에|만|좀|임)$/, '')
           .replace(/(?<!지|제)도$/, '')
           .replace(/^(\d{2})학번(인데)?$/, '');
       })
@@ -1432,6 +1433,8 @@
 
   function docMatchesRequestedYearSem(docOrCard, reqYS) {
     if (!docOrCard || !reqYS) return true;
+    const doc = loadedCtx && loadedCtx.agent && loadedCtx.agent.byId ? loadedCtx.agent.byId.get(docOrCard.id) : null;
+    if (doc && doc.tm && reqYS.sem && doc.tm === reqYS.year + '-' + reqYS.sem.charAt(0)) return true;   // 제목에는 학기가 없고 본문에 '2026학년도 1학기부터'라고 적힌 글
     const t = String(docOrCard.title || '');
     const shortYr = reqYS.year.slice(2);
     const hasYear = t.indexOf(reqYS.year) >= 0 || new RegExp('(^|[^0-9])' + shortYr + '\\s*[-.학년도]').test(t);

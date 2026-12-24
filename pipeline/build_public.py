@@ -50,9 +50,27 @@ def die(msg):
 PARTICLES = sorted("에서는 에서의 에서도 으로는 으로도 으로의 에서 으로 에게 까지 부터 에는 에도 에의 이라 라는 라고 하는 하여 하고 하며 하면 합니다 입니다 됩니다 으며 이며 로서 로써 보다 처럼 마다 께서 의 을 를 은 는 이 가 에 도 로 와 과 만 및".split(), key=len, reverse=True)
 
 
+NOT_GA = re.compile(r"(?:추|(?<!제)휴|(?<!특)허|전문|단|원)가$")
+
+
+def ends_as_noun(t):
+    """낱말의 끝 글자가 조사처럼 보여도 이름의 일부인지. 앞 글자의 받침이 맞춤법과 다르면 조사가 아니다. js/engine_v3.js의 JOSA와 같은 규칙
+    가: 받침 없는 글자 뒤(묻는 끝말 '학점인가'의 ㄴ 받침은 예외). 과·이: 받침 뒤. 로: 받침이 없거나 ㄹ 받침"""
+    if len(t) < 2 or not HANGUL_TOK.fullmatch(t):
+        return False
+    final = (ord(t[-2]) - 0xAC00) % 28
+    if t[-1] == "가":
+        return final not in (0, 4) or bool(NOT_GA.search(t))
+    if t[-1] in "과이":
+        return final == 0
+    if t[-1] == "로":
+        return final not in (0, 8) and not t.endswith("으로")
+    return t.endswith("마을")
+
+
 def stem(t):
     """낱말 끝의 조사를 한 번 떼어 낸다. 떼어 낸 말은 원래 낱말의 앞부분이라, 본문에 실제로 있는 글자 덩어리만 남는다."""
-    if HANGUL_TOK.fullmatch(t):
+    if HANGUL_TOK.fullmatch(t) and not ends_as_noun(t):
         for p in PARTICLES:
             if t.endswith(p) and len(t) - len(p) >= 2:
                 return t[: -len(p)]
@@ -167,10 +185,10 @@ def adjacent_in(fbody, a, b):
 
 # 학생이 꼭 찾는 줄: 어떻게 내는지, 무엇을 내는지, 어디에 묻는지, 언제 어디서 하는지, 누가 되는지. (이름, 줄의 꼴, 앞에 오는 소제목의 꼴)
 MUST = (
-    ("how", re.compile(r"(?:이메일|e-?mail|메일|방문|우편|온라인|인터넷|홈페이지|시스템|포털|포탈|링크|구글\s?폼|QR|큐알).{0,24}(?:제출|접수|신청|지원|등록)", re.I),
+    ("how", re.compile(r"(?:이메일|e-?mail|메일|방문|우편|온라인|인터넷|홈페이지|시스템|포털|포탈|링크|구글\s?폼|QR|큐알).{0,24}(?:제출|접수|신청|지원|등록)|(?:신청|접수|제출|지원|참여|상담|예약)\s?방법\s*[:：]\s*\S{2}", re.I),
      re.compile(r"(?:방법|절차|제출처|접수처)\s*[)\]>]?\s*[:：]?")),
     ("docs", re.compile(r"(?:제출|구비|신청|지원|필요)\s?서류\s*[:：]\s*\S{2}"), re.compile(r"서류")),
-    ("ask", re.compile(r"문\s?의.{0,60}\d{3,4}\s?[-)]\s?\d{4}"), re.compile(r"문\s?의")),
+    ("ask", re.compile(r"문\s?의.{0,60}(?:\d{3,4}\s?[-)]\s?\d{4}|[\w.]@)"), re.compile(r"문\s?의")),
     ("time", re.compile(r"(?:시\s?간|일\s?시)\s*[:：]\s*\D{0,16}\d"), re.compile(r"시\s?간|일\s?시")),
     ("where", re.compile(r"(?:장\s?소|위\s?치)\s*[:：]\s*\S{2}"), re.compile(r"장\s?소|위\s?치")),
     ("who", re.compile(r"(?:대\s?상|자\s?격)\s*[:：]\s*\S{2}"), re.compile(r"대\s?상|자\s?격")),
@@ -226,6 +244,56 @@ def must_lines(body, have):
     return out
 
 
+# 알리는 말뿐인 줄('… 아래와 같이 안내하오니 많은 관심과 참여 바랍니다'). 답이 되는 줄을 다 담고 자리가 남을 때만 싣는다
+GREET_RE = re.compile(r"(?:아래|다음)(?:와|과)?\s*같이|많은\s*(?:관심|참여|지원|신청|이용|성원)|감사(?:드립|합)니다|문의(?:\s?전화)?가\s*많|^안녕하(?:세요|십니까)")
+GREET_END = re.compile(r"(?:니다|바랍니다|바람|오니|드리니|세요|십니까)\s*[.!,~]*$")
+GREET_NOT = re.compile(r"홈페이지|시스템|이메일|e-?mail|포털|사이트|링크|방문|제출|사무실|호실|\d\s*호|반드시|불가|취소|변경", re.I)
+
+
+def is_greeting(t):
+    plain = re.sub(r"(?:20)?\d{2}\s*(?:학년도|년도?)|제?\s*\d+\s*(?:학기|회|차)", "", t)
+    return len(t) >= 20 and not re.search(r"\d", plain) and bool(GREET_RE.search(t) and GREET_END.search(t)) and not GREET_NOT.search(t)
+
+
+def bare_key(t):
+    return re.sub(r"[^가-힣A-Za-z0-9]", "", t)
+
+
+def same_title(t, title):
+    """제목을 되풀이한 줄(제목은 목록 파일에 따로 싣는다). 날짜가 적힌 줄은 구간 줄로 쓰이므로 둔다"""
+    k = bare_key(t)
+    return len(k) >= 6 and k in title and not re.search(r"\d\s*[.월/]\s*\d", t)
+
+
+T_ROW = re.compile(r"^[^:：|]{1,40} : (\S+) .* / ")               # 표에서 옮긴 줄: '성장형 : 선발규모 6개팀 / 활동장학금 100만원'
+T_HOUR = re.compile(r"^\d{1,2}:\d{2}\s*[~∼\-–]\s*\d{1,2}:\d{2} \| ")   # '10:00~12:00 | 공과대학'
+ROWS_MAX = 210  # 이보다 긴 표는 나란한 행을 함께 담지 않는다
+
+
+def row_kind(t):
+    m = T_ROW.match(t)
+    return m.group(1) if m else "시각" if T_HOUR.match(t) else ""
+
+
+def row_groups(body):
+    """나란히 놓인 표의 행들(본문 자리, 줄). 행 하나만 실으면 나머지가 없는 것처럼 읽힌다"""
+    out, cur, kind, at = [], [], "", 0
+    for x in body.split("\n"):
+        t = x.strip()
+        if t:
+            k = row_kind(t)
+            if not k or k != kind:
+                if len(cur) > 1:
+                    out.append(cur)
+                cur, kind = [], k
+            if k:
+                cur.append((at, t))
+        at += len(x) + 1
+    if len(cur) > 1:
+        out.append(cur)
+    return [g for g in out if sum(len(t) + 1 for _, t in g) <= ROWS_MAX]
+
+
 MONEY_RE = re.compile(r"\d\s*(?:[천백십]?\s*만|천)?\s*원(?![가-힣])|\d{1,3}(?:,\d{3})+\s*원?")
 FILL = bool(int(os.environ.get("KAU_FILL", "1")))
 FACT_RE = re.compile(r"\d\s*(?:명|원|점|학점|시간|시|분|매|부|회|개월|년|학년|학기|층|호|%|％|배|팀|건|주|일|위안|달러|엔|유로)(?![가-힣]{3})|\d:\d\d|(?:증명서|확인서|신청서|계획서|추천서|동의서|사본|등본|초본|조서|성적표|보고서|서약서)")
@@ -265,14 +333,16 @@ def joined_heads(body):
 def pick_lines(d, cands, budget, values, first):
     """①주최 줄(교내·교외 판정에 필요) ②신청·행사 구간 원문 줄 ③빠지면 안 되는 줄(first) ④근거로 자주 뽑히는 줄 순서로, 예산(글자 수) 안에서."""
     body = mask_contacts(d["body"])
-    lines, used, seen = [], 0, set()
+    lines, used, seen, later = [], 0, set(), []
+    title = bare_key(d.get("title") or "")
     joined = joined_heads(body)
+    tables = row_groups(body)
 
     def add(t, force=False, pos=None):
         nonlocal used
         t = t.strip()
-        key = re.sub(r"\s+", "", t)
-        if not t or key in seen or MASKED_NAME.search(t):
+        key = re.sub(r"\s+", "", BULLET_HEAD.sub("", t))      # 글머리표만 다른 줄은 같은 줄이다
+        if not t or key in seen or MASKED_NAME.search(t) or (not force and same_title(t, title)):
             return True
         pair = joined.get(key)
         if pair:  # 근거 문장은 '2. 교환 방법'과 다음 줄을 한 줄로 이어 준다. 원문처럼 소제목과 값을 따로 실어야 읽는 쪽이 이름표를 알아본다
@@ -282,11 +352,20 @@ def pick_lines(d, cands, budget, values, first):
             for p, x in fresh:
                 add(x, True, p)
             return True
+        if not force and later is not None and is_greeting(t):
+            later.append((t, pos))
+            return True
         if not force and used + len(t) + 1 > budget:
             return False
         seen.add(key)
         lines.append((pos_of(body, t) if pos is None else pos, t, len(lines), force))
         used += len(t) + 1
+        if row_kind(t):                                     # 같은 표의 나란한 행은 모두 들어갈 때 함께 싣는다
+            grp = next((g for g in tables if any(x == t for _, x in g)), [])
+            rest = [(p, x) for p, x in grp if re.sub(r"\s+", "", x) not in seen]
+            if rest and used + sum(len(x) + 1 for _, x in rest) <= budget:
+                for p, x in rest:
+                    add(x, True, p)
         return True
 
     m = ORG_RE.search(d["body"])
@@ -301,7 +380,7 @@ def pick_lines(d, cands, budget, values, first):
             if p.get("text") and p["text"] not in plines:
                 plines.append(p["text"])
     for t in plines[:3]:
-        if not add(mask_contacts(t)):
+        if not add(BULLET_HEAD.sub("", mask_contacts(t))):   # 근거 줄처럼 글머리표를 뗀다. 이 줄에만 남으면 뒤에 오는 줄이 그 아래 항목으로 읽힌다
             break
     def add_values():
         # 값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명): 묶음(이름 줄과 값 줄)은 통째로, 정해 둔 글자 수까지만. '얼마'를 많이 물으므로 금액이 적힌 묶음을 먼저, 나머지는 본문 순서로
@@ -337,6 +416,9 @@ def pick_lines(d, cands, budget, values, first):
         for t in (BULLET_HEAD.sub("", x).strip() for x in body.split("\n")):
             if 5 < len(t) <= 110 and FACT_RE.search(t):
                 add(t)
+    rest, later = later, None
+    for t, p in rest:
+        add(t, pos=p)
     # 본문에서 떨어져 있던 줄 사이에는 빈 줄을 둔다. 읽는 쪽이 떨어진 줄을 한 항목으로 잇지 않게 하는 표시다.
     # 싣는 줄은 전과 같고(글자 수 예산은 줄의 글자로만 센다) 빈 줄만 더해진다
     fbody = re.sub(r"\s+", "", body)
@@ -444,6 +526,8 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
         for k in ("pin", "roll", "amend", "ocr", "ir"):
             if d.get(k):
                 row[k] = True
+        if d.get("tm"):
+            row["tm"] = d["tm"]
         if d.get("ocrtxt"):
             row["ocrtxt"] = d["ocrtxt"]  # 텍스트 대신 판독 글자 수만 전달해 근거 출처를 보존
         if d.get("img"):

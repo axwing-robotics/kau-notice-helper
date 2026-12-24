@@ -7,6 +7,8 @@
  *  3) 본문에 섞여 들어온 화면 코드 줄을 뺀다
  *  4) 띄어쓰기가 사라진 긴 줄을 다른 공지에 실제로 쓰인 낱말로 나눈다
  *  5) 그림에서 기계로 읽은 글은, 글로 올라온 공지에서 배운 글자 조합과 견주어 잘못 읽힌 덩어리만 덜어 낸다
+ *  6) 아래 줄마다 칸 이름이 적혀 있는 표 머리글 줄을 뺀다
+ *  7) 제목에 해와 학기가 없는 공지는 본문에 적힌 학기를 tm에 적어 둔다
  * 공지 번호나 질문으로 나누는 규칙은 없다. 모든 공지에 같은 규칙을 쓴다.
  *
  * 쓰기: node pipeline/clean_corpus.js <자료 폴더>        (corpus.json 등을 그 자리에서 고친다)
@@ -18,6 +20,8 @@ const path = require('path');
 const { chars } = require('./clean/chars.js');
 const ocr = require('./clean/ocr_lines.js');
 const makeSpacer = require('./clean/spacing.js');
+const { dropHeads } = require('./clean/table_head.js');
+const { bodyTerm } = require('./clean/body_term.js');
 
 // 홈페이지 글에 섞여 들어온 화면 코드 줄
 const CODE_LINE =
@@ -41,7 +45,7 @@ const machineRead = d => Boolean(d.ocr && !d.ir);
 function cleanDocs(docs) {
   const learned = ocr.learn(docs.map(d => ({ title: d.title || '', att: d.att || [], ocr: d.ocr, body: d.body || '' })));
   const respace = makeSpacer(learned.word);
-  const stat = { title: 0, label: 0, file: 0, line: 0, space: 0, code: 0, id: 0, noise: 0, drop: 0 };
+  const stat = { title: 0, label: 0, file: 0, line: 0, space: 0, code: 0, id: 0, noise: 0, drop: 0, head: 0, term: 0 };
 
   const cleanLine = (raw, noisy) => {
     if (CODE_LINE.test(raw)) {
@@ -78,7 +82,14 @@ function cleanDocs(docs) {
     }
     if (!d.hb) continue;
     const read = machineRead(d);
-    d.body = cleanText(d.body, read, d.ocrat || undefined);
+    const told = dropHeads(cleanText(d.body, read, d.ocrat || undefined));
+    d.body = told.body;
+    stat.head += told.dropped;
+    const term = bodyTerm(d.title, d.body);
+    if (term) {
+      d.tm = term;
+      stat.term++;
+    } else delete d.tm;
     for (const p of d.per || []) {
       const noisy = read && (!d.ocrat || p.src === 'ocr');
       if (p.label) {

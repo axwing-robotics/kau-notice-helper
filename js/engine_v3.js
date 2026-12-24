@@ -23,7 +23,14 @@
   const ruleOn = o => !o || !CV_OFF || ![...CV_OFF].some(ch => o.includes(ch));
   const sp = s => s.replace(/\s+/g, '');
   const norm = s => String(s || '').toLowerCase().replace(/&#0?39;|&quot;|&amp;/g, ' ').replace(/[「」『』《》<>\[\]()（）{}"'“”‘’·ㆍ・,.!?！？~:;|/\\_★☆◈■□▶※\-]/g, ' ').replace(/\s+/g, ' ').trim();
-  const JOSA = /(으로서|으로|에서|에게|까지|부터|이랑|이나|이라|처럼|보다|랑|은|는|이|가|을|를|에|로|와|과|도|만|의|좀|요)$/;
+  // 받침을 보고 조사와 이름의 끝 글자를 가른다. 앞 글자의 받침이 맞춤법과 다르면 조사가 아니다
+  //   가: 받침 없는 글자 뒤에 온다. '평가, 참가, 국가'는 떼지 않는다('학점인가'처럼 묻는 끝말이 되는 ㄴ 받침 뒤는 뗀다). '추가, 휴가, 허가, 전문가, 단가, 원가'는 한 낱말이다
+  //   과·이: 받침 뒤에 온다. '비교과, 릴레이'는 떼지 않는다      로: 받침이 없거나 ㄹ 받침일 때 온다. '국가근로, 진로'는 떼지 않는다
+  const withFinal = (...finals) => '[' + finals.map(f => Array.from({ length: 399 }, (_, i) => String.fromCharCode(0xac00 + i * 28 + f)).join('')).join('') + ']';
+  const OPEN = withFinal(0);
+  const GA_JOSA = '(?<=[^가-힣]|' + withFinal(0, 4) + ')(?<!추|(?<!제)휴|(?<!특)허|전문|단|원)가';
+  const JOSA = new RegExp('(으로서|으로|에서|에게|까지|부터|이랑|이나|이라|처럼|보다|랑|은|는|(?<!' + OPEN + ')이|' + GA_JOSA + '|(?<!마)을|를|에|(?<=[^가-힣]|' + withFinal(0, 8) + ')로|와|(?<!' + OPEN + ')과|도|만|의|좀|요)$');
+  const titleWord = w => { const t = w.replace(JOSA, ''); return t.length === 1 && w.length === 2 ? w : t; };   // 제목의 두 글자 낱말(결과, 강의)은 그대로 센다
   const VERB_END = /(하면서|하려면|하려고|하는데|하는|하면|하고|해서|해야|할래|할|한|되는|되면|돼|됨|함|임)$/;
 
   // 동사·형용사 활용꼴 판별 (제목에 자주 나오는 말은 예외). 공지 제목은 명사 위주라 활용꼴은 핵심어가 될 수 없음
@@ -459,7 +466,7 @@
   }
 
   const INTENT_TAIL = /(하고\s*싶어요?|하고싶어요?|싶어요?|싶은데|싶다|하려면|하려고|하려는데|할\s*수\s*있어|할수있어|할래요?|해야\s*돼|해야돼|해야\s*하나요?|어떻게\s*(해|돼|하나요|하면\s*돼)?|알려\s*줘|알려줘|가르쳐\s*줘|언제(야|예요|인가요|까지야?|함)?|뭐\s*있어|뭐야|있어|있나요|있을까|궁금해|되나요?|가능해?|가능한가요|돼|해|함)\s*$/;
-  const STOP = new Set('나 저 내 제 우리 학교 학교에서 거 것 수 좀 혹시 그 이거 저거 그거 하는 해 하고 하면 하면서 받고 받으려면 받을 가고 나가고 들고 듣고 만들고 다니고 해보고 살고 내고 벌고 들어가고 옮기고 가서 끌고 친구 관련 대한 때 뭐 어디 어디서 무슨 방법 언제 어떻게 있어 있는 되는 할 하기 되고 같은 정도 주는 해주는 도와주는 지원해주는 확인하고 인정받고 배우고 공부 공부하고 하나 더 따고 빠지면 새로 이번 다시 빨리 다른 거야 건가 가능 가능한가요 가능해 싶어 싶은데 하려면 처럼 일할 있는 한번에 힘들어 못 갔어 걸려서 잃어버렸어 사고 가보고 나가보고 싶다 받을 열려 안하면 조건 대학생 대상 필요 필요해 필요해요 같은거 같은 있나 있음 어케 어케해 어케함 하는거 받는거 뭐뭐 울학교 이번학기 신청하고싶어 신청하고싶음 있어요 있나요 해요 됨 되나 언제야 언제임 언제까지 언제까지임 어디서 어디에 어디로 뭐임 뭔 얘기 얘기야 알려주세요 알려줘요 하나요 할까 할수있어 들을수있어 들을 듣는 듣고싶은데 듣고싶음 하고싶은데 하고싶음 하고싶어 싶어요 싶음 거야 건데 근데 쪽 관련해서 오늘 지금 요즘 내일 어제 이번주 몇시 몇시까지 몇분 얼마 얼마야 얼마임 열어 열려 열려있어 나와 나와요 돼요 되나요'.split(' '));
+  const STOP = new Set('또는 나의 저의 보이 나 저 내 제 우리 학교 학교에서 거 것 수 좀 혹시 그 이거 저거 그거 하는 해 하고 하면 하면서 받고 받으려면 받을 가고 나가고 들고 듣고 만들고 다니고 해보고 살고 내고 벌고 들어가고 옮기고 가서 끌고 친구 관련 대한 때 뭐 어디 어디서 무슨 방법 언제 어떻게 있어 있는 되는 할 하기 되고 같은 정도 주는 해주는 도와주는 지원해주는 확인하고 인정받고 배우고 공부 공부하고 하나 더 따고 빠지면 새로 이번 다시 빨리 다른 거야 건가 가능 가능한가요 가능해 싶어 싶은데 하려면 처럼 일할 있는 한번에 힘들어 못 갔어 걸려서 잃어버렸어 사고 가보고 나가보고 싶다 받을 열려 안하면 조건 대학생 대상 필요 필요해 필요해요 같은거 같은 있나 있음 어케 어케해 어케함 하는거 받는거 뭐뭐 울학교 이번학기 신청하고싶어 신청하고싶음 있어요 있나요 해요 됨 되나 언제야 언제임 언제까지 언제까지임 어디서 어디에 어디로 뭐임 뭔 얘기 얘기야 알려주세요 알려줘요 하나요 할까 할수있어 들을수있어 들을 듣는 듣고싶은데 듣고싶음 하고싶은데 하고싶음 하고싶어 싶어요 싶음 거야 건데 근데 쪽 관련해서 오늘 지금 요즘 내일 어제 이번주 몇시 몇시까지 몇분 얼마 얼마야 얼마임 열어 열려 열려있어 나와 나와요 돼요 되나요'.split(' '));
 
   // 학생 말 → 공지 용어 개념 묶음. 한 묶음 안의 용어는 서로 대체어(OR). 운영 시 LLM 재작성이 이 자리를 보강.
   const LEX = [
@@ -554,6 +561,8 @@
     [/콘테스트|contest/, ['contest', '콘테스트'], false, 'H'],
     [/챌린지|challenge/, ['challenge', '챌린지'], false, 'H'],
     [/아카데미|academy/, ['academy', '아카데미'], false, 'H'],
+    [/비전\s*캠프|비전\s*캐프|vision\s*camp/, ['비전캠프', 'vision camp', '비전캐프'], false, 'H'],
+    [/(?:신입생|새내기)\s*(?:오리엔테이션|오티|ot(?![a-z]))/, ['오리엔테이션', 'vision camp', '비전캠프'], false, 'H'],   // 학교는 신입생 오리엔테이션을 VISION CAMP라는 이름으로 연다
     [/캠프|camp/, ['camp', '캠프'], false, 'H'],
     [/이에스지|esg/, ['esg', '이에스지'], false, 'H'],
     [/포럼|forum/, ['forum', '포럼'], false, 'H'],
@@ -604,7 +613,7 @@
         d._bs = d.body ? sp(norm(d.body)) : '';
       }
       const vocab = new Map();
-      for (const n of notices) for (let w of norm(n.title).split(' ')) { w = w.replace(JOSA, ''); if (w.length >= 2 && w.length <= 8 && /[가-힣]/.test(w)) vocab.set(w, (vocab.get(w) || 0) + 1); }
+      for (const n of notices) for (let w of norm(n.title).split(' ')) { w = titleWord(w); if (w.length >= 2 && w.length <= 8 && /[가-힣]/.test(w)) vocab.set(w, (vocab.get(w) || 0) + 1); }
       const dfCache = new Map(); const N = docs.length;
       const idf = t => { if (!dfCache.has(t)) { let c = 0; for (const d of docs) if (d._t.includes(t)) c++; dfCache.set(t, c); } const df = dfCache.get(t); return df ? Math.log(1 + (N - df + 0.5) / (df + 0.5)) : 0; };
       const gdf = new Map(); for (const d of docs) for (const g of d._g) gdf.set(g, (gdf.get(g) || 0) + 1);
@@ -650,7 +659,7 @@
 
       if (!isMenu) {
         for (let j = 0; j < wArr.length; j++) {
-          const w = wArr[j].replace(JOSA, '');
+          const w = titleWord(wArr[j]);
           if (w.length >= 2 && w.length <= 8 && /[가-힣]/.test(w)) vocab.set(w, (vocab.get(w) || 0) + 1);
         }
       }
@@ -703,19 +712,21 @@
   const WHEN_INTERROG_W = /^(?:언제(?:쯤|경|부터|까지|든|라도|인|야|예요|에요|임|인가요?|인지|냐|니|죠|지|고|구|요|까|나요|쯤이야|부터야|까지야|나와요?|나오나요?|나오는지|나옴|올라와요?|올라오나요?|올라오는지|떠요?|뜨나요?|발표돼요?|시작해요?|끝나요?|나)*|며칠(?:날|째|쯤|경|간|동안|부터|까지|에|이|인|야|예요|에요|임|인가요?|인지|냐|니|죠|지|요|까|나요|부터야|까지야|이야|날이야)*|몇(?:월달?|일날?|시|분|요일)(?:쯤|경|부터|까지|에|간|인|야|예요|에요|임|인가요?|인지|냐|니|죠|지|요|까|나요|부터야|까지야|이야|달이야)*(?:몇(?:일날?|시|분)(?:쯤|경|부터|까지|에|인|야|예요|에요|임|인가요?|인지|냐|니|죠|지|요|까|나요|부터야|까지야|이야)*)?|(?:어느때|어느날|어느달|무슨요일|어떤날)(?:쯤|부터|까지|에|인|야|예요|에요|임|인가요?|인지|냐|니|요|까)*|어느|나와요?|나오나요?|나오는지|나왔어요?|나왔나요?|나옴|올라와요?|올라오나요?|올라오는지|올라왔어요?|올라왔나요?|올라옴|떠요?|뜨나요?|뜨는지|떴어요?|떴나요?)$/;
   const WHEN_FACET_NOUN = /^(일정|기간|기한|날짜)$/;
   const KEEP_WHEN_COMPOUND_PREV = /^(학사|수업|시험|등록)$/;
+  const ASK_PCT = /몇\s*(?:퍼센트|프로|%)(?:쯤|정도|까지|이상|이하)?(?:야|예요|에요|인가요?|인지|이야|이에요|지|죠)?(?=\s|$)/g; // '몇 퍼센트까지야'는 묻는 말이지 찾을 낱말이 아니다
   const SYN_BG = 0.3; // 질문에 안 쓴 동의어(대표 용어 제외)의 글자 2-gram 가중
   function understand(q, ix) {
     const qTrim = trimVerboseQuery(q);
     const qPre = normalizeP2(qTrim);
     const qSeg = ix ? segmentQuery(qPre, ix) : qPre;
-    let raw = expandAbbr(norm(qSeg));
+    let raw = expandAbbr(norm(qSeg)).replace(ASK_PCT, ' ');
     const neg = []; raw = raw.replace(ruleOn('C') ? NEG : NEG_OLD, (m, w) => { neg.push(w.replace(JOSA, '')); return ' '; }).replace(/\s+/g, ' ').trim();
     let core = raw; for (let k = 0; k < 3; k++) core = core.replace(INTENT_TAIL, '').trim();
     const intents = INTENTS.filter(([, re]) => re.test(raw)).map(([k]) => k);
     const groups = []; // {terms:[[t,tw]], w, src, label}
     const words = [], preds = [];
     const rescue = w => { for (let L = w.length - 1; L >= 2; L--) { const p = w.slice(0, L); if ((ix.vocab.get(p) || 0) >= 2 && !STOP.has(p) && !isPred(p, ix.vocab)) return p; } return ''; };
-    const stripJosa = s => /[가-힣]학과$/.test(s) ? s : s.replace(JOSA, '');
+    // 떼면 한 글자만 남는데 제목에 그대로 쓰인 낱말(결과, 강의, 제도)은 떼지 않는다
+    const stripJosa = s => { if (/[가-힣]학과$/.test(s)) return s; const t = s.replace(JOSA, ''); return t.length === 1 && s.length === 2 && ix && ix.vocab && (ix.vocab.get(s) || 0) >= 2 ? s : t; };
     for (const w0 of core.split(' ')) {
       const w0Clean = w0.replace(INTENT_TAIL, '');
       if (WHEN_INTERROG_W.test(w0) || WHEN_INTERROG_W.test(w0Clean)) continue;
@@ -1030,6 +1041,6 @@
     } finally { ix.only = null; }
   }
 
-  const api = { build, search, grade, understand, norm, seriesKey, isPred, rank, bigrams, segmentQuery, collapseCharSpaces, hasSpacingAnomaly, longestFlatMatch, toChosung, normalizeP2, trimVerboseQuery };
+  const api = { JOSA, GA_TAIL: new RegExp(GA_JOSA + '$'), build, search, grade, understand, norm, seriesKey, isPred, rank, bigrams, segmentQuery, collapseCharSpaces, hasSpacingAnomaly, longestFlatMatch, toChosung, normalizeP2, trimVerboseQuery };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauSearch = api;
 })(typeof window !== 'undefined' ? window : globalThis);

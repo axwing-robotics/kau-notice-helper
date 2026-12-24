@@ -68,6 +68,8 @@
     return { y, sem, all, acad, half, ym, mon };
   }
   const semType = x => (x === '1' || x === '2') ? 'term' : 'break';
+  /* 공지의 학기가 물은 학기와 같은가 */
+  const sameTerm = (dys, a) => !!dys && ((dys.y === a.y && dys.sem === a.sem) || (!!dys.tm && dys.tm === a.y + '-' + a.sem));
 
   const TERM_ORD = { '1': 0, 'S': 1, '2': 2, 'W': 3 };
   const termKey = (y, sem) => y * 4 + TERM_ORD[sem];
@@ -99,7 +101,7 @@
     for (const g of an.groups) if (g.known && g.said && !g.aux) for (const x of g.terms) if (x[1] >= 0.85 && x[0].length >= 2) terms.push(x[0]);
     if (!terms.length) return false;
     for (const [id, ys] of env.info.ys) {
-      if (!ys || ys.y !== an.ys.y || ys.sem !== an.ys.sem) continue;
+      if (!sameTerm(ys, an.ys)) continue;
       const d = env.agent.byId.get(id);
       if (!d || String(d.date) > env.today) continue;
       const t = env.info.tAll.get(id) || '';
@@ -148,7 +150,7 @@
       tToks.set(d.id, toks);
       tLit.set(d.id, [...new Set(tokensOf(outer + ' ' + inner.join(' ')).filter(w => w.length >= 2 && !R_YEARISH.test(w)).map(flat).filter(Boolean))]);
       for (const [w] of toks) tokDf.set(w, (tokDf.get(w) || 0) + 1);
-      ys.set(d.id, yearSemOf(d.title));
+      ys.set(d.id, Object.assign(yearSemOf(d.title), d.tm ? { tm: d.tm } : null));   // tm: 제목에는 없고 본문에 한 가지로만 적힌 학기('2026학년도 1학기부터'). 물은 학기와 같을 때만 쓴다
       let L = byKey.get(fAll); if (!L) byKey.set(fAll, L = []); L.push(d);
     }
     info = {
@@ -164,6 +166,9 @@
         return k.length >= (min || 6) ? (this.topicMap.get(k) || []) : [];
       },
       dfCache: new Map(),
+      /* 물은 낱말의 앞부분('상대평가'의 '상대')이 제목 낱말로 쓰인 공지 수. 낱말 사이에 걸친 것(졸업대상 대상자)이나 첫 글자 뒤에서 시작하는 것(상상대로)은 그 낱말이 아니다 */
+      headCache: new Map(),
+      headDf(term) { let v = this.headCache.get(term); if (v == null) { v = 0; for (const toks of tLit.values()) if (toks.some(w => { const k = w.indexOf(term); return k === 0 || k >= 2; })) v++; this.headCache.set(term, v); } return v; },
       titleDf(term) { let v = this.dfCache.get(term); if (v == null) { v = 0; for (const tf of tAll.values()) if (tf.includes(term)) v++; this.dfCache.set(term, v); } return v; },
     };
     CORPUS.set(docs, info);
@@ -177,7 +182,7 @@
   const FACETS = [
     { key: 'credit', q: /학점(?!\s*(?:교류|은행|인정))/, label: /학점/, line: /\d+\s*학점/, lineW: 1.2 },
     { key: 'times', q: /몇\s*(?:번|회)|횟수/, label: /횟수/, line: /\d+\s*회(?!차)/, lineW: 1.0 },
-    { key: 'when', q: /언제|기간|일정|마감|기한|며칠|날짜|몇\s*월|일시|스케줄|발표일|통보일/, label: /기간|일정|일시|기한|시기|마감|날짜|접수일|신청일|일자|발표|통보|(?:출력|발급|지급|배부|수령|입금|환불|시험|개강|종강|보강|훈련|시행|시작|종료|납부|등록|제출|면접|행사|교육|공개|발송|입사|퇴사|입주)일\s*(?:[(（][^)）]*[)）])?\s*$/, line: /\d{1,2}\s*[.\/월]\s*\d{1,2}/, lineW: 0.5 },
+    { key: 'when', q: /언제|기간|일정|마감|기한|며칠|날짜|몇\s*월|일시|스케줄|발표일|통보일/, label: /기간|일정|일시|기한|시기|마감|날짜|접수일|신청일|일자|발표|통보|(?:출력|발급|지급|배부|수령|입금|환불|시험|개강|종강|보강|훈련|시행|시작|종료|납부|등록|제출|면접|행사|교육|공개|발송|입사|퇴사|입주)일\s*(?:[(（][^)）]*[)）])?\s*$/, line: /\d{1,2}\s*[.\/월]\s*\d{1,2}|\d\s*(?:일|주|시간|개월)\s*전\s*까지/, lineW: 0.5 },
     { key: 'result', q: /(?:결과|합격자?|선정자?|선발자?|당첨자?|당선작?|수상자?)\s*(?:는|은|가|이|를|을)?\s*(?:발표|통보|나와|나오|나옴)|발표일|통보일|(?:발표|통보)\s*(?:는|은|가|이|도)?\s*언제|언제\s*(?:발표|통보)/, label: /(?:결과|합격자?|선정자?|선발자?|당첨자?|당선작?|수상자?|대상자)\s*(?:발표|통보|공지|안내|공고|게시)|^(?:최종\s*)?(?:발표|통보)(?:\s*(?:일|일정|일자|일시|예정일))?$/, line: /(?:결과|합격자?|선정자?|선발자?|당첨자?|당선작?|수상자?)\s*(?:는|은|가|이|를|을)?\s*(?:발표|통보|공지|안내|공고|게시)/, lineW: 1.2 },
     { key: 'dow', q: /요일/, label: /요일|시간/, line: /매주|[월화수목금토일]요일|[월화수목금토일]\s*[,·ㆍ\/]\s*[월화수목금토일](?![가-힣])/, lineW: 2.0 },
     { key: 'clock', q: /몇\s*시|시간|시각/, label: /시간|일시/, line: /\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*시(?!간)/, lineW: 1.0 },
@@ -244,7 +249,10 @@
   /* 시험 이름처럼 한글로도 영문으로도 적는 말. 질문의 한글 꼴을 본문의 영문 꼴로도 찾는다 */
   const TRANSLIT = { '토익': 'toeic', '토플': 'toefl', '아이엘츠': 'ielts', '오픽': 'opic', '텝스': 'teps', '토스': 'toeicspeaking', '지텔프': 'gtelp', '엘엠에스': 'lms' };
   /* "몇 대", "몇 년"처럼 수량을 묻는 말의 단위. 날짜·시각·횟수처럼 따로 다루는 단위는 뺀다 */
-  const R_QTY_Q = /몇\s*(개월|개|대|년|주|권|장|부|곳|과목|분|박|매|점|등|층|배|살|세|위|차례|가지|종|문항|문제|시간|일(?=\s*(?:동안|간|이나|까지|이내|전|후|씩)))/g;
+  const R_QTY_Q = /몇\s*(개월|개|대|년|주|권|장|부|곳|과목|분|박|매|점|등|층|배|살|세|위|차례|가지|종|문항|문제|시간|퍼센트|프로|%|일(?=\s*(?:동안|간|이나|까지|이내|전|후|씩)))/g;
+  const PCT = '(?:%|％|퍼센트)';
+  const QTY_LINE = { 퍼센트: PCT, 프로: PCT, '%': PCT };              // '몇 프로'의 답은 %가 붙은 숫자다
+  const R_PCT_TAIL = /^(?:프로|퍼센트)(?:야|예요|에요|이야|이에요|인가요?|인지|(?:쯤|까지|이상|이하|정도)[가-힣]{0,2})?$/;
   /* "등록 안 했는데", "복학 못 했어"처럼 하지 않은 일을 말하면 공지 말(미등록, 미복학)로 옮긴다 */
   function negationTerms(q, info, flat) {
     const out = [];
@@ -312,7 +320,7 @@
     { const tf = targetFacet(q); if (tf) { if (tf.dropWho) facets = facets.filter(f => f.key !== 'who'); facets.push(tf.facet); } }
     // 수량을 묻는 말(몇 대, 몇 년): 그 단위가 붙은 숫자가 있는 줄이 답이다
     { let m; R_QTY_Q.lastIndex = 0; const units = new Set(); while ((m = R_QTY_Q.exec(q))) units.add(m[1]);
-      for (const u of units) { const re = new RegExp('(?:^|[^\\d.])(?!0+(?!\\d))\\d{1,3}(?:,\\d{3})*\\s*' + u + '(?![가-힣]*\\d)');   // '000점'처럼 자리만 잡아 둔 숫자는 값이 아니다
+      for (const u of units) { const re = new RegExp('(?:^|[^\\d.])(?!0+(?!\\d))\\d{1,3}(?:,\\d{3})*\\s*' + (QTY_LINE[u] || u) + '(?![가-힣]*\\d)');   // '000점'처럼 자리만 잡아 둔 숫자는 값이 아니다
         facets.push({ key: 'qty:' + u, q: new RegExp('몇\\s*' + u), label: null, line: re, lineW: 1.6, value: re }); } }
     const scopeList = !!(P && P.scope && P.time === 'open');
     // '○○ 담당자 연락처', '담당자 전화번호가 뭐야'의 '담당자'는 문의처를 묻는 말이다. 주제 낱말이 아니다
@@ -324,6 +332,7 @@
     let deptSpan = null;
     if (P && P.dept) { const at = String(env.normQ || '').indexOf(P.dept); if (at >= 0) deptSpan = [at, at + P.dept.length]; }
     const groups = [], tails = [];
+    const pctQ = /몇\s*(?:퍼센트|프로|%)/.test(q);
     const seen = new Set();
     const addGroup = (label, terms, wt, said, aux, lit) => {
       const head = flat(label || (terms[0] && terms[0][0]));
@@ -335,7 +344,7 @@
       groups.push({ label: head, terms, w: idf * wt, known, said, aux: !!aux, lit: lit || [] });
     };
     const stemOf = t => {                                             // "공사하" → "공사": 어떤 제목에도 없는 꼴이면 끝을 줄여 본다
-      for (let cut = 1; cut <= 3 && t.length - cut >= 2; cut++) { const st = t.slice(0, t.length - cut); if (!FACET_WORDS.has(st) && info.titleDf(st) >= (st.length >= 3 ? 1 : 3)) return st; }
+      for (let cut = 1; cut <= 3 && t.length - cut >= 2; cut++) { const st = t.slice(0, t.length - cut); if (!FACET_WORDS.has(st) && info.headDf(st) >= (st.length >= 3 ? 1 : 3)) return st; }
       return '';
     };
     // 끝말을 뗀 꼴. 제목에 없는 꼴("학점이야")은 끝말을 떼어 보고, 제목에 있는 꼴이라도 질문에서는 뒤에 끝말이 이어진 조각("학점인가요"의 "학점인")이면 끝말 앞까지만 본다
@@ -375,7 +384,7 @@
       // 부서 이름과 그 안의 낱말(대학일자리센터의 '일자리'), 글을 올렸다는 말은 주제 낱말이 아니다(제목에 그 부서 이름이 든 옛 글이 가까운 글이 되지 않게)
       if (deptSpan && ((typeof g.pos === 'number' && g.pos >= deptSpan[0] && g.pos < deptSpan[1]) || /^(?:올린|게시한|공지한|작성한|등록한)$/.test(head))) continue;
       if (terms.every(([t]) => FACET_WORDS.has(t) || R_YEARISH.test(t))) continue;
-      if (R_UNIT_TAIL.test(head) || R_DATE_NOUN.test(head)) continue;
+      if (R_UNIT_TAIL.test(head) || R_DATE_NOUN.test(head) || (pctQ && R_PCT_TAIL.test(head))) continue;
       if (absorbed.length) { const sw = (Array.isArray(g.said) && g.said.length) ? g.said.map(flat) : [head]; if (sw.every(s => absorbed.some(a => a.includes(s)))) continue; }
       // 문장 끝말이 붙은 꼴("학점이야", "얼마인", "학점인지")은 끝말을 떼고 본다. 뗀 말이 질문 종류를 나타내는 말이면 주제 낱말이 아니다
       if (terms.length === 1) {
@@ -435,6 +444,9 @@
     if (age <= 150) return Math.max(0, age) * 0.0002;
     return Math.min(0.85, 0.03 + 0.13 * (age - 150) / 365 + (age > 730 ? 0.1 : 0));
   }
+  /* 글이나 질문이 말하는 대상. '신입생'을 물었는데 제목이 '편입생'뿐이면 다른 사람을 위한 글이다 */
+  const AUD_KINDS = [/신입생|새내기|신\s*[·ㆍ∙.]?\s*편입/, /편입/, /재학생/, /대학원/];
+  const audOf = s => AUD_KINDS.map((r, i) => (r.test(s) ? i : -1)).filter(i => i >= 0);
   const R_AUDIENCE = /신입생|편입생|신\s*[·ㆍ∙.]?\s*편입|대학원|외국인|유학생|교직원|교원/;
   /* '며칠 전까지 신청해야 해'처럼 앞선 날수를 묻는 말과, 그 답이 적힌 줄(훈련일 3일 전까지) */
   const R_START_Q = /언제(?:부터)?\s*(?:시작|개강|열려|열리)|(?:시작|개강)(?:은|이|일|하는\s*날)?[^.?!]{0,6}언제/;
@@ -481,7 +493,7 @@
     let adj = 0, ysMatch = false;
     if (an.ys.acad && dys.acad) { if (an.ys.acad === dys.acad && an.ys.half === dys.half) { adj += 0.18; ysMatch = true; } else adj -= 0.35; }
     else if (an.ys.ym && an.ys.ym.length && dys.ym && dys.ym.length) { if (an.ys.ym.some(k => dys.ym.includes(k))) { adj += 0.18; ysMatch = true; } else adj -= 0.35; }
-    else if (an.ys.y) { if (dys.y === an.ys.y || (dys.all || []).includes(an.ys.y)) { adj += 0.18; ysMatch = true; } else if (dys.y) adj -= 0.35; }
+    else if (an.ys.y) { if (dys.y === an.ys.y || (dys.all || []).includes(an.ys.y) || (dys.tm && sameTerm(dys, an.ys))) { adj += 0.18; ysMatch = true; } else if (dys.y) adj -= 0.35; }
     if (an.ys.mon && dys.mon && !(an.ys.ym && an.ys.ym.length && dys.ym && dys.ym.length)) adj += (an.ys.mon === dys.mon ? 0.12 : -0.2);
     if (an.ys.sem) {
       if (dys.sem && semType(an.ys.sem) === semType(dys.sem)) adj += (an.ys.sem === dys.sem ? 0.10 : -0.30);
@@ -494,6 +506,7 @@
     if (isResult && R_RESULT_T.test(d.title || '')) adj += R_RESULT_Q.test(env.rawQ) ? 0.05 : -0.12;
     if (R_AMEND_T.test(d.title || '')) adj += R_CHANGE_Q.test(env.rawQ) ? 0.12 : 0.02;       // 바뀐 내용을 알리는 글: 질문이 바뀐 것을 물으면 더 높게
     if (R_AUDIENCE.test(d.title) && !/재학생|학부/.test(d.title) && !R_AUDIENCE.test(env.rawQ)) adj -= 0.05;      // 대상을 좁힌 글(신입생용 등)은 질문이 그 대상을 말할 때만
+    { const qa = audOf(env.rawQ), ta = audOf(d.title || ''); if (qa.length && ta.length && !qa.some(x => ta.includes(x))) adj -= 0.2; }
     if (installment(env, an, d)) adj -= 0.2;   // 등록금 내는 때를 물었는데 나눠 내기를 말하지 않았으면 분할납부 안내는 뒤로 둔다
     if (!an.board) adj += (d.board === '일반공지' || d.board === '학사공지') ? 0.02 : -0.08;   // 게시판을 말하지 않은 질문은 일반공지·학사공지를 먼저 본다
     adj += prior || 0;
@@ -530,6 +543,12 @@
     else if (state === 'closed' && st.days != null && st.days <= 45) a += 0.02;    // 막 끝난 글이 오래전에 끝난 글보다 가깝다
     // 제목에 적힌 기간이 한 달 넘게 지난 글('2025. 08. 26 ~ 12. 31 … 교육 실시')은 끝난 글로 본다
     if (state !== 'open' && state !== 'upcoming') { const sp = dateSpan(d, cleanTitle(d.title)); if (sp && env.T - sp.e > 30) a -= 0.06; }
+    // 날짜를 물었고, 물은 말 그대로를 이름으로 단 날짜 줄이 이 글에 있으면 그 글이 답을 가진 글이다
+    if (an.facets.some(f => f.key === 'when') && Array.isArray(d.per) && d.per.length) {
+      if (env.stageW === undefined) env.stageW = stageWords(env);
+      const same = env.stageW ? d.per.filter(p => p && p.lc && p.label && (p.start || p.end) && env.stageW.exact(p.label)) : [];
+      if (same.length) a += same.some(p => (p.end || p.start) >= env.today) ? 0.22 : 0.1;   // 아직 오지 않은 날짜를 먼저
+    }
     if (an.leadQ && R_LEAD_A.test(d.body || '')) a += 0.05;                       // 앞선 날수를 물었으면 그 날수를 적은 글이 답을 가진 글이다
     sc.stAdj = a;
     finish(an, sc);
@@ -567,6 +586,16 @@
         for (const id of hits) { const d = byId.get(id); if (d && dnumOf(d.date) >= lim) add(id, 0); }
       } else for (const id of hits) add(id, 0);
     }
+    if (an.facets.some(f => f.key === 'when' || f.key === 'result')) {
+      if (env.stageW === undefined) env.stageW = stageWords(env);
+      const next = [];
+      if (env.stageW) for (const d of env.agent.docs || byId.values()) {
+        if (!d || !d.hb || !d.per || d.date > env.today || env.T - dnumOf(d.date) > 200) continue;
+        if (d.per.some(p => p && p.lc && p.label && (p.end || p.start || '') >= env.today && env.stageW.exact(p.label))) { add(d.id, 0); next.push(d.id); }
+      }
+      // 그런 날짜가 남은 공지가 하나뿐이면(게시판만 다른 같은 글은 하나로 친다) 그 공지를 물은 것이다: '예선 결과 발표 언제야'
+      env.nextOnly = next.length && new Set(next.map(id => env.info.tAll.get(id))).size === 1 ? new Set(next) : null;
+    }
     return out;
   }
 
@@ -595,6 +624,7 @@
       if (added) scored.sort(byScore);
     }
     let top = scored[0];
+    if (!(only && only.length) && env.nextOnly && !env.nextOnly.has(top.d.id)) top = scored.find(x => env.nextOnly.has(x.d.id) && top.s - x.s <= 0.2) || top;
     // 질문이 연도나 학기를 말하지 않았을 때: 제목이 질문 주제와 똑같이 맞는 더 새 글(같은 일의 다음 회차)이 근소하게 뒤지면 새 글을 쓴다
     if (!(only && only.length) && !an.ys.y) {
       const sk = env.KS.seriesKey ? env.KS.seriesKey(top.d.title || '') : '';
@@ -850,6 +880,8 @@
     }
     return out;
   }
+  /* 새 항목이 시작하는 줄: '14:00 ~' 다음 줄이 '나. 장 소 : 강의동 102호'이면 앞줄에 이어진 것이 아니다 */
+  const R_NEW_ITEM = /^(?:[가-하]\s*[.)]\s*[가-힣]|\d{1,2}\s*[.)]\s*[가-힣A-Za-z]|[①-⑳○●◦◎▶▷►■□◆◇※☞]\s*\S|[·•ㆍ\-]\s*[가-힣]{2,8}\s*[:：])/;
   function parseBody(doc, info) {
     const ocr = !!doc.ocr;
     // 공개용 발췌는 본문에서 떨어져 있던 줄 사이에 빈 줄을 둔다. 그 자리를 넘어서는 줄을 잇거나 한 항목으로 묶지 않는다.
@@ -882,7 +914,7 @@
       let part = [];
       for (const s of l0) {
         const p = part.length ? part[part.length - 1] : null;
-        if (p != null && (/^(?:~|→|->|⇒)/.test(s) || /(?:~|→|->|⇒)$/.test(p))) part[part.length - 1] = p + ' ' + s;
+        if (p != null && (/^(?:~|→|->|⇒)/.test(s) || (/(?:~|→|->|⇒)$/.test(p) && !R_NEW_ITEM.test(s)))) part[part.length - 1] = p + ' ' + s;
         else part.push(s);
       }
       part = pairColumns(joinNumbered(pairGrid(part, ocr, gridRows), ocr), ocr);
@@ -1107,7 +1139,7 @@
   // ───────── 항목 고르기 ─────────
   /* 값이 있어야 답이 되는 질문 종류: 이름표만 맞고 그 값(날짜, 금액, 인원, 전화 등)이 없으면 답으로 치지 않는다 */
   const FACET_VALUE = {
-    when: /\d{1,2}\s*[.\/월]\s*\d{1,2}|\d{1,2}\s*일\s*[(（]|상시|수시|매주|매월|소진\s*시|선착순/,
+    when: /\d{1,2}\s*[.\/월]\s*\d{1,2}|\d{1,2}\s*일\s*[(（]|\d\s*(?:일|주|시간|개월)\s*전\s*까지|상시|수시|매주|매월|소진\s*시|선착순/,
     result: /\d{1,2}\s*[.\/월]\s*\d{1,2}|\d{1,2}\s*일\s*[(（]|개별|추후|예정/,
     clock: /\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*시(?!간)/,
     dow: /매주|[월화수목금토일]요일|[(（][월화수목금토일][)）]|[월화수목금토일]\s*[,·ㆍ\/]\s*[월화수목금토일](?![가-힣])/,
@@ -1145,14 +1177,14 @@
   }
   /* 이 공지에서 찾을 낱말. 제목에 이미 있는 낱말(또는 그 동의어가 제목에 있는 낱말)은 공지를 가리키는 말이라 약하게 본다 */
   const R_PARTICLE = /(?:으로|에서|에게|한테|까지|부터|이랑|이나|이고|이야|이요|라고|은|는|이|가|을|를|의|에|도|만|로|랑|와|과|나|야|요|고)$/;
-  const bareTok = t => { const s = String(t).replace(R_PARTICLE, ''); return s.length >= 2 ? s : String(t); };   // 두 글자 낱말(추가, 평가)은 그대로 둔다
+  const bareTok = (t, KS) => { const w = String(t), s = /가$/.test(w) ? w.replace(KS.GA_TAIL, '') : w.replace(R_PARTICLE, ''); return s.length >= 2 ? s : w; };   // 두 글자 낱말(추가, 평가)은 그대로 둔다
   function askWords(env, an, d) {
     const flat = env.flat;
     const ta = env.info.tAll.get(d.id) || flat(cleanTitle(d.title));
     const bodyN = flat(d.body || '');
     const strong = [], weak = [];
     const inTitle = w => ta.includes(w) || (an.saidOf.get(w) || []).some(t => t.length >= 2 && ta.includes(t));
-    const put = w => { if (!w || w.length < 2 || R_UNIT_TAIL.test(w) || strong.includes(w) || weak.includes(w)) return; (inTitle(w) ? weak : strong).push(w); };
+    const put = w => { if (!w || w.length < 2 || R_UNIT_TAIL.test(w) || (R_PCT_TAIL.test(w) && /몇\s*(?:퍼센트|프로)/.test(env.rawQ)) || strong.includes(w) || weak.includes(w)) return; (inTitle(w) ? weak : strong).push(w); };
     for (const w of an.words) if (!FACET_WORDS.has(w)) put(w);
     for (const w of an.extraAsk) put(w);
     for (const w of an.tterms) if (!strong.includes(w)) strong.push(w);
@@ -1165,7 +1197,7 @@
     }
     // 이어 쓴 두 낱말이 본문에 붙은 꼴로 있으면 그 꼴로도 찾는다(추가 수강신청 → 추가수강신청)
     for (let i = 0; i + 1 < toks.length; i++) {
-      const a = bareTok(toks[i]), b = bareTok(toks[i + 1]);
+      const a = bareTok(toks[i], env.KS), b = bareTok(toks[i + 1], env.KS);
       if (a.length < 2 || b.length < 2 || FACET_WORDS.has(a) || FACET_WORDS.has(b) || /^\d+$/.test(a) || /^\d+$/.test(b)) continue;
       const j = a + b;
       if (bodyN.includes(j) && !ta.includes(j) && !strong.includes(j)) strong.push(j);
@@ -1420,7 +1452,7 @@
   }
 
   /* 신청 방법: '신청방법 : …' 같은 이름표 항목. 여럿이면 시스템·접수처·메일처럼 실제 길이 적힌 짧은 항목, 지금 보는 기간과 같은 묶음의 항목을 먼저 */
-  const R_HOW_LABEL = /^(?:[가-힣]{0,12}\s*)?(?:신청|접수|제출|지원|참가|참여|응모|등록|납부|입금|평가|응시|예약|이용|입사|모집|수강)\s*(?:방법|절차)|^(?:방법|절차)(?![가-힣])|접수처|제출처|신청처|신청\s*시스템|(?:제출|접수|신청)\s*장소/;
+  const R_HOW_LABEL = /^(?:[가-힣]{0,12}\s*)?(?:신청|접수|제출|지원|참가|참여|응모|등록|납부|입금|평가|응시|예약|이용|입사|모집|수강|상담)\s*(?:방법|절차)|^(?:방법|절차)(?![가-힣])|접수처|제출처|신청처|신청\s*시스템|(?:제출|접수|신청)\s*장소/;
   const R_HOW_LINE = /구글\s*폼|네이버\s*폼|이메일[^.]{0,20}(?:제출|접수|송부|신청)|메일[^.]{0,12}(?:제출|접수|송부|신청)|방문\s*(?:접수|신청|제출)|(?:시스템|홈페이지|사이트|포털|포탈|KAU\s*ON|LMS|LXP)[^.]{0,30}(?:신청|제출|접수|등록)|온라인\s*(?:신청|접수)|QR/i;
   const R_HOW_VALUE = /https?:|@|시스템|홈페이지|포털|포탈|구글\s*폼|네이버\s*폼|QR|방문|이메일|메일|KAU\s*ON|우편|팩스|\d+\s*호|사무실|행정실/i;
   const R_NEG_LINE = /아님|아닙니다|불가|않습니다|않음|없음/;
@@ -1545,24 +1577,37 @@
   const R_STAGE_PARTICLE = /(?:은|는|이|가|을|를|의|에서|에|도|만|으로|로|까지|부터|이야|야|인가요|인지|요)$/;
   const R_STAGE_SKIP = /^(?:언제|날짜|일정|기간|기한|마감|시작|종료|며칠|알려|어떻게|뭐|무슨|몇|지금|현재|오늘|내일|올해|이번|신청|접수|모집|지원|참가|안내|공지|공고)/;
   const R_DATE_IN = /\d{1,2}\s*[.\/월]\s*\d{1,2}/;
-  function stageSelfRow(env, d, parsed, curLabel) {
+  const R_WHEN_WORD = /^(?:기간|기한|일정|일시|일자|날짜)$/;
+  /* 질문의 낱말(조사를 뗀 꼴과 떼지 않은 꼴)과, 이름표가 그 낱말들로만 되어 있는지 보는 함수 */
+  function stageWords(env) {
     const flat = env.flat;
-    const words = new Set();
+    const words = new Set(), said1 = [];
     for (const w0 of String(env.askQ || env.normQ || '').replace(/[^가-힣a-zA-Z0-9\s]/g, ' ').split(/\s+/)) {
-      for (const w of [w0, w0.replace(R_STAGE_PARTICLE, '')]) { const f = flat(w); if (f.length >= 2 && !R_STAGE_SKIP.test(w)) words.add(f); }
+      const forms = [w0, w0.replace(R_STAGE_PARTICLE, '')].filter(w => flat(w).length >= 2 && !R_STAGE_SKIP.test(w)).map(flat);
+      if (!forms.length) continue;
+      forms.forEach(f => words.add(f)); said1.push(forms);
     }
     if (!words.size) return null;
     const same = (t, w) => t === w || (w.startsWith(t) && w.length - t.length <= 1);   // '시상식'은 '시상'과 같은 말로 본다
     const said = t => [...words].some(w => same(t, w));
     const byLen = [...words].sort((a, b) => b.length - a.length);
     const allSaid = label => {
-      const ts = String(label).split(/\s+/).map(flat).filter(Boolean);
-      if (!ts.length) return false;
-      if (ts.every(said)) return true;
-      let left = ts.join('');                                          // 붙여 쓴 이름표('결과발표')도 질문 낱말('결과', '발표')로 남김없이 덮이면 말한 것이다
+      const ts = String(label).split(/\s+/).map(flat).filter(t => t && t !== '및');
+      if (!ts.length || !ts.some(t => !R_WHEN_WORD.test(t))) return false;
+      if (ts.every(t => said(t) || R_WHEN_WORD.test(t)) && ts.some(said)) return true;
+      let left = ts.join('');                                          // 붙여 쓴 이름표('결과발표', '성적정정기간')도 질문 낱말('결과', '발표')로 남김없이 덮이면 말한 것이다
       for (const w of byLen) left = left.split(w).join('');
-      return left === '';
+      return left === '' || (R_WHEN_WORD.test(left) && byLen.some(w => ts.join('').startsWith(w)));
     };
+    // 이름표가 질문의 낱말을 빠짐없이 담고 다른 말은 없는가('성적 상담 기간 언제야' ↔ '성적상담기간')
+    const exact = label => said1.length >= 2 && allSaid(label) && said1.every(fs => fs.some(f => flat(label).includes(f)));
+    return { said, allSaid, exact };
+  }
+  function stageSelfRow(env, d, parsed, curLabel) {
+    const flat = env.flat;
+    const W = stageWords(env);
+    if (!W) return null;
+    const { said, allSaid } = W;
     // 원래 고른 구간의 이름표 낱말을 질문이 모두 말했으면('본선 제출 언제까지야') 그 구간이 맞다
     if (curLabel && allSaid(curLabel)) return null;
     const whole = [], part = [];
@@ -1633,15 +1678,16 @@
       const k0 = periodLine(env, parsed, card);
       const it0 = k0 >= 0 ? parsed.at.get(k0) : null;
       const rawVal = (it0 && it0.value && it0.value.length <= 130) ? it0.value : '';
+      const again = !!rawVal && blocks.some(b => flat(b.text).includes(flat(rawVal)));                // 바로 뒤에 그 줄이 그대로 나온다
       const nRaw = (rawVal.replace(/20\d{2}\s*[.년\/-]\s*/g, '').match(/\d{1,2}\s*[.\/월]\s*\d{1,2}/g) || []).length;
       if (same.length >= 2 && same.length <= 4) {
         same.sort((a, b) => String(a.p.start || a.p.end).localeCompare(String(b.p.start || b.p.end)));
         multiRel = same.map(x => perRel(env, x.p));
         const tagOf = (x, r) => r === 'past' ? '지남' : r === 'future' ? '예정' : ((x.p.end || x.p.start) === env.today ? '오늘 마감' : '진행 중');
         pp.text = same.map((x, i) => env.A.periodText(x.p, env.today) + ' (' + tagOf(x, multiRel[i]) + ')').join(' / ');
-        if (rawVal) pp.text += '. 공지에 적힌 대로: ' + rawVal;
+        if (rawVal && !again) pp.text += '. 공지에 적힌 대로: ' + rawVal;
         if (['open', 'upcoming', 'closed'].includes(st)) st = multiRel.includes('now') ? 'open' : multiRel.includes('future') ? 'upcoming' : 'closed';
-      } else if (rawVal && nRaw > (String(card.period.text || '').match(/\d{1,2}월\s*\d{1,2}일/g) || []).length) pp.text += '. 공지에 적힌 대로: ' + rawVal;
+      } else if (rawVal && !again && nRaw > (String(card.period.text || '').match(/\d{1,2}월\s*\d{1,2}일/g) || []).length) pp.text += '. 공지에 적힌 대로: ' + rawVal;
     }
     // 기간 조각과 같은 이름표의 짧은 항목은 겹치므로 뺀다
     let periodInBlock = false;
@@ -2073,13 +2119,15 @@
     const pk = pickPrimary(env, an, res, raw, only);
     if (!pk) return keep('후보 없음');
     let top = pk.top;
+    const sole = !only && !env.listZero && top.titleHit <= 1 ? onlyInBody(env, an, pk.scored) : null;   // 제목이 두 낱말 넘게 맞은 글은 그대로 둔다
+    if (sole) top = sole;
     // 목록 질문에서 접수 중인 공지를 찾지 못해 가까운 글 하나를 곁들일 때도 곁가지 글(○○ 공모전 STAFF 모집)은 고르지 않는다
     if (env.listZero && !only) {
       const main = pk.scored.filter(x => !sideNotice(env, an, x.d));
       if (!main.length) return keep('곁가지 글뿐');
       pk.scored = main; top = main[0];
     }
-    if (termAsked) { const dys = env.info.ys.get(top.d.id) || {}; if (!(dys.y === an.ys.y && dys.sem === an.ys.sem)) return keep('물은 학기의 공지가 아님'); }
+    if (termAsked && !sameTerm(env.info.ys.get(top.d.id), an.ys)) return keep('물은 학기의 공지가 아님');
     // 교내·교외로 좁혀 물었는데 접수 중인 공지가 없을 때 곁들이는 글: 주제가 똑같이 맞는 글 가운데 곧 열릴 글, 없으면 가장 최근에 끝난 글
     // (범위를 짚은 질문은 '교내 공모전'처럼 종류를 묻는 것이라 제목의 다른 낱말 수로 가까움을 따지지 않는다)
     if (env.listZero && env.scopeOnly && !only && top.st && top.st.state === 'closed') {
@@ -2094,7 +2142,7 @@
       // 드문 낱말 둘 이상이 한 공지에 함께 있으면 제목이 덜 맞아도 그 공지로 본다
       let rare = 0; an.groups.forEach((g, i) => { if (g.known && g.said && !g.aux && g.w >= 6 && top.per[i] >= 0.5) rare++; });
       const second = pk.scored.find(x => x !== top);
-      const ok = (top.titleHit >= 1 && top.cover >= 0.45) || top.cover >= 0.6 || (rare >= 2 && top.cover >= 0.35 && (!second || top.s - second.s >= 0.04));
+      const ok = !!(env.nextOnly && env.nextOnly.has(top.d.id)) || (sole && top === sole) || (top.titleHit >= 1 && top.cover >= 0.45) || top.cover >= 0.6 || (rare >= 2 && top.cover >= 0.35 && (!second || top.s - second.s >= 0.04));
       if (!ok) return keep('확신 낮음 cover=' + top.cover.toFixed(2) + ' share=' + top.titleShare.toFixed(2));
       if (res.kind === 'clarify' && !(top.titleHit >= 1 && top.cover >= 0.6)) return keep('되묻기 유지');
       if (env.via === 'datelist' && !((top.titleHit >= 2 && (/방학|동계|하계|겨울|여름/.test(top.d.title) || top.cover >= 0.6)) || (emptyRange && factAsked && top.titleHit >= 1 && top.cover >= 0.6))) return keep('날짜 범위 목록');
@@ -2204,7 +2252,7 @@
     const tail = w.slice(w.indexOf(lab) + lab.length);
     if (!tail) return !R_GATE_PRED.test(lab);
     if (!R_NPART.test(tail)) return false;
-    if (tail === '는' && R_VSTEM_END.test(lab)) return false;
+    if (tail === '는' && R_VSTEM_END.test(lab) && (!/가$/.test(lab) || env.KS.GA_TAIL.test(lab))) return false;   // '들어가는'은 풀이말, '절대평가는'은 이름말
     if (R_NPART_SOFT.test(tail) && R_GATE_PRED.test(lab)) return false;
     return true;
   }
@@ -2245,6 +2293,19 @@
       if (cov.has('f:' + f.key)) return true;
     }
     return false;
+  }
+  /* 어느 제목에도 없는 이름말('상대평가')로 물었을 때, 물은 이름말이 하나도 빠짐없이 든 최근 두 해 안의 공지가 하나뿐이면 그 공지를 물은 것이다.
+   * 제목의 다른 낱말만 맞은 글을 고르면 그 이름말이 없어 답하지 못한다. 그보다 앞서 같은 일을 다룬 옛 글은 견주지 않는다 */
+  function onlyInBody(env, an, scored) {
+    const words = gateWords(env), nouns = [];
+    an.groups.forEach((g, i) => { if (g.said && !g.aux && (g.known || nounLike(env, g, words))) nouns.push([g, i]); });
+    if (!nouns.some(([g]) => !g.known && g.label.length >= 3)) return null;
+    let hits = scored.filter(x => env.T - dnumOf(x.d.date) <= 730 && nouns.every(([, i]) => x.per[i] >= 0.5));
+    if (nouns.length < 2) {                                            // 이름말 하나로 수를 물었으면('A학점은 몇 퍼센트까지 줘') 그 말과 그 수가 한 줄에 적힌 글만 본다
+      const vf = an.facets.filter(f => /^qty:/.test(f.key)), lab = nouns[0][0].terms.map(x => x[0]);
+      hits = hits.filter(x => String(x.d.body || '').split('\n').some(l => vf.some(f => f.line.test(l)) && lab.some(t => env.flat(l).includes(t))));
+    }
+    return hits.length === 1 ? hits[0] : null;
   }
   /* 질문의 낱말에서 뒤에 붙은 말을 뗀 꼴: '동아리방은' → '동아리방' */
   const R_GATE_JOSA = /(?:에서는|에서도|으로는|에서|에게|한테|으로|이랑|까지|부터|보다|이나|라도|에는|에도|로는|은|는|이|가|을|를|의|에|로|와|과|랑|도|만)$/;

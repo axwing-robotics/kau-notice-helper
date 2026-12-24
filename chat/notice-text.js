@@ -491,6 +491,7 @@ const STARTS_DATE = /^[~(\s]*(?:20\d\d\s*[.년]|'?\d{2}\s*\.\s*\d|\d{1,2}\s*[.�
 const SIDE_STEP = [/결과|발표|통보|합격|선정/, /확인|조회|오픈/, /납부|환불|반환/, /검토|심사|면접/, /폐강/, /부여|발급|배부/, /성적/, /결제|지급/];
 const sideStep = (r, q) => SIDE_STEP.some(re => re.test((r.name || '') + ' ' + String(r.v || '').slice(0, 8)) && !re.test(q));
 const APPLY = /신청|접수|제출|지원|응모/;
+const ASK_NOW = /지금|아직|이제|현재|(?:신청|접수|제출|지원|응모)(?:해도|하면|할\s*수|이|은)?\s*(?:돼|되나|되는|될까|가능|있어|있나)/;
 const MARKED = /\((?:신청 중|신청 예정|오늘 마감|마감|진행 중)/;
 // 이름 대신 값의 꼴로 알아보는 항목: [항목, 보여 줄 이름, 값의 꼴]
 const VALUE_KIND = [
@@ -870,9 +871,10 @@ function answerRows(q, parts, one, quote, title = '') {
   const sorted = [],
     left = rows.slice(),
     take = r => r && sorted.push(...left.splice(left.indexOf(r), 1));
+  const nowQ = APPLY.test(q) && ASK_NOW.test(q); // '14일부터라던데 지금 신청해도 돼?'는 신청 상태가 먼저다
   const lateness = r =>
-    (r.day ? -8 : 0) +
-    (sum(apart, squash(r.name || '')) >= 2 ? -4 : 0) +
+    (r.day && !nowQ ? -8 : 0) +
+    (!(r.day && nowQ) && sum(apart, squash(r.name || r.v.split('\n')[0])) >= 2 ? -4 : 0) +
     (sideStep(r, q) ? 4 : 0) +
     (APPLY.test(q) ? (MARKED.test(r.v) ? -2 : r.k === '기간' ? -1 : 0) : 0);
   const times = () => left.filter(r => SAME[r.k] === '때').sort((a, b) => lateness(a) - lateness(b));
@@ -892,10 +894,13 @@ function answerRows(q, parts, one, quote, title = '') {
     take(r);
     if (!r && !shown) absent = absent || k;
   }
-  if (asksTime && !(sorted.length && lateness(sorted.find(r => SAME[r.k] === '때') || {}) <= -4))
+  // 질문에만 있는 낱말이 든 줄을 찾았으면 그런 줄만 하나 더, 아니면 다른 때도 둘까지 보여 준다
+  const when = sorted.find(r => SAME[r.k] === '때'),
+    sure = when && lateness(when) <= -4;
+  if (asksTime)
     for (const r of times()
-      .filter(r => lateness(r) < 4)
-      .slice(0, 2))
+      .filter(r => lateness(r) < (sure ? -3 : 4))
+      .slice(0, sure ? 1 : 2))
       take(r);
   for (const r of left.filter(r => !r.k && !(asksTime && sideStep(r, q)) && fit(r.name + r.v) >= 3).slice(0, 1)) take(r);
   const direct = sorted.length;

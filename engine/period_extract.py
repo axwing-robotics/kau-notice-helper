@@ -39,10 +39,10 @@ P_WD = r"\(\s*(?P<wd>[월화수목금토일])\s*\)"
 TOK = re.compile("|".join(f"(?:{p})" for p in [P_YY_DOT, P_FULL, P_FULL2, P_YM, P_MD_KO, P_MD_SP, P_MD_DOT, P_DAY2, P_TIME, P_OP, P_UNTIL, P_WD, P_DAY]))
 
 APPLY_RE = re.compile(r"(신청|접수|모집|지원|제출|등록|응모|납부|원서|예약|마감|기한|참가|참여|제안|공모|투표|선발|설문|응답)")
-EVENT_RE = re.compile(r"(수업|강의|교육|활동|운영|연수|프로그램|행사|파견|실습|훈련|시험|일시|일정|개최|점검|상담|보강|인정기간|개강|종강|방학|시상|설명회|특강|세미나|캠프|면접|발표회|전시|오리엔테이션|OT|기간 외|사용기간|이용기간|진행)")
+EVENT_RE = re.compile(r"(수업|강의|교육|활동|운영|연수|프로그램|행사|파견|실습|훈련|시험|일시(?!납|불|금|적)|일정|개최|점검|상담|보강|인정기간|개강|종강|방학|시상|설명회|특강|세미나|캠프|면접|발표회|전시|오리엔테이션|OT|기간 외|사용기간|이용기간|진행)")
 RESULT_RE = re.compile(r"(합격자|결과\s*발표|결과\s*(?:안내|공지|공고)|발표일|발표\s*:|선발\s*결과|통보|안내일|명단)")
 OPEN_END_RE = re.compile(r"(?:\s*\d{1,2}\s*(?::\d{2}|시(?:\s*\d{1,2}\s*분)?))?\s*(?:\(\s*[월화수목금토일]\s*\))?\s*(?:[~∼～\-]\s*(?:당해\s*연도|올해|금년|연중|상시|수시|예산|소진|선착순|별도|추후|충원)|[~∼～]\s*[^\d~]{0,30}?(?:마감\s*시|소진|선착순))")
-TILDE_END_RE = re.compile(r"(?:\s*\d{1,2}\s*(?::\d{2}|시(?:\s*\d{1,2}\s*분)?))?\s*(?:\(\s*[월화수목금토일]\s*\))?\s*[~∼～]\s*$")
+TILDE_END_RE = re.compile(r"(?:\s*\d{1,2}\s*(?::\d{2}|시(?:\s*\d{1,2}\s*분)?))?\s*(?:\(\s*[월화수목금토일]\s*\))?\s*[~∼～]\s*(?:$|[:|]\s)")
 ROLLING_RE = re.compile(r"(상시\s*(?:모집|접수|신청)|수시\s*(?:모집|접수|신청)|(?:수시|상시)로\s*(?:신청|접수|제출|지원|모집)|언제든지\s*(?:신청|접수|지원)|연중|예산\s*소진|선착순\s*마감|마감\s*시까지|충원\s*시까지)")
 
 
@@ -166,6 +166,8 @@ def scan_line(line, base):
                 toks.append({"k": "date", "md": (mo, da), "pos": pos, "end": m.end(), "prec": "day", "ko": True})
         elif g["m4"]:
             mo, da = int(g["m4"]), int(g["d4"])
+            if "/" in m.group() and mo < da <= 6 and (re.search(r"(?:수업일수|수업일|수업|일수|학기|정원|등록금|수업료|수강료|총점|의)\s*$", line[:pos]) or re.match(r"\s*(?:선(?![가-힣])|경과)", line[m.end():])):
+                continue  # '수업일수 1/3 경과 전'
             if 1 <= mo <= 12 and 1 <= da <= 31:
                 toks.append({"k": "date", "md": (mo, da), "pos": pos, "end": m.end(), "prec": "day", "ko": False,
                              "dots": line[pos:m.end()].count(".") + line[pos:m.end()].count("/")})
@@ -221,7 +223,7 @@ def scan_line(line, base):
                 d = _valid(last_year, mo, da)
                 # 앞 날짜보다 이르면 해가 넘어간 것(12월 -> 1월)
                 prev = [x for x in toks if x is not t and x["k"] == "date" and "d" in x and x["pos"] < t["pos"]]
-                if prev and d and d < prev[-1]["d"] and (prev[-1]["d"] - d).days > 120:
+                if prev and d and d < prev[-1]["d"] and (prev[-1]["d"] - d).days > (240 if " / " in line[prev[-1]["end"]:t["pos"]] else 120):
                     d = _valid(last_year + 1, mo, da)
                 t["d"] = d
                 t["inf"] = last_inf or False
@@ -278,7 +280,7 @@ def _group(toks, line):
                     ts1.append(toks[j]["t"])
                 j += 1
             # 앞에 "~"가 붙은 날짜는 그 자체가 마감이다("~5/26 18:00 ■ 연장: ~5/28 11:00"를 한 구간으로 잇지 않는다)
-            prev_tilde = idx > 0 and toks[idx - 1]["k"] == "op" and toks[idx - 1]["v"] == "~"
+            prev_tilde = idx > 0 and toks[idx - 1]["k"] == "op" and toks[idx - 1]["v"] == "~" and not re.search(r"[가-힣]", re.sub(r"\d{2,4}\s*년|오전|오후", "", line[toks[idx - 1]["end"]:t["pos"]]))
             # 범위 연산자?
             if (not prev_tilde) and j < n and toks[j]["k"] == "op" and toks[j]["v"] in ("~", "-") and j + 1 < n:
                 k2 = j + 1
@@ -317,6 +319,8 @@ def _group(toks, line):
                 # 'A부터 B까지'는 한 구간이다(바로 뒤에 날짜와 '까지'가 붙어 있을 때만 잇는다)
                 k2 = j + 1
                 ts_mid = []
+                if k2 < n and toks[k2]["k"] == "op" and toks[k2]["v"] == "~" and toks[k2]["pos"] - toks[j]["end"] <= 2:
+                    k2 += 1
                 while k2 < n and toks[k2]["k"] == "time":
                     ts_mid.append(toks[k2]["t"]); k2 += 1
                 if (k2 < n and toks[k2]["k"] in ("date", "month", "dayonly") and toks[k2].get("d") and toks[k2]["pos"] - toks[j]["end"] <= 8):
@@ -339,7 +343,7 @@ def _group(toks, line):
                 idx = j + 1
                 continue
             # 앞에 "~"가 붙은 단독 날짜는 마감
-            prev_op = idx > 0 and toks[idx - 1]["k"] == "op" and toks[idx - 1]["v"] == "~"
+            prev_op = idx > 0 and toks[idx - 1]["k"] == "op" and toks[idx - 1]["v"] == "~" and not re.search(r"[가-힣]", re.sub(r"\d{2,4}\s*년|오전|오후", "", line[toks[idx - 1]["end"]:t["pos"]]))
             has_until = j < n and toks[j]["k"] == "until"
             if prev_op or has_until:
                 items.append({"start": None, "end": t, "st": None, "et": ts1[-1] if ts1 else None, "form": "deadline", "pos": t["pos"],
@@ -364,9 +368,17 @@ def _role(label, line):
         return "other"  # '1/4선까지 취소만 가능함' 같은 취소 안내는 신청 마감이 아니다
     if re.search(r"불가", la) and not re.search(r"(신청|접수)\s*(기간|기한)", la.replace(" ", "")) and not re.search(r"불가피", la):
         return "other"  # '수강신청 및 변경 불가: 3. 10.'처럼 이름표에 불가가 있으면 신청 구간이 아니다(신청기간 이름표 제외)
+    if re.search(r"명단\s*(?:을\s*)?(?:제출|취합)", la) or re.match(r"^(?:\d\s*차\s*)?폐강", la) or re.search(r"(?:신청|접수)\s*준비$", la):
+        return "other"
+    if re.search(r"(?:신청|접수)\s*(?:내역\s*)?(?:확인|조회)$", la):
+        return "other"  # '수강신청 확인 : 11. 25.부터 확인 가능'
+    if re.search(r"(?:추첨|추가\s*발표|발표\s*예정)\s*(?:예정)?\s*(?:일정|일시|일자|일|시기)?$", la):
+        return "result"  # '추첨예정일', '추가 발표 예정 일정'
+    if re.search(r"(?:수업\s*(?:개시|일수)|개강|개시일?)\D{0,6}(?:\d/\d.{0,14})?(?:전|후|이전|이후|이내|경과)$|^수업\s*\d/\d.*(?:전|후|이전|이후|이내|경과)$", la):
+        return "other"  # '수업일수 1/5 이전', '개강일 이전'은 돌려받는 금액이 갈리는 때다
     if RESULT_RE.search(la):
         return "result"
-    if re.search(r"(?:신청자|지원자|응모자|선정자|접수작|응모작)[가-힣\s]{0,10}(?:심사|평가|면접|발표|통보)\s*(?:기간|일정|일시|일)?\s*(?:\([^)]*\))?$", la):
+    if not re.search(r"접수(?!작)", la) and re.search(r"(?:신청자|지원자|응모자|선정자|접수작|응모작|신청서|제안서|지원서)[가-힣\d\s]{0,12}(?:심사|심의|평가|면접|발표|통보)\s*(?:기간|일정|일시|일)?\s*(?:\([^)]*\))?$", la):
         return "result"  # '신청자 융자대상 심사', '선정자 발표'는 신청을 받은 뒤의 단계다
     if re.search(r"(질의|문의|질문)\s*(접수|응답|등록|기간|기한)", la) and not re.search(r"(신청|모집|원서)", la):
         return "other"  # '질의 접수 : 10.20 ~ 10.23'은 물어볼 수 있는 기간이지 신청 기간이 아니다
@@ -380,12 +392,21 @@ def _role(label, line):
         return "other"  # '신청방법 비고 : 수업일수 4주선(3월 29일)까지 인터넷 신청 가능'은 방법에 딸린 조건이지 신청 기간이 아니다
     if re.search(r"(내역\s*검토|결과\s*확인|승인\s*확인|확정)", la) and not re.search(r"(신청|접수)\s*(기간|기한)", la):
         return "result"
-    if re.search(r"(변경|추가|재)\s*가능\s*(기간|기한|일시)", la):
+    if re.search(r"(변경|추가|재)\s*가능\s*(기간|기한|일시)|수강\s*(?:신청\s*)?(?:변경|정정)\s*(?:기간|기한|일정)", la):
         return "apply"  # '변경 가능 기간'(수강신청 변경·추가신청이 가능한 기간)
     if re.search(r"수요\s*조사", la) and not re.search(r"(결과|발표)", la):
         return "apply"  # '참여자 수요조사 기간'
     # 이름표에 신청 계열 단어가 있으면 신청(교육 신청기간처럼 행사 단어와 섞여도 신청 우선). '학생지원팀' 같은 부서명 속 '지원'은 뺀다
+    if re.search(r"(모집|입학|채용|사업|유학|취업|지원)\s*설명회", la) and not re.search(r"(신청|접수|예약|등록)", la):
+        return "event"  # '모집 설명회'는 모집 기간이 아니라 여는 날이다
+    if re.search(r"명단\s*(?:을\s*)?(?:제출|등록|입력|취합)|(?:정보|수납|성적|학적|마일리지|계좌|내역)\s*(?:정보\s*)?(?:등록|입력)", la) and not re.search(r"(신청|접수|모집)", la):
+        return "other"  # 뽑힌 뒤에 내는 참여자 명단이나 학교가 하는 정보 등록
     la_k = re.sub(r"지원\s*(팀|실|센터|처|과|단|부)", "", la)
+    # 낱말만 같은 것들: '공모전 공고'의 공모, '등록금 대출'의 등록, '지원자 중 15팀 선발'의 지원, '기업별 1회 지원'의 지원
+    la_k = re.sub(r"공모전(?!\s*(?:기간|일정|기한|마감|신청|접수|참가|참여|응모|지원|모집|제출))", "", la_k)
+    la_k = re.sub(r"등록금(?!\s*(?:납부|고지|신청))|분할\s*등록", "", la_k)
+    la_k = re.sub(r"(?:지원|신청|응모|접수)자(?!\s*(?:모집|접수|등록))|(?:접수|응모|신청|지원|제출)작(?=\s*(?:심사|평가|발표|선정))", "", la_k)
+    la_k = re.sub(r"(?:컨설팅|멘토링|교육비?|상담|비용|경비|장비|\d\s*회|\))\s*지원$", "", la_k)
     la_k = re.sub(r"지원\s*(조건|자격|대상|서류)", "", la_k) if not re.search(r"(기간|기한|일정|마감)", la_k) else la_k  # '지원자격·지원대상' 같은 조건 이름표 속 '지원'은 신청 신호가 아니다
     if re.search(r"(신청|접수|모집|지원|제출|등록|응모|납부|원서|예약|마감|기한|투표|제안|공모|설문|응답)", la_k):
         if not re.search(r"(신청|접수|모집|제출|등록|납부|원서|예약|마감|기한)", la_k):
@@ -419,26 +440,69 @@ LABEL_PREFIX_RE = re.compile(
     r"[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ▫▪☞①-⑳]+"
     r"|\(\s*(?:\d{1,2}|[가나다라마바사아자차카타파하])\s*\)"
     r"|(?:\d{1,2}|[가나다라마바사아자차카타파하])\s*[.)]"
-    r"|(?!(?:20\d{2}(?:\s*(?:학년도|년)|-[12]학기|\s+[가-힣])|2[2-9]-[12]학기|[1-9]\d?\s*(?:차|회|기|순위|단계|조|군|지망|학년|학기|번째)(?!\s*[.)])))\d+"
+    r"|(?!(?:20\d{2}(?:\s*(?:학년도|년)|-[12]학기|\s+[가-힣])|2[2-9]-[12]학기|[1-9]\d?\s*(?:차|회|기|순위|단계|조|군|지망|학년|학기|번째|일차|주차|교시|인실)(?!\s*[.)])|\d{1,2}\s*(?:월\s*\d|/\s*\d)))\d+"
     r"|[.)]+(?=\s|$|[가-힣\d])"
     r"|\((?=[^)]*$)"
     r")+"
 )
 
 
+LEAD_DATES_RE = re.compile(r"^(?:\(\s*[월화수목금토일]\s*\)|\d+\s*(?:시|분|일|월|년)(?![가-힣])|까지|부터|[\d\s.:~\-/,)\[\]])+(?=[가-힣A-Za-z]{2})")
+TRAIL_DATES_RE = re.compile(r"(?:\(\s*[월화수목금토일]\s*\)|\d+\s*(?:시|분|일|월|년)(?![가-힣])|(?:오전|오후)(?=\s*\d)|[\d\s.:~\-/,(])+$")
+
+
+def _colons(line, pos):
+    """pos 앞에서 이름표와 값을 가르는 쌍점의 자리들. '10:00'과 'https://'의 쌍점, 줄 맨 앞의 쌍점은 아니다"""
+    first = re.search(r"[가-힣A-Za-z0-9]", line)
+    return [i for i, ch in enumerate(line[:pos]) if ch in ":：" and first and i > first.start() and line[i + 1:i + 3] != "//" and not (line[i - 1].isdigit() and line[i + 1:i + 2].isdigit())]
+
+
+def _last_words(s, n=24):
+    """뒤에서 n자. 잘린 첫 낱말은 버린다"""
+    t = s[-n:]
+    return t[t.index(" ") + 1:] if len(s) > n and s[-n - 1] != " " and " " in t[:9] else t
+
+
 def _label_of(line, pos):
-    pre = line[:pos]
-    m = re.search(r"([^:：\n]{1,24})[:：]\s*[^:：]*$", pre)
-    if m and pre.count(":") + pre.count("：") >= 1:
-        lab = m.group(1)
+    cut = _colons(line, pos)
+    if cut:
+        a = cut[-2] + 1 if len(cut) > 1 else 0
+        lab = LEAD_DATES_RE.sub("", line[a:cut[-1]]) if a else line[:cut[-1]]
+        lab = lab if not a and len(lab.strip()) <= 30 else _last_words(lab, 28)
     else:
-        lab = pre[-24:]
-    lab = LABEL_PREFIX_RE.sub("", lab).strip()
+        lab = line[:pos]
+        if " | " in lab:
+            lab = next((c for c in reversed([x.strip() for x in lab.split(" | ")]) if re.search(r"[가-힣A-Za-z0-9]", c)), "")
+        short = TRAIL_DATES_RE.sub("", lab)
+        lab = _last_words(short if re.search(r"[가-힣A-Za-z]{2}", short) else lab)
+    inner = re.search(r"\(\s*([^()]{2,24})$", lab)
+    if inner and COL_WHEN_RE.search(inner.group(1)) and not re.match(r"(?:서류\s*)?제출", inner.group(1)):
+        lab = inner.group(1)                          # '버튼을 눌러 신청하기 (신청 기간: ~2/17'
+    lab = LABEL_PREFIX_RE.sub("", lab.lstrip(" :：")).strip().lstrip("~").strip()
+    lab = re.sub(r"\s*(?<![A-Za-z])(?:new|update)(?![A-Za-z])\s*", " ", lab, flags=re.I).strip()      # 바뀐 줄에 붙이는 표시
     if lab.startswith("(") and lab.endswith(")") and len(lab) > 2 and "(" not in lab[1:-1]:
         lab = LABEL_PREFIX_RE.sub("", lab[1:-1]).strip()
     return lab
 
 
+# 표에서 옮겨 온 줄 '상담집중실시기간 : 학생신청기간 7. 29. ~ 8. 4. / 교수승인기간 7. 29. ~ 8. 5.'의 열 이름이 날짜의 뜻을 말하는 경우
+COL_WHEN_RE = re.compile(r"(기간|기한|일시(?!납|불|금)|일정|일자|날짜|시기|마감|발표|접수|모집|신청|제출|납부|시작|종료|심사|면접|승인|개강|종강|예정일)")
+
+
+def _column_of(line, pos, names):
+    """이 날짜가 든 조각의 (행 이름, 열 이름). 표의 머리글에 있던 이름으로 시작하는 조각만 본다"""
+    cut = _colons(line, pos)
+    if not cut or not names:
+        return None
+    piece = re.sub(r"\s+", "", line[cut[-1] + 1:pos].rsplit(" / ", 1)[-1])
+    got = max((n for n in names if n and piece.startswith(re.sub(r"\s+", "", n))), key=len, default=None)
+    row = LABEL_PREFIX_RE.sub("", line[:cut[-1]]).strip()
+    return (row, got.strip()) if got and row and len(row) <= 60 else None
+
+
+AFTER_LABEL = re.compile(r"^\s*(?:\(\s*[월화수목금토일]\s*\))?\s*(?:까지|부터)?\s*(?:\([^)]{1,8}\))?\s*[:：]\s*((?:(?! / )[^:：|(\d]){2,30})")
+WHEN_ROW = re.compile(r"^(?:(?:운영|진행|실시|활동|교육|행사|개최|시행)\s*)?(?:기간|일시|일정|일자|날짜|시기)$")
+OTHER_ACT_RE = re.compile(r"(발표|심사|선정|통보|개강|종강|열람|조회|확인|공지|오픈|납부|환불|취소|시험|수업|교육|행사|개최|시상|면접|추첨|배정|입사|입주|지급|오리엔테이션)")
 HEAD_STRIP = re.compile(r"^[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ▫▪☞]*(?:\d{1,2}\s*[.)]\s*|[가-하]\s*[.)]\s*|[①-⑩]\s*|\(\d{1,2}\)\s*)?\s*")
 HEAD_APPLY = re.compile(r"(신청|접수|모집|응모|공모|지원|제출|수요\s*조사|설문\s*조사|설문|조사|투표|예약)\s*(?:기간|기한|일정|마감|방법|안내|공고)?\s*(?:\([^)]*\))?\s*[:：]?\s*$")
 
@@ -636,7 +700,7 @@ def _link_labels(lines):
                     lab = prev + " " + lab; take = 2
             if take and "\n" not in lab:
                 del out[-take:]
-                out.append("%s: %s" % (lab, ln))
+                out.append("%s: %s" % (lab.rstrip(" :："), ln))
                 i += 1
                 continue
         if date_first and not _date_only(ln) and (len(ln) > 60 or _SECTION_HEAD.match(ln)):
@@ -664,6 +728,11 @@ def extract(body, base_date, title=""):
     prev_pc, prev_dated = None, False  # 바로 앞 줄과 그 줄에 날짜가 있었는지(날짜 없는 짧은 줄이 '소제목'이 될 수 있다)
     title_survey = bool(re.search(r"(설문|조사|수요|만족도|응답)", title_n))
     colhdr = None  # '구분 | 변경 전 | 변경 후' 같은 표 머리글의 칸 번호 -> 'old'|'new'
+    colat = 0      # 그 머리글의 줄 번호
+    arrow = None   # '공휴일 → 지정보강일' 머리글의 두 이름
+    colhead = []   # 그 머리글의 칸 전부
+    colnames = []  # 지금 읽는 표의 머리글 낱말들('구분 | 학생신청기간 | 교수승인기간')
+    sec_row, sec_keep = None, None   # 그 소제목이 표에서 온 '접수기간 :' 줄이면 줄 번호와 이름. 그 행이 끝날 때까지 살아 있다
     sec_hd = None  # 가장 최근의 날짜 없는 줄이 신청 소제목('■접수기간')이면 그 이름. 날짜 줄이 이어지는 동안만 살아 있다
     for li, ln in enumerate(lines):
         line = ln
@@ -678,12 +747,21 @@ def extract(body, base_date, title=""):
                 _cells = [c.strip() for c in pc.split(" | ")]
                 if not re.search(r"\d", pc) and any(COL_OLD_RE.match(c) for c in _cells[1:]) and any(COL_NEW_RE.match(c) for c in _cells[1:]):
                     colhdr = {i: ("old" if COL_OLD_RE.match(c) else "new") for i, c in enumerate(_cells) if i > 0 and (COL_OLD_RE.match(c) or COL_NEW_RE.match(c))}
+                if len(pc) <= 200 and not any(t["k"] in ("date", "month") for t in scan_line(pc, base_date)):
+                    colnames, colhead, colat = _cells[1:], _cells, li
             elif pc.strip():
                 colhdr = None  # 표가 끝났다
             if not re.search(r"\d", pc):
+                _ar = re.match(r"^([가-힣A-Za-z ]{2,14}) → ([가-힣A-Za-z ]{2,14})$", pc.strip())
+                arrow = _ar.groups() if _ar else arrow if " → " in next_ln else None
                 ctx.append(pc[:40]); ctx = ctx[-6:]
                 prev_pc, prev_dated = pc, False
                 sec_hd = _heading_label(pc)
+                if sec_hd and re.search(r"\s:\s*$", pc):
+                    sec_row, sec_keep = li, sec_hd
+                elif sec_row is not None and (li - sec_row > 8 or re.search(r"\s:(?:\s|$)", pc) or re.match(r"^\s*(?:\d{1,2}|[가-하])\s*[.)]|^\s*[□■◆◇▶]", pc)):
+                    sec_row = sec_keep = None         # 다음 행이나 다음 단락으로 넘어갔다
+                sec_hd = sec_hd or sec_keep
                 continue
             toks = scan_line(pc, base_date)
             if not toks:
@@ -714,9 +792,61 @@ def extract(body, base_date, title=""):
                 label = _label_of(pc, it["pos"])
                 lab_ns = re.sub(r"\s+", "", label)
                 role = _role(lab_ns, pc)
+                _bf = [t for t in toks if t["k"] in ("date", "month", "dayonly", "time", "until", "op", "wd") and t["end"] <= it["pos"]]
+                if _bf and any(t["k"] in ("date", "dayonly") for t in _bf) and _colons(pc, it["pos"]):
+                    _mid = re.sub(r"\([^()]*\)|\b\d차|^\s*(?:까지|부터|이후|이전|예정|경|쯤)", " ", pc[_bf[-1]["end"]:it["pos"]])
+                    _mid = re.sub(r"^[\s)\].,;:·/~!]+|[\s(\[:~]+$", "", _mid)
+                    if 3 <= len(_mid) <= 30 and OTHER_ACT_RE.search(_mid) and not re.search(r"(신청|접수|모집)", _mid):
+                        label = _last_words(_mid)
+                        lab_ns = re.sub(r"\s+", "", label)
+                        role = _role(lab_ns, label)
+                if role == "apply" and re.search(r"(?:포기|철회)(?:신청)?(?:기간|기한|일정|일시)?$", lab_ns) and not re.search(r"(포기|철회)", title_n):
+                    role = "other"
+                if role == "event" and not lab_ns and " | " in pc and len(pc.split(" | ")) == len(colhead) and li - colat <= 60:
+                    # '일자 | 시간 | 장소' 표의 줄: '강의동 107호', '세미나실' 같은 장소 이름은 행사를 뜻하지 않는다
+                    role = _role("", " | ".join(c for c, h in zip(pc.split(" | "), colhead) if not re.search(r"장소|위치|강의실|비고", h)))
+                if re.search(r"[(\[<]\s*예\s*(?:시|를\s*들어)?\s*[:)\]>](?:[^()]|\([^()]*\))*$", pc[:it["pos"]]):
+                    continue  # '(예: 9/2(수)에 진행된 변경건은 9/3(목) 새벽 중 반영됨)'의 날짜는 보기일 뿐이다
                 conf = "high"
                 rel = None
                 via = None
+                _aft = AFTER_LABEL.match(rest) if not lab_ns else None
+                if _aft and re.search(r"[가-힣]{2}", _aft.group(1)):
+                    # '26.3.4. ~ 3.27. : 신규 장학생 신청 접수', '10. 31.(목) : 경진대회 개최일'처럼 하는 일이 날짜 뒤에 적힌 줄
+                    label = _aft.group(1).strip(" .,")
+                    lab_ns = re.sub(r"\s+", "", label)
+                    role, via = _role(lab_ns, label), "after"
+                _col = _column_of(pc, it["pos"], colnames)
+                _when = next((c for c in colnames if COL_WHEN_RE.search(c)), "") if li - colat <= 14 else ""
+                if not _col and _when and ENUM_LABEL.match(lab_ns) and " : " in pc and not GENERIC_LABEL.match(re.sub(r"\s+", "", _when)):
+                    label = label + " " + _when       # '구분 | 납부기간' 아래의 '1회차 : …'
+                    lab_ns, role = re.sub(r"\s+", "", label), _role(re.sub(r"\s+", "", _when), _when)
+                if arrow and pc.count(" → ") == 1:
+                    _side = pc[:it["pos"]].count(" → ")
+                    _who = re.sub(r"(?:\d{1,2}\s*월\s*\d{1,2}\s*일?|\d{1,2}\s*[./]\s*\d{1,2}\.?)|\(\s*[월화수목금토일]\s*\)|[~,]", " ", pc.split(" → ")[0])
+                    _who = re.sub(r"\s+", " ", re.sub(r"(?<![A-Za-z])(?:new|update)(?![A-Za-z])", " ", _who, flags=re.I)).strip()
+                    label = arrow[_side] + (" (" + _who + ")" if _who and len(_who) <= 18 else "")
+                    lab_ns, role = re.sub(r"\s+", "", label), _role(re.sub(r"\s+", "", arrow[_side]), arrow[_side])
+                if _col:
+                    _row, _cn = re.sub(r"\s*\([^)]*\)\s*$", "", _col[0]), _col[1]
+                    if COL_OLD_RE.match(_cn) or COL_NEW_RE.match(_cn):
+                        label, lab_ns = _row, re.sub(r"\s+", "", _row)
+                        role = _role(lab_ns, _row)
+                        if role == "apply":
+                            rel, via = ("old" if COL_OLD_RE.match(_cn) else "new"), "cols"
+                    elif COL_WHEN_RE.search(_cn):
+                        lab_ns = re.sub(r"\s+", "", _cn)
+                        role = _role(lab_ns, _cn)
+                        label = _row + " " + _cn if len(_row) + len(_cn) < 30 else _cn
+                    elif WHEN_ROW.match(_row):
+                        label = _cn + " " + _row if ENUM_LABEL.match(re.sub(r"\s+", "", _cn)) else _cn
+                        lab_ns = re.sub(r"\s+", "", label)
+                        role = _role(lab_ns, label)
+                        if role == "other":
+                            role = _role(re.sub(r"\s+", "", _row), _row)
+                    elif len(_row) + len(_cn) < 30:
+                        label = _row + " " + _cn
+                        role = _role(re.sub(r"\s+", "", _row), _row)
                 if colhdr and " | " in pc:
                     # 변경 전·후 표: '접수기간 | 2026.08.10.(월) ~ 2026.08.31.(월) | ~ 2026.09.09.(수)'처럼 칸마다 이름표는 첫 칸이고, 칸 번호가 머리글의 '변경 전/변경 후'를 정한다
                     _ci = pc[:it["pos"]].count(" | ")
@@ -736,7 +866,7 @@ def extract(body, base_date, title=""):
                         _role2 = _role(re.sub(r"\s+", "", _lab2), pc)
                         if _role2 == "apply":
                             label, lab_ns, role, via = _lab2, re.sub(r"\s+", "", _lab2), "apply", "heading"
-                if role == "other" and via is None and sec_hd and it["form"] in ("range", "deadline") and ENUM_LABEL.match(lab_ns):
+                if role == "other" and via is None and sec_hd and it["form"] in ("range", "deadline") and (ENUM_LABEL.match(lab_ns) or sec_row is not None and re.match(r"^\s*(?:[①-⑳]|\d{1,2}[.)]|[가-하][.)]|[-•·○●▪])", pc)):
                     # '■접수기간' 아래 '시즌1 : 8.12 ~ 9.22', '시즌2 : 9.1 ~ 9.22'처럼 갈래 이름만 붙은 날짜 줄들은 위 소제목의 구간이다
                     _lab3 = (sec_hd + " " + label).strip()
                     if _role(re.sub(r"\s+", "", _lab3), pc) == "apply":
@@ -758,7 +888,7 @@ def extract(body, base_date, title=""):
                     role = "other"  # 강의 뒤 설문 기간 같은 것은 신청기간이 아니다
                 if OLD_RE.search(lab_ns) and title_apply and re.search(r"(일정|기간|기한|마감)", lab_ns):
                     role, rel = "apply", "old"
-                elif NEW_RE.search(lab_ns) and title_apply and re.search(r"(일정|기간|기한|마감)", lab_ns):
+                elif NEW_RE.search(lab_ns) and title_apply and re.search(r"(일정|기간|기한|마감)", lab_ns) and not re.search(r"(?:신청|수강|전공|학적|학과|과목|시간표)\s*변경|변경\s*(?:신청|가능|및|사항|내역|건)", lab_ns):
                     role, rel = "apply", "new"
                 elif (role == "other" or (role == "event" and not ("(" in lab_ns and EVENT_RE.search(lab_ns)))) and GENERIC_LABEL.match(lab_ns) and title_apply:
                     # 이름표가 없는 표 칸: 앞쪽 줄들에서 이름표를 찾고, 없으면 제목을 따른다(낮은 확신)
@@ -779,7 +909,8 @@ def extract(body, base_date, title=""):
                 if role == "apply" and not re.search(r"(신청|접수|모집|응모)", lab_ns) and any(re.search(r"(결과\s*보고서|활동\s*보고서|최종\s*보고서|정산|증빙)", c) for c in ctx[-2:] + [lab_ns]):
                     role = "other"  # '○ 결과보고서 제출 - 제출기한 : 2027.1.8'처럼 활동이 끝난 뒤 내는 보고서·증빙 제출은 신청 구간이 아니다
                 # 같은 줄에서 구간 뒤에 붙은 '수상발표(9.1.)' '심사 : 8.10' 같은 단독 날짜는 이름표가 신청기간이어도 신청이 아니다
-                if it["form"] in ("single", "deadline") and re.search(r"(발표|심사|시상|수상|선정|합격|결과)\s*[\(\[:：]?\s*(?:예정)?\s*[\(\[]?\s*$", pc[max(0, it["pos"] - 12):it["pos"]]):
+                if it["form"] in ("single", "deadline") and re.search(r"(발표|심사|시상|수상|선정|합격|결과)\s*[\(\[:：]?\s*(?:예정)?\s*[\(\[]?\s*$", pc[max(0, it["pos"] - 12):it["pos"]]) \
+                        and not re.search(r"(?:본선|결선|대회)(?:및|·|/|,)?(?:일정|심사|시상식?|발표/심사)?$", lab_ns):
                     role = "result"
                 if prec == "month" and it["form"] in ("single", "from"):
                     continue  # '2027년 2월 졸업예정자' '2024년 5월부터 10월까지의 12주'처럼 월만 있는 값은 기간이 아니다
@@ -818,7 +949,7 @@ def extract(body, base_date, title=""):
                             label = _cand if STRONG_APPLY_LABEL.search(_cand) else "신청 마감"
                             lab_ns = re.sub(r"\s+", "", label)
                 form_out = ("month" if prec == "month" else it["form"])
-                et_out = it["et"]
+                et_out = "23:59" if it["et"] == "00:00" and it["st"] and it["st"] > "00:00" and (not s or not e or s == e) else it["et"]
                 if role == "apply" and it["form"] == "single" and s and prec != "month" and re.search(r"(마감|기한)", lab_ns) and not re.search(r"(기간|일정)", lab_ns) and not (it["st"] and it["et"]):
                     # '접수마감: 8/10(월) 23:59'처럼 마감 이름표가 붙은 단일 날짜는 시작일이 아니라 마감이다
                     et_out = it["st"]; it = dict(it); it["st"] = None; s = None; form_out = "deadline"
@@ -833,7 +964,7 @@ def extract(body, base_date, title=""):
                     "role": role, "start": s.isoformat() if s else None, "end": e.isoformat() if e else None,
                     "start_time": it["st"], "end_time": et_out, "form": form_out,
                     "text": pc[:200], "label": label[:30], "year_inferred": inf, "src": "body", "conf": conf, "rel": rel, "open_end": open_end,
-                    "lc": bool(re.search(r"[:：]\s*[~(\[]?\s*$", pc[:it["pos"]])), "via": via,
+                    "lc": bool(_col) or via == "after" or bool(re.search(r"[:：]\s*[~(\[]?\s*$", pc[:it["pos"]])), "via": via,
                     "_l0": _lab0[:30], "_r0": _role0})
                 _slip = (it["end"] or {}).get("slip") or (it["start"] or {}).get("slip")
                 if _slip:
@@ -852,6 +983,18 @@ def extract(body, base_date, title=""):
                 p["role"] = p["_r0"]
     for p in periods:
         p.pop("_l0", None); p.pop("_r0", None)
+    if any(p["role"] == "apply" and p["end"] and re.search(r"(신청|모집|접수)", p["label"]) for p in periods):
+        for p in periods:
+            if p["role"] == "apply" and re.match(r"^(?:(?:최종|추가|합격자)\s*)?등록\s*(?:기간|기한|일)", p["label"]) and not re.search(r"(신청|모집|접수)", p["label"]):
+                p["role"] = "other"
+    for p in periods:  # '모집공고 : 6. 11.'은 알린 날이다. 신청 구간이 따로 있으면 공고 기간도 신청이 아니다
+        if p["role"] == "apply" and re.search(r"(공고|홍보)\s*(?:일|일자)?$", p["label"]) and not re.search(r"(신청|접수|제출)", p["label"]) \
+                and (p["form"] in ("single", "from") or any(q is not p and q["role"] == "apply" and q["end"] for q in periods)):
+            p["role"] = "other"
+    if title_apply and not any(p["role"] == "apply" and p["form"] in ("range", "deadline") for p in periods):
+        for p in periods:
+            if p["role"] == "other" and p["form"] in ("range", "deadline") and re.search(r"공고\s*기간$", p["label"]):
+                p["role"] = "apply"
     # 제목에 "(~12.20)" 같은 마감 표기
     if title_n:
         for it in _group(scan_line(title_n, base_date), title_n):

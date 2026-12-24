@@ -127,8 +127,8 @@ function cardInv(c, today, hm, ctx, q) {
   const up = L.match(/(\d+)일 뒤 시작/); if (up && (+up[1] !== s.days || s.days < 1)) fail('"N일 뒤 시작"과 days가 다름', `${L} days=${s.days}`, repro);
   // 공지의 신청기간(독립 계산)과 대조
   let st = A.statusAt(doc, today, hm);
-  // 질문이 가리키는 구간 이름표로 고른 카드는(예: '예선 제출 마감') 그 질문으로 다시 계산한 상태와 비교한다. 날짜 산수는 아래 oracle이 고른 구간 하나로 다시 따진다
-  if (q) { const sp = A.statusAt(doc, today, hm, { q }); if (sp && sp.pref && sp.state === s.state && (!c.period || !sp.period || c.period.label === sp.period.label)) st = sp; }
+  // 질문이 가리키는 구간 이름표로 고른 카드(예: '예선 제출 마감')와, 신청을 묻지 않아 행사 날짜를 고른 카드는 그 질문으로 다시 계산한 상태와 비교한다. 날짜 산수는 아래 oracle이 고른 구간 하나로 다시 따진다
+  if (q) { const sp = A.statusAt(doc, today, hm, { q }); if (sp && (sp.pref || sp.evq) && sp.state === s.state && (!c.period || !sp.period || c.period.label === sp.period.label)) st = sp; }
   if (st.state !== s.state && !(s.state === 'unknown' && st.state === 'unknown')) fail('카드 상태가 statusAt과 다름', `${s.state} vs ${st.state}`, repro);
   const p = st.period;
   if (p && ['open', 'upcoming', 'closed', 'noend'].includes(s.state) && !st.titleClosed) {

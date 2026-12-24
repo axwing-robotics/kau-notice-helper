@@ -38,7 +38,7 @@ for (let i = 0; i < orig.docs.length; i++) {
   const o = orig.docs[i], g = got.docs[i];
   for (const k of ['id', 'board', 'code', 'seq', 'url', 'title', 'dept', 'date', 'hb']) if (o[k] !== g[k]) note(`${o.id}.${k}: ${o[k]} != ${g[k]}`);
   if (!o.hb) continue;
-  for (const k of ['pin', 'bl', 'roll', 'amend', 'img', 'ocr', 'ir']) if (o[k] !== g[k]) note(`${o.id}.${k}: ${o[k]} != ${g[k]}`);
+  for (const k of ['pin', 'bl', 'roll', 'amend', 'img', 'ocr', 'ir', 'tm']) if (o[k] !== g[k]) note(`${o.id}.${k}: ${o[k]} != ${g[k]}`);
   if ((o.upd == null ? null : o.upd) !== g.upd) note(`${o.id}.upd`);
   if (o.per.length !== g.per.length) { note(`${o.id}.per 길이`); continue; }
   o.per.forEach((p, j) => {
@@ -52,9 +52,9 @@ for (let i = 0; i < orig.docs.length; i++) {
   const lineSet = new Set(mask(o.body).split('\n').map(l => strip(l.replace(BUL, ''))).filter(Boolean)); // 본문 줄 하나하나(3글자 미만인 표 칸 '7명'도 포함): 값이 적힌 줄은 줄 단위로 그대로 싣는다
   const kwl = []; const exl = [];
   for (const ln of g.body.split('\n')) { if (ln.indexOf(KD.FEFF) >= 0) { kwl.push(ln); continue; } if (ln.trim()) exl.push(ln); }
-  const ptSet = new Set(o.per.map(p => strip(mask(p.text || '')))); // 표 구조에서 만든 '이름표: 값' 구간 줄은 구간 추출기가 만든 원문 줄이다(카드의 날짜 근거로 이미 보여 주는 줄)
+  const ptSet = new Set(o.per.map(p => strip(mask(p.text || '').replace(BUL, '')))); // 표 구조에서 만든 '이름표: 값' 구간 줄은 구간 추출기가 만든 원문 줄이다(카드의 날짜 근거로 이미 보여 주는 줄)
   let chars = 0;
-  for (const ln of exl) { lines++; chars += ln.length + 1; const t = strip(ln).replace(/…$/, '').replace(/\[(?:메일|전화)\]$/, ''); if (ob.includes(t) || lineSet.has(t)   /* 발췌가 학교 메일 주소 한가운데서 잘리면 앞부분이 학교 메일 형태가 아니라 가려진다('…[메일]…'): 가려진 표지 앞까지만 견준다 */ || ptSet.has(strip(ln))) verbatim++; else if (derivedRow(ln.replace(/…$/, ''), obFull)) { verbatim++; derived++; } else note(`${o.id} 발췌 줄이 원문에 없음: ${ln.slice(0, 60)}`); }
+  for (const ln of exl) { lines++; chars += ln.length + 1; const t = strip(ln).replace(/…$/, '').replace(/\[(?:메일|전화)\]$/, ''); if (ob.includes(t) || lineSet.has(t)   /* 발췌가 학교 메일 주소 한가운데서 잘리면 앞부분이 학교 메일 형태가 아니라 가려진다('…[메일]…'): 가려진 표지 앞까지만 견준다 */ || ptSet.has(strip(ln.replace(BUL, '')))) verbatim++; else if (derivedRow(ln.replace(/…$/, ''), obFull)) { verbatim++; derived++; } else note(`${o.id} 발췌 줄이 원문에 없음: ${ln.slice(0, 60)}`); }
   if (kwl.length) kwTok += kwl[0].split('|').filter(Boolean).length;
   const ex = exl.join('\n'); totEx += ex.length; totBody += o.body.length; if (ex.length > maxChars) maxChars = ex.length;
   if (o.body.length >= 100) { nEx++; const r = ex.length / o.body.length; ratioSum += r; if (r > 0.5) over50++; if (r > 0.8) over80++; }
