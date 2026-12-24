@@ -236,6 +236,13 @@ check('학점: 얼마나 자주를 말하는 부사는 뺀다', !/보통/.test(N
   const c = pick('가상 공모전 예선 결과 발표 언제야', '신청기간');
   check('단계: 띄어 쓴 말로 물어도 붙여 쓴 이름표를 찾는다', !!c && c.label === '예선 결과발표', c && c.label);
   check('단계: 다른 말이 붙은 이름표만 있으면 고르지 않는다', pick('가상 공모전 예선은 언제야', '예선 제출') === null);
+  // 대회 이름 없이 단계만 물은 질문이 아직 남은 날짜를 가리키는지
+  const part = (q, label, title) => RD.stageWords({ flat, askQ: q }).part(label, flat(title || d.title));
+  check('단계 이름: 본선만 물으면 본선 및 시상을 가리킨다', part('본선 언제야', '본선 및 시상'));
+  check('단계 이름: 제목에 있는 말과 함께 물어도 같다', part('공모전 본선 언제야', '본선 및 시상'));
+  check('단계 이름: 제목에 없는 말이 있으면 아니다', !part('로봇 대회 본선 언제야', '본선 및 시상'));
+  check('단계 이름: 본선 제출은 본선이 아니다', !part('본선 언제야', '본선 제출'));
+  check('단계 이름: 어디에나 있는 말은 단계 이름으로 보지 않는다', !part('발표 언제야', '발표 및 시상') && !part('오리엔테이션 언제야', '오리엔테이션'));
 }
 
 // 6) 곁가지 글: 주제 낱말 뒤에 운영진 모집, 참관 같은 다른 일이 붙은 제목
@@ -278,6 +285,23 @@ check('학점: 얼마나 자주를 말하는 부사는 뺀다', !/보통/.test(N
   const r = RD.pickBlocks(env, an, d, p, { strong: ['본선'], weak: ['가상', '공모전'] }, 900, null);
   check('수를 물은 질문: 값이 든 행이 맨 앞', r.picked.length > 0 && r.picked[0].it.label === '예선 결과발표', JSON.stringify(r.picked.map(x => x.it.label)));
   check('수를 물은 질문: 답에 그 값이 있다', r.picked.length > 0 && /5팀/.test(r.picked[0].text), r.picked.length ? r.picked[0].text : '');
+}
+
+// 8-2) 질문이 본문의 묶음 이름을 말하면('예선 제출 서류') 그 묶음의 항목만 답한다. '5종'처럼 개수만 적은 이름표 아래의 ①②③은 그 이름표의 내용이다
+{
+  const body = ['1. 추진일정', '구분 | 일정', '사전신청 : 2026. 12. 4.(금) ~ 12. 18.(금)', '예선 제출 : 2027. 1. 10.(일) 23:59까지', '본선 제출 : 2027. 1. 31.(일) 23:59까지', '2. 신청 및 제출방법', '가. 사전신청', '• 제출서류 : 지원서', '• 신청방법 : 구글폼으로 제출', '나. 예선 제출', '• 제출기한 : 2027. 1. 10.(일) 23:59까지', '• 제출서류 : 3종', '① 중간보고서', '② 서약서', '③ 발표영상', '• 제출방법 : 파일을 하나로 묶어 누리집에 올림', '다. 본선 제출', '• 제출기한 : 2027. 1. 31.(일) 23:59까지', '• 제출자료 : 최종보고서'].join('\n');
+  const d = { id: 't4b', title: '가상 공모전 개최 안내', body, hb: true, bl: body.length, date: '2026-12-04' };
+  const p = RD.parseBody(d, null);
+  const flat = s => String(s || '').toLowerCase().replace(/[^가-힣a-z0-9]+/g, '');
+  const F = k => RD.FACETS.find(f => f.key === k);
+  const run = (q, keys) => RD.pickBlocks({ flat, rawQ: q, askQ: q, normQ: q, T: 0 }, { facets: keys.map(F), scheduleQ: false, words: [], saidOf: new Map(), qFlat: flat(q) }, d, p, { strong: ['예선'], weak: ['가상', '공모전'] }, 900, null).picked;
+  const a = run('가상 공모전 예선 제출 서류 뭐야', ['docs']), at = a.map(x => x.text).join(' / ');
+  check('묶음 이름: 물은 묶음의 제출서류와 그 아래 목록을 답한다', /중간보고서/.test(at) && /서약서/.test(at) && /발표영상/.test(at), at);
+  check('묶음 이름: 다른 묶음의 제출서류는 답하지 않는다', !/지원서/.test(at) && !/최종보고서/.test(at), at);
+  const b = run('가상 공모전 예선 제출 마감 언제야', ['when']), bt = b.map(x => x.it.label + ' ' + x.text).join(' / ');
+  check('묶음 이름: 마감을 물으면 그 묶음의 제출방법도 함께 답한다', /1\. 10\./.test(bt) && /누리집에 올림/.test(bt) && !/최종보고서|구글폼/.test(bt), bt);   // 짧은 일정표는 통째로 보여 주므로 다른 단계의 날짜는 따지지 않는다
+  const c = run('가상 공모전 제출 서류 뭐야', ['docs']).map(x => x.text).join(' / ');
+  check('묶음 이름: 묶음을 말하지 않았으면 좁히지 않는다', /중간보고서/.test(c) && /지원서/.test(c), c);
 }
 
 // 9) '○○를 대상으로 해?': 본문에 그렇게 적힌 줄이 물은 것이다. 사람을 물었으면 자격 항목이 답이다

@@ -70,7 +70,7 @@ fi
 cd "$APP" || finish setup_fail "앱 폴더 없음" 1
 # 하루 첫 실행은 목록을 8쪽까지 훑고 다시 읽는 글도 늘린다
 DEEP="$STATE/deep_$(date +%Y%m%d)"
-LIST="--max-pages 3"; AGAIN1=2; AGAIN2=1
+LIST="--max-pages 3"; AGAIN1=6; AGAIN2=2
 [ -e "$DEEP" ] || { LIST="--max-pages 8 --no-early-stop"; AGAIN1=10; AGAIN2=10; }
 echo "[1/6] 증분 수집"
 if [ "${KAU_SKIP_CRAWL:-0}" = "1" ]; then

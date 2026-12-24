@@ -21,10 +21,10 @@ def ok(name, cond, got):
         fails.append("%s\n     나온 것: %s" % (name, got))
 
 
-def excerpt(title, body, budget=360, picked=(), periods=()):
-    d = {"id": "n1", "title": title, "body": "\n".join(body), "per": []}
+def excerpt(title, body, budget=360, picked=(), periods=(), per=(), today=""):
+    d = {"id": "n1", "title": title, "body": "\n".join(body), "per": list(per)}
     cands = {"n1": {"all": [{"t": t, "w": 1} for t in picked], "single": {}, "titled": {}, "periods": list(periods)}}
-    return [x for x in bp.make_excerpt(d, cands, budget, {})[0].split("\n") if x]
+    return [x for x in bp.make_excerpt(d, cands, budget, {}, today)[0].split("\n") if x]
 
 
 HELLO = "멘토링에 관심을 가져 주신 학생 여러분께 감사드리며 접수기간을 아래와 같이 연장하오니 많은 관심과 참여 바랍니다."
@@ -48,6 +48,24 @@ ok("긴 표는 행을 모두 끌어오지 않는다", big[4] in x and len(x) < 2
 hours = ["10:00~12:00 | 공과대학", "13:00~14:00 | 경영대학", "16:00~17:00 | 항공운항전공"]
 x = excerpt("꾸러미 배부 안내", ["배부 시간", *hours], 200, [hours[0]])
 ok("시각으로 나눈 줄도 함께 싣는다", all(h in x for h in hours), x)
+
+# 단계마다 내는 것이 다른 글: 끝난 단계의 서류를 지금 낼 것으로 읽히게 싣지 않는다
+STAGE = ["대회 안내문", "1. 일정", "참가 신청 : 2026. 9. 1.(화) ~ 9. 11.(금)", "지원서 1부 제출", "본심 제출 : 2026. 10. 9.(금) 18:00까지", "보고서와 발표 자료(3종) 제출",
+         "가. 참가 신청", "제출서류 : 참가 지원서 1부", "제출방법 : 온라인 설문", "나. 본심 제출", "제출서류 : 3종", "제출방법 : 역량관리시스템에 올리기", "제출기한 : 2026. 10. 9.(금)",
+         "궁금한 점은 help@kau.ac.kr 로 문의해 주시기 바랍니다.", "문의처 : 대회 운영팀 02-300-0000"]
+PER = [{"role": "apply", "label": "참가 신청", "start": "2026-09-01", "end": "2026-09-11", "text": STAGE[2]}, {"role": "apply", "label": "본심 제출", "end": "2026-10-09", "text": STAGE[4]}]
+STAGE.insert(9, "신청기한 : 2026. 9. 11.(금)")
+DOCS, HOW = STAGE[7], STAGE[12]
+x = excerpt("로봇 만들기 대회", STAGE, 170, [DOCS, HOW], [STAGE[2]], PER, "2026-09-20")
+ok("다음에 할 일의 일정과 내는 것을 함께 싣는다", STAGE[4] in x and STAGE[5] in x, x)
+ok("끝난 단계의 서류는 남은 단계 것 뒤로 물린다", DOCS not in x, x)
+ok("묶음마다 다른 방법은 소제목과 함께 싣는다", HOW in x and x[x.index(HOW) - 1] == "나. 본심 제출", x)
+ok("몇 종인지만 적은 줄은 서류로 치지 않는다", "제출서류 : 3종" not in x, x)
+ok("이름표로 적은 문의처를 먼저 싣는다", STAGE[15] in x and STAGE[14] not in x, x)
+x = excerpt("로봇 만들기 대회", STAGE, 190, [DOCS, HOW], [STAGE[2]], PER, "2026-09-03")
+ok("신청 기간에는 신청 서류를 싣는다", DOCS in x and STAGE[3] in x, x)
+x = excerpt("위인전 읽기 특강", ["일시 : 2026.09.29.(화) 17:00~19:00", "장소 : 강의동 205호", "□ 특강 일정", "일시 : 2026.09.29(화) 17:00~19:00", "강의 : 100분"], 360, ["일시 : 2026.09.29(화) 17:00~19:00"], (), (), "2026-09-20")
+ok("같은 값을 되풀이한 줄에는 소제목을 붙이지 않는다", "특강 일정" not in " ".join(x), x)
 
 for t, want in [("재학생 여러분의 많은 관심과 참여 바랍니다. 자세한 내용은 다음과 같습니다.", True), ("신청서는 아래와 같이 역량관리시스템에서 제출하시기 바랍니다.", False),
                 ("2026학년도 1학기 등록금 납부를 다음과 같이 안내하오니 참고 바랍니다.", True), ("9월 3일까지 아래와 같이 신청하시기 바랍니다.", False)]:

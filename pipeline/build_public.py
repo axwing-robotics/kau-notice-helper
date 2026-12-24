@@ -218,7 +218,10 @@ def docs_list(rows):
     return []
 
 
-def must_lines(body, have):
+COUNT_ONLY = re.compile(r"[:：]\s*(?:총\s*)?\d{1,2}\s*(?:종|가지|개|건|부)\s*$")  # '제출서류 : 5종'은 무엇을 내는지 알려 주지 않는다
+
+
+def must_lines(body, have, owners):
     """발췌(have)에 빠진 꼭 찾는 줄(MUST)을 본문에서 하나씩 고른다. 바로 앞이 짧은 소제목이면 함께 담아 무엇에 대한 줄인지 남긴다.
     돌려주는 값은 [(본문에서의 자리, 줄), …] 묶음들. '신청서류'처럼 짧은 말은 본문 여러 곳에 있어 자리를 함께 넘긴다."""
     rows, at = [], 0
@@ -232,10 +235,11 @@ def must_lines(body, have):
             continue
         best = None
         for i, (p, t) in enumerate(rows):
-            if len(t) > MUST_LEN or not is_must(name, rx, t):
+            if len(t) > MUST_LEN or not is_must(name, rx, t) or (name == "docs" and COUNT_ONLY.search(t)) or owners.get(line_key(t), (0, "", False))[2]:
                 continue
             before = [rows[i - 1]] if i and len(rows[i - 1][1]) <= 24 and head.search(rows[i - 1][1]) else []
-            rank = 0 if before or head.search(t) else 1
+            named = re.match(r"[^:：]{1,24}[:：]", t)                      # '문의처 : …'처럼 이름표로 적은 줄이 '문의사항은 …로 문의해 주시기 바랍니다'보다 먼저다
+            rank = 0 if before or (named and head.search(named.group(0))) else 1 if head.search(t) else 2
             if best is None or rank < best[0]:
                 best = (rank, before + [(p, t)])
         grp = best[1] if best else docs_list(rows) if name == "docs" else []
@@ -299,15 +303,77 @@ FILL = bool(int(os.environ.get("KAU_FILL", "1")))
 FACT_RE = re.compile(r"\d\s*(?:명|원|점|학점|시간|시|분|매|부|회|개월|년|학년|학기|층|호|%|％|배|팀|건|주|일|위안|달러|엔|유로)(?![가-힣]{3})|\d:\d\d|(?:증명서|확인서|신청서|계획서|추천서|동의서|사본|등본|초본|조서|성적표|보고서|서약서)")
 
 
-def make_excerpt(d, cands, budget, values=None):
+SUB_HEAD = re.compile(r"^(?:[가-하]\s*[.)]|\d{1,2}\s*[.)]|[①-⑳■□◆◇▶●<\[【])\s*[^:：|]{2,22}$")
+OWN_LABEL = re.compile(r"^((?:제출|신청|접수|구비|지원|필요|응모)\s?(?:서류|방법|처|기간|기한|자료|대상)|장\s?소|일\s?시|대\s?상|방\s?법)\s*[:：]\s*\S")
+ITEM_NO = re.compile(r"^(?:[①-⑳]|\d{1,2}\s*[.)]|[가-하]\s*[.)])\s*")
+FULL_DATE = re.compile(r"(20\d\d)\s*[.년]\s*(\d{1,2})\s*[.월]\s*(\d{1,2})")
+DOES = re.compile(r"제출|접수|신청|작성|응모")
+
+
+def line_key(t):
+    return re.sub(r"\s+", "", BULLET_HEAD.sub("", t))      # 글머리표만 다른 줄은 같은 줄이다
+
+
+def body_rows(body):
+    out, at = [], 0
+    for x in body.split("\n"):
+        if x.strip():
+            out.append((at, x.strip()))
+        at += len(x) + 1
+    return out
+
+
+def owned_lines(body, today):
+    """같은 이름표가 묶음마다 따로 적힌 글(가. 사전신청의 제출서류, 나. 예선 제출의 제출서류)에서 줄 → (소제목 자리, 소제목, 그 묶음의 날짜가 모두 지났는가).
+    소제목 없이 줄만 실으면 다른 묶음의 답으로 읽힌다"""
+    cur, by, last = None, collections.defaultdict(list), {}
+    for p, t in body_rows(body):
+        m = OWN_LABEL.match(ITEM_NO.sub("", BULLET_HEAD.sub("", t)))
+        if m:
+            by[re.sub(r"\s", "", m.group(1))].append((cur, t))
+        elif SUB_HEAD.match(t):
+            cur = (p, t)
+        for x in FULL_DATE.findall(t):
+            last[cur] = max(last.get(cur, ""), "%s-%02d-%02d" % (x[0], int(x[1]), int(x[2])))
+    out = {}
+    said = lambda t: re.sub(r"[\s.,()]+", "", re.split(r"[:：]", t, maxsplit=1)[1])
+    for rows in by.values():
+        n = collections.Counter(said(t) for _, t in rows)
+        rows = [(h, t) for h, t in rows if n[said(t)] == 1]                       # 위에서 한 말을 표나 일정에서 되풀이한 줄은 어느 묶음의 것인지 밝힐 까닭이 없다
+        if len({h for h, _ in rows}) < 2:
+            continue
+        left = any(h and today and last.get(h, "") >= today for h, _ in rows)      # 날짜가 아직 남은 묶음이 있을 때만 끝난 묶음을 가린다
+        for h, t in rows:
+            if h:
+                out[line_key(t)] = (h[0], BULLET_HEAD.sub("", h[1]), left and "" < last.get(h, "") < today)
+    return out
+
+
+def next_stage(d, body, today):
+    """일정표에서 다음에 할 일의 행: 아직 안 지난 신청·제출 구간 줄과 바로 아래의 설명 칸('예선 제출 : …까지' 아래 '보고서와 발표영상 제출')"""
+    if not today:
+        return []
+    rows = body_rows(body)
+    for p in sorted((p for p in d.get("per") or [] if p.get("role") == "apply" and p.get("label") and (p.get("end") or "") >= today), key=lambda p: p["end"]):
+        for (a, x), (b, y) in zip(rows, rows[1:]):
+            if line_key(x) == line_key(mask_contacts(p.get("text") or "")):
+                if 8 <= len(y) <= 60 and DOES.search(y) and not re.search(r"[:：|]|\d\s*[.월/]\s*\d", y) and not re.match(r"[-•·○●▪□■◦※*①-⑳]|\d{1,2}[.)]|[가-하][.)]", y):
+                    return [(a, BULLET_HEAD.sub("", x)), (b, y)]
+                break
+    return []
+
+
+def make_excerpt(d, cands, budget, values=None, today=""):
     """공지 한 건의 발췌. 먼저 평소 순서로 담아 보고, 꼭 찾는 줄(MUST)이 빠졌으면 그 줄을 앞세워 같은 글자 수 안에서 다시 담는다."""
-    got = pick_lines(d, cands, budget, values, [])
+    stage = next_stage(d, mask_contacts(d["body"]), today)
+    stage = [stage] if stage else []
+    got = pick_lines(d, cands, budget, values, stage, today)
     have = got[0].split("\n")
-    more = must_lines(mask_contacts(d["body"]), have)
+    more = must_lines(mask_contacts(d["body"]), have, owned_lines(mask_contacts(d["body"]), today))
     if not more:
         return got
     keep = [[(None, t)] for t in have if any(is_must(name, rx, t) for name, rx, _ in MUST)]  # 이미 담긴 줄은 밀려나지 않게 함께 앞세운다
-    return pick_lines(d, cands, budget, values, keep + more)
+    return pick_lines(d, cands, budget, values, stage + keep + more, today)
 
 
 PLAIN_HEAD = re.compile(r"(?:기타|유의|참고|주의|안내|협조|알림)\s*사항$|(?:^|[\s.)])(?:기타|비고|내용|다\s*음|아\s*래)\s*[-:]?$")  # 무엇에 대한 줄인지 알려 주지 않는 소제목
@@ -330,23 +396,24 @@ def joined_heads(body):
     return out
 
 
-def pick_lines(d, cands, budget, values, first):
+def pick_lines(d, cands, budget, values, first, today=""):
     """①주최 줄(교내·교외 판정에 필요) ②신청·행사 구간 원문 줄 ③빠지면 안 되는 줄(first) ④근거로 자주 뽑히는 줄 순서로, 예산(글자 수) 안에서."""
     body = mask_contacts(d["body"])
     lines, used, seen, later = [], 0, set(), []
     title = bare_key(d.get("title") or "")
     joined = joined_heads(body)
     tables = row_groups(body)
+    owners = owned_lines(body, today)
 
     def add(t, force=False, pos=None):
         nonlocal used
         t = t.strip()
-        key = re.sub(r"\s+", "", BULLET_HEAD.sub("", t))      # 글머리표만 다른 줄은 같은 줄이다
+        key = line_key(t)
         if not t or key in seen or MASKED_NAME.search(t) or (not force and same_title(t, title)):
             return True
         pair = joined.get(key)
         if pair:  # 근거 문장은 '2. 교환 방법'과 다음 줄을 한 줄로 이어 준다. 원문처럼 소제목과 값을 따로 실어야 읽는 쪽이 이름표를 알아본다
-            fresh = [(p, x) for p, x in pair if re.sub(r"\s+", "", x) not in seen]
+            fresh = [(p, x) for p, x in pair if re.sub(r"\s+", "", x) not in seen and not same_title(x, title)]
             if not force and used + sum(len(x) + 1 for _, x in fresh) > budget:
                 return False
             for p, x in fresh:
@@ -355,6 +422,15 @@ def pick_lines(d, cands, budget, values, first):
         if not force and later is not None and is_greeting(t):
             later.append((t, pos))
             return True
+        if key in owners and not force:
+            hp, ht, gone = owners[key]
+            if gone and later is not None:                  # 끝난 묶음의 방법이나 서류는 남은 묶음의 것을 담고 자리가 남을 때만 싣는다
+                later.append((t, pos))
+                return True
+            if line_key(ht) not in seen:                    # 어느 묶음의 것인지 소제목과 함께 싣는다
+                if used + len(ht) + len(t) + 2 > budget:
+                    return False
+                add(ht, True, hp)
         if not force and used + len(t) + 1 > budget:
             return False
         seen.add(key)
@@ -511,6 +587,7 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
     pos = {d["id"]: i for i, d in enumerate(docs)}
     hb_rows, buckets, bucket_n = [], {}, collections.Counter()
     stats = collections.Counter()
+    today = str((corpus.get("meta") or {}).get("built") or "")[:10]
     for d in docs:
         if not d.get("hb"):
             continue
@@ -518,7 +595,7 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
         budget = a.excerpt_chars
         if a.max_ratio > 0:
             budget = max(min(budget, a.min_chars), min(budget, int(len(d["body"]) * a.max_ratio)))
-        ex, org = make_excerpt(d, cands, budget, values) if a.excerpt_chars > 0 else ("", "")
+        ex, org = make_excerpt(d, cands, budget, values, today) if a.excerpt_chars > 0 else ("", "")
         if a.excerpt_chars <= 0:
             m = ORG_RE.search(d["body"])
             org = mask_contacts(m.group(0)) if m else ""

@@ -544,6 +544,32 @@ def _norm_apply_label(pre, act, form):
 
 
 ARROW_ONLY = re.compile(r"^[\s→←↔↓↑⇒⇨➜➔➡⬇▶▷▼▽>]+$")
+MOVE_ARROW = re.compile(r"→|⇒|⇨|➜|➔|➡|->|=>")
+MOVE_LEFT = re.compile(r"^(?:[\s.,]|\(\s*(?:[월화수목금토일](?:요일)?|약?\s*\d+\s*(?:주|일|개월|시간|박)[^()]{0,6})\s*\)|\d{1,2}\s*:\s*\d{2}|까지)*$")
+MOVE_RIGHT = re.compile(r"^(?:[\s‘'’\"“~]|변경\s*후?)*$")
+
+
+def _moved(items, pc):
+    """'시상식 : 3. 11.(목) → 3. 18.(목)'처럼 두 날짜가 화살표로 바로 이어지면 앞은 고치기 전 날짜다. 뒤의 날짜만 남긴다.
+    '5. 5.(화) 어린이날 → 6. 18.(목)'처럼 사이에 다른 말이 있거나 화살표가 여럿이면(차례를 적은 줄) 그대로 둔다"""
+    ar = [m.span() for m in MOVE_ARROW.finditer(pc)]
+    if len(ar) != 1:
+        return items
+    a, b = ar[0]
+    left = [it for it in items if isinstance(it.get("stop"), int) and it["stop"] <= a]
+    right = [it for it in items if it["pos"] >= b]
+    if not left or not right:
+        return items
+    old, new = left[-1], right[0]
+    if not MOVE_LEFT.match(pc[old["stop"]:a]) or not MOVE_RIGHT.match(pc[b:new["pos"]]):
+        return items
+    day = lambda it: (it["end"] or it["start"] or {}).get("d")
+    rest = [it for it in items if it is not old and it is not new]
+    if pc[:a].count("(") > pc[:a].count(")") and any(day(it) == day(new) for it in left[:-1]):
+        return rest  # '~ 7. 25.(7. 4. → 7. 25. 기간 연장)': 바뀐 날짜를 이미 앞에 적은 줄의 덧붙임이다
+    if old["form"] == "range" and new["form"] in ("single", "deadline") and day(new) and old["start"]["d"] <= day(new):
+        new = dict(old, end=new["end"] or new["start"], et=new["et"] or (new["st"] if new["form"] == "single" else None), stop=new["stop"])  # '1. 5. ~ 1. 12. → 1. 19.': 끝만 늦췄다
+    return sorted(rest + [new], key=lambda it: it["pos"])
 
 
 def _prep_lines(text):
@@ -771,7 +797,7 @@ def extract(body, base_date, title=""):
                 continue
             prev_pc, prev_dated = pc, any(t["k"] in ("date", "month", "dayonly") for t in toks)
             line_old = False
-            for it in _group(toks, pc):
+            for it in _moved(_group(toks, pc), pc):
                 s = it["start"]["d"] if it["start"] else None
                 e = it["end"]["d"] if it["end"] else None
                 prec = (it["end"] or it["start"]).get("prec", "day")

@@ -594,10 +594,25 @@
         if (d.per.some(p => p && p.lc && p.label && (p.end || p.start || '') >= env.today && env.stageW.exact(p.label))) { add(d.id, 0); next.push(d.id); }
       }
       // 그런 날짜가 남은 공지가 하나뿐이면(게시판만 다른 같은 글은 하나로 친다) 그 공지를 물은 것이다: '예선 결과 발표 언제야'
-      env.nextOnly = next.length && new Set(next.map(id => env.info.tAll.get(id))).size === 1 ? new Set(next) : null;
+      const alone = ids => (ids.length && new Set(ids.map(id => env.info.tAll.get(id))).size === 1 ? new Set(ids) : null);
+      env.nextOnly = alone(next);
+      // 이름의 한 조각만 물은 말과 같은 것('본선 언제야' ↔ '본선 및 시상')은 따로 모은다. 고른 글의 날짜가 모두 지났을 때만 쓴다
+      env.nextPart = null;
+      if (env.stageW && !env.nextOnly && an.facets.some(f => f.key === 'when')) {
+        const part = [];
+        for (const d of env.agent.docs || byId.values()) {
+          if (!d || !d.hb || !d.per || d.date > env.today || env.T - dnumOf(d.date) > 200) continue;
+          if (d.per.some(p => p && p.lc && p.label && (p.end || p.start || '') >= env.today && env.stageW.part(p.label, env.info.tAll.get(d.id) || ''))) part.push(d.id);
+        }
+        env.nextPart = alone(part);
+        if (env.nextPart) for (const id of part) add(id, 0);
+      }
     }
     return out;
   }
+
+  /* 글에 적힌 날짜가 있고 그 날짜가 모두 기준일 앞인가 */
+  const allPast = (env, d) => { const ps = (d.per || []).filter(p => p && (p.end || p.start)); return ps.length > 0 && ps.every(p => (p.end || p.start) < env.today); };
 
   function pickPrimary(env, an, res, raw, only) {
     let stage1 = [];
@@ -625,6 +640,7 @@
     }
     let top = scored[0];
     if (!(only && only.length) && env.nextOnly && !env.nextOnly.has(top.d.id)) top = scored.find(x => env.nextOnly.has(x.d.id) && top.s - x.s <= 0.2) || top;
+    if (!(only && only.length) && env.nextPart && !env.nextPart.has(top.d.id) && !an.ys.y && allPast(env, top.d)) top = scored.find(x => env.nextPart.has(x.d.id)) || top;
     // 질문이 연도나 학기를 말하지 않았을 때: 제목이 질문 주제와 똑같이 맞는 더 새 글(같은 일의 다음 회차)이 근소하게 뒤지면 새 글을 쓴다
     if (!(only && only.length) && !an.ys.y) {
       const sk = env.KS.seriesKey ? env.KS.seriesKey(top.d.title || '') : '';
@@ -882,6 +898,8 @@
   }
   /* 새 항목이 시작하는 줄: '14:00 ~' 다음 줄이 '나. 장 소 : 강의동 102호'이면 앞줄에 이어진 것이 아니다 */
   const R_NEW_ITEM = /^(?:[가-하]\s*[.)]\s*[가-힣]|\d{1,2}\s*[.)]\s*[가-힣A-Za-z]|[①-⑳○●◦◎▶▷►■□◆◇※☞]\s*\S|[·•ㆍ\-]\s*[가-힣]{2,8}\s*[:：])/;
+  /* 몇 가지인지만 적었거나 아래를 보라고만 한 값: '5종', '총 3가지', '아래 중 하나에 해당하는 자' */
+  const R_COUNT_ONLY = /^(?:총\s*)?(?:\d{1,2}|한|두|세|네|다섯)\s*(?:종|가지|개|건|부|항목)$|^(?:아래|다음|하기)(?:의|와)?\s[^.:]{1,24}$/;
   function parseBody(doc, info) {
     const ocr = !!doc.ocr;
     // 공개용 발췌는 본문에서 떨어져 있던 줄 사이에 빈 줄을 둔다. 그 자리를 넘어서는 줄을 잇거나 한 항목으로 묶지 않는다.
@@ -935,10 +953,10 @@
       const nx = at.get(A.i + 1);
       if (!nx || (nx.lv >= 3 && nx.sym && nx.sym !== A.sym) || gridRows.has(lines[A.i + 1])) { A.label = A.value; A.value = ''; A.head = true; }   // 바로 아래가 되돌린 표의 행이어도 그 표의 제목이다
     }
-    // 내용 없는 이름표 바로 아래에 다른 글머리가 오면 그 글머리는 더 깊은 단계다(• 제출서류 : 아래의 ①②③)
+    // 내용이 없거나 몇 가지인지만 적은 이름표(• 제출서류 : 5종) 바로 아래에 다른 글머리가 오면 그 글머리는 더 깊은 단계다(그 아래의 ①②③)
     const deeper = new Map();
     for (const A of items) {
-      if (A.lv < 3 || A.lv >= 5 || !A.label || A.value) continue;
+      if (A.lv < 3 || A.lv >= 5 || !A.label || (A.value && !R_COUNT_ONLY.test(A.value))) continue;
       const B = gapAt.has(A.i + 1) ? null : at.get(A.i + 1);
       if (B && B.lv >= 3 && B.lv < 5 && B.lv <= A.lv && B.sym && B.sym !== A.sym) deeper.set(B.sym, Math.max(deeper.get(B.sym) || 0, A.lv + 0.3));
     }
@@ -1291,6 +1309,20 @@
       if (L && !words.some(t => t.length >= 3 && L.includes(t)) && best.some(b => b.parent === scored[i].it.parent && L.length > b.tail.length + 1 && L.endsWith(b.tail))) scored.splice(i, 1);
     }
   }
+  /* 질문이 본문의 묶음 이름을 그대로 말했고('예선 제출 서류' ↔ '나. 예선 제출') 그 안에 물은 종류의 항목(제출서류)이 있으면 그 묶음이 답이다.
+   * 나란한 다른 묶음(가. 사전신청, 다. 본선 제출)이나 낱말만 스친 다른 곳의 항목은 뺀다. 이름표를 질문이 그대로 말한 항목(일정표의 '예선 제출')은 남긴다 */
+  function keepSaidSection(env, an, ask, scored) {
+    const flat = env.flat, q = an.qFlat || flat(env.rawQ);
+    const told = a => { const h = flat(a.label || a.value); return h.length >= 4 && h.length <= 16 && q.includes(h) && ask.strong.some(t => h.includes(t) && h.length > t.length); };
+    const secs = new Set();
+    for (const x of scored) if (x.why.some(w => w.k[0] === 'f' && w.lab)) for (let a = x.it.parent; a; a = a.parent) if (told(a)) { secs.add(a); break; }
+    if (secs.size !== 1) return null;
+    const sec = [...secs][0];
+    for (let i = scored.length - 1; i >= 0; i--) if (!within(scored[i].it, sec) && !(scored[i].it.label && told(scored[i].it))) scored.splice(i, 1);
+    return sec;
+  }
+  const within = (it, sec) => { for (let a = it; a; a = a.parent) if (a === sec) return true; return false; };
+  const R_HOW_NAME = /(?:제출|접수|신청|지원|응모)(?:방법|처|장소|경로)$/;
   function pickBlocks(env, an, d, parsed, ask, budget, dbg) {
     const flat = env.flat;
     const docsAsked = an.facets.some(f => f.key === 'docs');
@@ -1351,6 +1383,7 @@
     }
     markSideTopics(env, an, d, ask, scored);
     dropSiblings(env, ask, scored);
+    const section = keepSaidSection(env, an, ask, scored);
     scored.sort((a, b) => (b.v - a.v) || (a.size - b.size) || (a.it.i - b.it.i));
     if (dbg) dbg.blocks = scored.slice(0, 8).map(x => x.v.toFixed(1) + ' ' + (x.it.kind === 'row' ? '행 ' : x.it.kind === 'para' ? '줄 ' : '') + (x.it.label || x.it.value).slice(0, 26) + ' (' + x.size + '줄) ' + x.why.map(w => w.k + (w.sure ? '' : '?')).join(','));
     const hot = s => { const n = flat(s); let h = 0; for (const t of ask.strong) if (n.includes(t)) h += 2; for (const f of an.facets) if (f.line.test(s)) h += 1; return h; };
@@ -1391,6 +1424,12 @@
       if (it !== x0.it) for (const y of scored) if (y.it.i >= it.i && y.it.i < it.end) for (const w of y.why) if (w.sure && (w.lab || w.k[0] === 't')) covered.add(w.k);
       used += text.length;
       if (used >= budget) break;
+    }
+    // 마감을 물은 묶음에 내는 방법이 따로 적혀 있으면 함께 보여 준다('예선 제출 마감 언제야' → 그 묶음의 제출방법)
+    const how = section && whenAsked && picked.length ? parsed.items.find(y => within(y, section) && R_HOW_NAME.test(flat(y.label)) && !picked.some(p => p.it.i < y.end && y.i < p.it.end)) : null;
+    if (how) {
+      const text = blockText(parsed, how, 330, hot);
+      if (text) { picked.push({ it: how, text, v: 0, keys: ['f:how'], front: false, labs: ['f:how'], label0: how.label }); covered.add('f:how'); used += text.length; }
     }
     picked.sort((a, b) => a.it.i - b.it.i);
     // 다른 항목이 덮는 것을 모두 덮고 그보다 더 덮는 항목이 있으면(현장실습 묶음의 수강료와 그냥 수강료) 그것이 물은 것이다. 맨 앞에 둔다(나머지는 본문 순서 그대로)
@@ -1578,6 +1617,7 @@
   const R_STAGE_SKIP = /^(?:언제|날짜|일정|기간|기한|마감|시작|종료|며칠|알려|어떻게|뭐|무슨|몇|지금|현재|오늘|내일|올해|이번|신청|접수|모집|지원|참가|안내|공지|공고)/;
   const R_DATE_IN = /\d{1,2}\s*[.\/월]\s*\d{1,2}/;
   const R_WHEN_WORD = /^(?:기간|기한|일정|일시|일자|날짜)$/;
+  const R_STAGE_NAME = /^(?:예선|본선|결선|준결승|결승전?|시상식?|발대식|해단식|수료식|개막식|폐막식|개회식|폐회식)(?:일정|일시|일자|날짜|기간)?$/;
   /* 질문의 낱말(조사를 뗀 꼴과 떼지 않은 꼴)과, 이름표가 그 낱말들로만 되어 있는지 보는 함수 */
   function stageWords(env) {
     const flat = env.flat;
@@ -1601,7 +1641,10 @@
     };
     // 이름표가 질문의 낱말을 빠짐없이 담고 다른 말은 없는가('성적 상담 기간 언제야' ↔ '성적상담기간')
     const exact = label => said1.length >= 2 && allSaid(label) && said1.every(fs => fs.some(f => flat(label).includes(f)));
-    return { said, allSaid, exact };
+    // 대회나 프로그램 안에서만 쓰는 단계 이름('본선')이 이름표의 한 조각과 같고('본선 및 시상'), 조각에 없는 물은 말은 모두 제목에 있는가('공모전 본선')
+    const has = (t, fs) => fs.some(f => t.includes(f) || same(t, f));
+    const part = (label, title) => String(label).split(/\s+및\s+|\s*[·\/,]\s*/).some(ps => R_STAGE_NAME.test(flat(ps)) && allSaid(ps) && said1.every(fs => has(flat(ps), fs) || fs.some(f => title.includes(f))));
+    return { said, allSaid, exact, part };
   }
   function stageSelfRow(env, d, parsed, curLabel) {
     const flat = env.flat;
@@ -2142,7 +2185,7 @@
       // 드문 낱말 둘 이상이 한 공지에 함께 있으면 제목이 덜 맞아도 그 공지로 본다
       let rare = 0; an.groups.forEach((g, i) => { if (g.known && g.said && !g.aux && g.w >= 6 && top.per[i] >= 0.5) rare++; });
       const second = pk.scored.find(x => x !== top);
-      const ok = !!(env.nextOnly && env.nextOnly.has(top.d.id)) || (sole && top === sole) || (top.titleHit >= 1 && top.cover >= 0.45) || top.cover >= 0.6 || (rare >= 2 && top.cover >= 0.35 && (!second || top.s - second.s >= 0.04));
+      const ok = !!(env.nextOnly && env.nextOnly.has(top.d.id)) || !!(env.nextPart && env.nextPart.has(top.d.id)) || (sole && top === sole) || (top.titleHit >= 1 && top.cover >= 0.45) || top.cover >= 0.6 || (rare >= 2 && top.cover >= 0.35 && (!second || top.s - second.s >= 0.04));
       if (!ok) return keep('확신 낮음 cover=' + top.cover.toFixed(2) + ' share=' + top.titleShare.toFixed(2));
       if (res.kind === 'clarify' && !(top.titleHit >= 1 && top.cover >= 0.6)) return keep('되묻기 유지');
       if (env.via === 'datelist' && !((top.titleHit >= 2 && (/방학|동계|하계|겨울|여름/.test(top.d.title) || top.cover >= 0.6)) || (emptyRange && factAsked && top.titleHit >= 1 && top.cover >= 0.6))) return keep('날짜 범위 목록');
@@ -2476,6 +2519,6 @@
     try { return groundGate(res, out, env) || out; } catch (_) { return out; }
   }
 
-  const api = { refine, spanText, wordIn, groundCheck, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, stageSelfRow, markSideTopics, sideTail, targetFacet };
+  const api = { stageWords, refine, spanText, wordIn, groundCheck, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, stageSelfRow, markSideTopics, sideTail, targetFacet };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauReader = api;
 })(typeof self !== 'undefined' ? self : this);
