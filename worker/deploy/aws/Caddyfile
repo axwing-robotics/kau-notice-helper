@@ -22,7 +22,7 @@
     # 예전 화면과 비교용 화면 주소로 들어와도 지금 화면이 나오게 한다.
     @oldscreen path /v2 /v2/* /compare /compare/* /classic.html /admin.html
     handle @oldscreen {
-        redir /chat/ 302
+        redir * /chat/ 302
     }
     # 글꼴과 그림은 거의 바뀌지 않으므로 일주일 동안 다시 받지 않는다.
     @assets path /chat/assets/*

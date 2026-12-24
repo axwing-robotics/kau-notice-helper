@@ -326,7 +326,10 @@ async function ask(q) {
     if (!loaded) return finish({ answer: '공지 자료를 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 질문해 주세요.' });
   }
   const fixed = routed(q);
-  if (fixed) return finish(fixed);
+  // '학사일정 알려줘', '등록 기간'은 제목에 그 말이 든 공지 목록보다 학사일정의 날짜가 먼저다
+  const byDate = fixed?.mode === 'list' && (await call('dates', { q }).catch(() => false));
+  if (rid !== runId) return;
+  if (fixed && !byDate) return finish(fixed);
   const lines = at >= 0 && quotedFields(q, docAt(at));
   if (lines) return finish({ parts: lines, quote: true, ids: [at] });
   render();
@@ -335,7 +338,7 @@ async function ask(q) {
     if (rid !== runId) return;
     fill(r.docs);
     const ids = r.ids.map(id => byDoc.get(id)).filter(k => k !== undefined);
-    finish({ answer: simplify(r.answer), parts: compactParts(r.parts), ids: sortSubset(ids, q) });
+    finish({ answer: simplify(r.answer), parts: compactParts(r.parts), ids: sortSubset(ids, q), page: r.page });
   } catch (e) {
     console.error(e.message);
     if (rid === runId) finish({ answer: '답을 찾는 중에 문제가 생겼어요. 잠시 뒤 다시 질문해 주세요.' });

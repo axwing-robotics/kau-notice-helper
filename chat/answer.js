@@ -7,11 +7,13 @@ const hideMasks = s =>
     .replace(/([:：]\s*)\[(?:메일|전화)\]/g, '$1원문에서 확인')
     .replace(/\(\s*\[메일\]\s*\)|\[메일\]/g, '(메일은 원문에서 확인)')
     .replace(/\(\s*\[전화\]\s*\)|\[전화\]/g, '(전화는 원문에서 확인)');
+/** 'https://apply.gh.or.kr/'처럼 짧은 주소만 글자로 남긴다. 긴 주소는 뺀다(원문 단추로 연다) */
+const shortUrl = u => String(u).match(/^(?:https?:\/\/)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})\/?$/i)?.[1] || '';
 const simplify = s =>
   hideMasks(String(s || ''))
     .replace(/\[그 밖의 내용\][^\[]*/g, '')
-    .replace(/\((?:https?:\/\/|(?:[a-z0-9-]+\.)+[a-z]{2,}\/)[^)]*\)/gi, '')
-    .replace(/https?:\/\/[^\s\]]+/g, '')
+    .replace(/\((https?:\/\/[^)]*|(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^)]*)\)/gi, (_, u) => (shortUrl(u) ? '(' + shortUrl(u) + ')' : ''))
+    .replace(/https?:\/\/[^\s\])]+/g, shortUrl)
     .replace(/\(마감\s*·\s*\d+일 지남[^)]*\)/g, '(마감)')
     .replace(/\d+일 전에 열렸어요\.?/g, '지난 행사예요.')
     .replace(/\s*\[출처\][\s\S]*/, '')
@@ -22,7 +24,7 @@ const simplify = s =>
     .trim();
 const compactParts = parts =>
   (parts || [])
-    .filter(p => !/(그 밖의 내용|출처|참고 공지)/.test(p.tag || ''))
+    .filter(p => !/(출처|참고 공지)/.test(p.tag || ''))
     .map(p => ({ ...p, text: simplify(p.text) }))
     .filter(p => p.text);
 const officePhone = s => s.replace(/\b(0\d{1,2})\s*-\s*(\d{3,4})\s*-\s*(\d{4})\b/g, (_, a, b, c) => a + '-' + b + '-' + c);
@@ -52,7 +54,10 @@ const NO_BODY = '본문 글을 가져오지 못한 공지예요. 학교 원문�
 const NOT_NOW = '공지 글을 불러오지 못했어요. 잠시 뒤 다시 열거나 학교 원문에서 확인하세요.';
 const noBody = d => (d.failed ? NOT_NOW : NO_BODY);
 /** 그림 공지 안내의 '원문'은 바로 열리게 한다 */
-const picNote = d => `그림으로 올라온 공지를 글로 옮긴 거예요. 날짜와 금액은 ${aLink(d.url, '원문', 'srcword') || '원문'}에서 한 번 더 확인하세요.`;
+const picNote = d =>
+  `공지에 그림으로 들어 있던 내용을 글로 옮긴 거예요. 날짜와 금액은 ${aLink(d.url, '원문', 'srcword') || '원문'}에서 한 번 더 확인하세요.`;
+/** 학교가 해를 잘못 적은 기간을 요일로 바로잡아 보여 줄 때의 안내 */
+const slipNote = d => `공지에는 연도가 ${d.slip}년으로 적힌 곳이 있어요. 요일을 보면 ${(d.end || d.start).slice(0, 4)}년이 맞아 보여요.`;
 const sameYear = (a, b) => a && b && a.slice(0, 4) === b.slice(0, 4);
 const roundText = x =>
   longMD(x.start) +
@@ -60,17 +65,19 @@ const roundText = x =>
   (x.end === x.start ? (x.et ? ' ~ ' + x.et : '') : ' ~ ' + (sameYear(x.start, x.end) ? md(x.end) : longMD(x.end)) + (x.et ? ' ' + x.et : ''));
 const roundLines = rd => rd.list.map(x => x.n + x.unit + ': ' + roundText(x)).join('\n');
 
+const dated = d => d.end && ['open', 'upcoming', 'closed'].includes(d.state);
+
 /** 공지 하나를 [항목 이름, 글, 항목 종류] 줄로 정리한다. 요약, 게시판, 비교, 바로 답하기가 같은 줄을 쓴다 */
 function digest(d, max = 6) {
   const rounds = roundPeriods(d.periods);
-  const dated = d.end && ['open', 'upcoming', 'closed'].includes(d.state);
+  const isDated = dated(d);
   const list = [];
-  if (dated && !rounds?.list.some(x => x.start === d.start && x.end === d.end)) {
+  if (isDated && !rounds?.list.some(x => x.start === d.start && x.end === d.end)) {
     const when = d.start ? roundText({ start: d.start, end: d.end, bt: d.beg, et: d.tm }) : longMD(d.end) + (d.tm ? ' ' + d.tm : '') + '까지';
     list.push({ k: '기간', name: keyOf(d.label || '')?.name || '기간', v: when });
   }
   if (rounds) list.push({ k: '기간', name: rounds.name, v: roundLines(rounds) });
-  const { rows, rest } = noticeRows(d.quote, { period: dated, max });
+  const { rows, rest } = noticeRows(d.quote, { period: isDated, max });
   list.push(...rows.filter(r => !rounds || r.k !== '기간').map(r => ({ k: r.k, name: r.name, v: r.v })));
   return { list, lines: rows.length ? [] : plainLines(rest, d.title), found: rows.length > 0 };
 }
@@ -80,6 +87,7 @@ function smartDetail(d) {
     (list.length ? '<div class="digest">' + facts(list.map(r => [esc(r.name), rowText(r.v)])) + '</div>' : '') +
     lines.map(x => '<p>' + rowText(x) + '</p>').join('') +
     (found || lines.length ? '' : '<p>' + (d.quote ? '자세한 내용은 공지 근거에서 확인하세요.' : noBody(d)) + '</p>') +
+    (d.slip && dated(d) ? sub(slipNote(d)) : '') +
     (d.pic && list.length ? sub(picNote(d)) : '')
   );
 }
@@ -246,7 +254,14 @@ function roundSearch(q) {
 function seasonSearch(q) {
   const s = seasonOf(q),
     a = alias(q);
-  if (!s || !a.includes('계절학기') || /교류|타대학|장학|수강료|납부|학점|취소|환불|성적|학비|강의실|시간표|문의|전화/.test(a)) return null;
+  if (
+    !s ||
+    !a.includes('계절학기') ||
+    /교류|타대학|장학|수강료|납부|학점|취소|환불|성적|학비|강의실|시간표|문의|전화|개강|종강|시작|끝|수업기간/.test(a)
+  )
+    return null;
+  if (/언제|며칠|날짜/.test(a) && !/신청|변경|추가|정정|폐강|접수|\d차/.test(a)) return null; // 계절학기가 언제인지는 학사일정이 답한다
+  if (/어떻게|방법|어디|지금|현재|아직|이미|가능|수있|되나|돼|없어|못/.test(a)) return null; // 방법이나 되는지를 물으면 단계 표가 아니라 공지를 읽어 답한다
   let year = a.match(/20\d{2}/)?.[0];
   let found = archive.filter(j => {
     const d = docAt(j);
@@ -278,7 +293,7 @@ function routed(q) {
     .find(m => term.includes(clean(m.title)));
   if (
     /(?:^|오늘|내일|학교|내일은|오늘은|점심|저녁|아침|교내)(?:학식|학생식당|교내식단|학내식당|구내식당|식단표)/.test(term) &&
-    !/(장학|근로|아르바이트|신청|공사|공모전|운영시간|채용)/.test(term)
+    !/(장학|근로|아르바이트|신청|공사|공모전|운영시간|채용|천원|아침밥|방학|동계|하계|변경)/.test(term)
   )
     return { mode: 'food', ids: [], menu: directory.find(x => x.title.includes('식단')) };
   if (
@@ -345,11 +360,13 @@ const LOST = {
   학점: '학점 제한은',
   선발: '기준은',
 };
+const NOW_ASKED = /지금|현재|아직|이미|오늘/;
+const CAN_ASKED = /(?:수\s?있|가능|돼|되나|되니|될까|열려|끝났|마감됐)[^?？]{0,6}[?？\s]*$/;
 const STATUS_LINE =
   /^\d+월 \d+일\(.\) 기준, ‘[^’]+’(?: 공지)?는 (?:지금 신청할 수 있어요|오늘이 마감일이고 아직 신청할 수 있어요|상시 접수 중이에요|아직 신청 기간 전이에요|신청이 마감됐어요)\.$/;
 /** 물은 항목을 먼저 펼쳐 보여 주고 나머지는 접어 둔다. 상태는 기간 줄에 있으므로 같은 말을 문장으로 되풀이하지 않는다 */
 function answerHtml(q, parts, one, quote, d) {
-  const got = answerRows(q, parts, one, quote);
+  const got = answerRows(q, parts, one, quote, d?.title || '');
   const { head, rows, notes, missing } = got;
   const rounds = one && d ? roundPeriods(d.periods) : null,
     num = q.match(/(\d{1,2})\s*(?:회차|차)(?!원|시|량)/);
@@ -368,7 +385,11 @@ function answerHtml(q, parts, one, quote, d) {
       asked++;
     }
   }
-  const told = rows.some(r => (r.k === '기간' && /신청 중|예정|마감|시작/.test(r.v)) || (r.k === '일시' && /\((?:신청 중|신청 예정|마감)/.test(r.v)));
+  // 기간 줄에 '신청 중'이 적혀 있으면 상태 문장은 뺀다. 다만 '지금 신청돼?'처럼 되는지를 물었으면 그 문장이 답이다
+  const asksNow = NOW_ASKED.test(q) || (CAN_ASKED.test(q) && !/언제|누가|누구|어디|어떻게|몇|얼마|뭐|무엇|무슨/.test(q));
+  const told =
+    !asksNow &&
+    rows.some(r => (r.k === '기간' && /신청 중|예정|마감|시작/.test(r.v)) || (r.k === '일시' && /\((?:신청 중|신청 예정|마감)/.test(r.v)));
   const missed = notes.filter(x => /찾지 못했어요|읽지 못했어요/.test(x));
   const lost = asked
     ? []
@@ -378,20 +399,39 @@ function answerHtml(q, parts, one, quote, d) {
         ? [(LOST[missing] || '물으신 내용은') + ' 이 공지 발췌에서 찾지 못했어요. 원문에서 확인해 주세요.']
         : [];
   const closing = head.some(x => /찾지 못했어요/.test(x));
+  // '지금 신청돼?'라고 물었는데 답에 상태 문장이 없으면 공지의 기간으로 알려 준다
+  const now =
+    asksNow &&
+    one &&
+    d &&
+    /신청|접수|지원|모집|응모|제출|참여|참가/.test(q) &&
+    rows.some(r => r.k === '기간') &&
+    !head.some(x => / 기준, |찾지 못했어요/.test(x))
+      ? { open: '지금 신청할 수 있어요.', upcoming: '아직 신청 기간 전이에요.', closed: '신청이 마감됐어요.' }[d.state]
+      : '';
   const lead = [
     ...(closing ? [] : lost),
+    ...(now ? [md(today) + '(' + wk(today) + ') 기준, ' + now] : []),
     ...head.filter(x => !(one && ((told && STATUS_LINE.test(x)) || (lost.length && /(?:를 찾았어요|확인한 내용이에요)\.$/.test(x))))),
   ];
-  const show = Math.max(2, Math.min(asked + 1, 3));
+  const show = Math.max(2, Math.min(asked + 1, 4));
+  const absent =
+    asked && missed.length && got.absent && LOST[got.absent]
+      ? sub(LOST[got.absent] + ' 이 공지 발췌에서 찾지 못했어요. 원문에서 확인해 주세요.')
+      : '';
   const line = (r, open) =>
     open
       ? '<p>' + (r.name ? '<b>' + esc(r.name) + '</b>' : '') + rowText(r.v) + '</p>'
       : '<details><summary>' + esc(r.name || '공지 내용') + '</summary><p>' + rowText(r.v) + '</p></details>';
+  // 학교가 해를 잘못 적은 날짜는 바로 그 줄 아래에서 알린다
+  const slip = notes.find(x => /공지에는 연도가/.test(x)) || '',
+    slipAt = slip ? rows.slice(0, show).findIndex(r => daysIn(slip).some(x => daysIn(r.v).includes(x))) : -1;
   return (
     lead.map(x => '<p>' + inlineText(x) + '</p>').join('') +
-    rows.map((r, i) => line(r, i < show)).join('') +
+    rows.map((r, i) => line(r, i < show) + (i === slipAt ? sub(inlineText(slip)) : '')).join('') +
+    absent +
     notes
-      .filter(x => !missed.includes(x))
+      .filter(x => !missed.includes(x) && !(slipAt >= 0 && x === slip))
       .map(x => sub(d && /^이 공지는 이미지로 올라와/.test(x) ? picNote(d) : inlineText(x)))
       .join('')
   );
@@ -471,8 +511,26 @@ function searchResult(r) {
           })
           .join(''),
     );
-  if (ids.length > 1) return out(results(ids, r.limit || 8));
+  if (r.page) {
+    // 학교 홈페이지 학사일정으로 답한 질문: 일정 이름과 날짜를 줄로 보이고 그 쪽을 연다
+    const rows = r.parts.filter(p => p.tag && p.tag !== '참고'),
+      told = r.parts.filter(p => !p.tag),
+      tips = r.parts.filter(p => p.tag === '참고');
+    const day = s => inlineText(s).replace(/\((?:오늘|내일|지남|진행 중|\d+일 뒤)[^)]*\)/, '<span class="hold">$&</span>');
+    return out(
+      told.map(p => '<p>' + inlineText(p.text) + '</p>').join('') +
+        (rows.length ? '<div class="digest">' + facts(rows.map(p => [esc(p.tag), day(p.text)])) + '</div>' : '') +
+        tips.map(p => sub(inlineText(p.text))).join('') +
+        (one ? `<div class="roundref">${srcBtn(j, '같은 날짜가 적힌 공지')}</div>` : '') +
+        aLink(r.page.url, '학교 학사일정 열기' + ic('open', 17), 'primary'),
+    );
+  }
   let parts = r.parts?.length ? r.parts : splitAnswer(r.answer) || [];
+  if (ids.length > 1) {
+    // 물은 것에 바로 답한 글이 있으면 그 글을 먼저 보이고 공지 목록을 잇는다
+    const told = parts.find(p => p.tag && !/^\d+$|공지 일정|참고|출처|그 밖|일정 (?:기준|안내)/.test(p.tag) && p.text.length > 11);
+    return out((told ? '<p><b>' + esc(told.tag) + '</b>' + rowText(told.text) + '</p>' : '') + results(ids, r.limit || 8));
+  }
   if (one && !r.quote) parts = contactFirst(r.q, parts);
   const text = parts.length ? answerHtml(r.q, parts, one, one && !r.quote ? d.quote : '', d) : inlineText(r.answer);
   return `${one ? contextLine(j) : ''}${head}${r.quote ? cue('읽던 공지에서 찾은 원문') : ''}<div class="answerText">${text || '공지 원문에서 확인해 주세요.'}</div>${one ? tools(j) : ''}`;

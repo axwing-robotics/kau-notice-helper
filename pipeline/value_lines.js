@@ -1,15 +1,20 @@
 // 값이 적힌 짧은 줄 뽑기(공개용 빌드 보조). 화면의 답 읽기 코드(js/reader.js)로 본문을 읽어,
 // '최대 18학점', '팀당 1~5명', '수강료 27만원'처럼 학생이 값을 물을 때 답이 되는 줄을 원문 줄 그대로 찾는다.
 // 발췌(slim)는 이 줄들을 신청 기간 줄 다음으로 먼저 담는다. 표가 한 칸씩 줄로 풀린 곳은 이름 줄과 값 줄을 함께 낸다.
-// 사용: node value_lines.js <prototype 폴더> <corpus.json> > values.json   (공지 번호 → 묶음의 배열, 묶음은 [{t: 줄, p: 본문 안 위치}])
+// 함께 내는 것: 교내 일인지 교외 일인지(js/agent.js의 scopeOf). 발췌에는 대상 줄이 빠질 수 있어, 본문 전체를 보고 가른 값을 자료에 실어 화면도 그대로 쓴다.
+// 사용: node value_lines.js <prototype 폴더> <corpus.json> > values.json
+//   {lines: 공지 번호 → 묶음의 배열(묶음은 [{t: 줄, p: 본문 안 위치}]), scope: 공지 번호 → 'in' | 'out'}
 'use strict';
 const fs = require('fs'), path = require('path');
 const proto = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const corpusPath = path.resolve(process.argv[3] || path.join(proto, 'data', 'corpus.json'));
 const RD = require(path.join(proto, 'js', 'reader.js'));
+const A = require(path.join(proto, 'js', 'agent.js'));
 const corpus = JSON.parse(fs.readFileSync(corpusPath, 'utf8'));
 const cs = s => String(s || '').replace(/\s+/g, '');
 const R_LABEL = /최대|최소|한도|상한|하한|정원|인원|학점|수강료|참가비|응시료|등록비|횟수/;                 // 값을 약속하는 이름표
+const R_MONEY_LABEL = /장학금|지원금|지원액|지원\s*금액|상금|시상금|시급|급여|활동비|교육비|회비|비용|금액|단가|응시료|참가비|수강료/;   // 돈을 말하는 이름표('유형1 장학금 : 400만원')
+const R_MONEY = /\d[\d,.]*\s*(?:[천백십]?\s*만|천)?\s*원(?![가-힣])/;
 const R_VAL = /\d[\d,.~\-]*\s*(?:학점|과목|명|인(?![가-힣])|팀|만\s*원|원|회|개월|개|시간)/;          // 단위가 붙은 숫자
 const R_BOUND = /최대|최소|팀당|인당|학점당|이내|이하|이상|까지/;                                   // 값의 끝을 말하는 낱말
 const R_BOUND_VAL = /\d[\d,.~\-]*\s*(?:학점|명|인(?![가-힣])|팀|만\s*원|원)/;                       // 끝을 말하는 줄에서 치는 단위
@@ -27,7 +32,10 @@ for (const d of corpus.docs) {
   const used = new Set();
   // 1) 이름표가 값을 약속하고 값에 단위 붙은 숫자가 있는 항목
   for (const it of parsed.items) {
-    if (!(it.label && it.value && it.label.length <= 14 && it.value.length <= 44 && R_LABEL.test(it.label) && R_VAL.test(it.value))) continue;
+    if (!(it.label && it.value)) continue;
+    const plain = it.label.length <= 14 && it.value.length <= 44 && R_LABEL.test(it.label) && R_VAL.test(it.value);
+    const money = it.label.length <= 24 && it.value.length <= 60 && R_MONEY_LABEL.test(it.label) && R_MONEY.test(it.value);
+    if (!plain && !money) continue;
     const line = parsed.lines[it.i] || '';
     let idx = null;
     if (key.has(cs(line))) idx = [key.get(cs(line))];
@@ -49,4 +57,7 @@ for (const d of corpus.docs) {
   hit.sort((x, y) => Math.min(...x) - Math.min(...y));               // 본문 순서. 묶음은 통째로 담거나 통째로 뺀다
   out[d.id] = hit.map(idx => idx.slice().sort((a, b) => a - b).map(i => ({ t: raw[i].t, p: raw[i].p })));
 }
-process.stdout.write(JSON.stringify(out));
+A.makeAgent({ corpus, alias: {}, menus: [], contacts: [], now: '2026-12-14' });   // 학교 부서 이름을 말뭉치에서 채운다(주최가 학교인지 볼 때 쓴다)
+const scope = {};
+for (const d of corpus.docs) if (d.hb) { const s = A.scopeOf(d); if (s) scope[d.id] = s; }
+process.stdout.write(JSON.stringify({ lines: out, scope }));

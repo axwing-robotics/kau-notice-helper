@@ -61,10 +61,11 @@ function cleanDocs(docs) {
     if (c !== b) stat.space++;
     return c;
   };
-  const cleanText = (text, noisy) =>
+  // span: 기계가 읽은 글의 [시작 줄, 끝난 다음 줄]. 나머지는 사람이 친 글이라 잡음으로 보지 않는다
+  const cleanText = (text, noisy, span = [0, Infinity]) =>
     String(text || '')
       .split('\n')
-      .map(l => (l.trim() ? cleanLine(l, noisy) : ''))
+      .map((l, i) => (l.trim() ? cleanLine(l, noisy && i >= span[0] && i < span[1]) : ''))
       .join('\n')
       .replace(/\n{3,}/g, '\n\n')
       .replace(/^\n+|\n+$/g, '');
@@ -76,9 +77,10 @@ function cleanDocs(docs) {
       stat.title++;
     }
     if (!d.hb) continue;
-    const noisy = machineRead(d);
-    d.body = cleanText(d.body, noisy);
+    const read = machineRead(d);
+    d.body = cleanText(d.body, read, d.ocrat || undefined);
     for (const p of d.per || []) {
+      const noisy = read && (!d.ocrat || p.src === 'ocr');
       if (p.label) {
         const label = noisy ? ocr.line(chars(p.label).trim(), learned) : chars(p.label).trim();
         if (label !== p.label) {
@@ -88,6 +90,7 @@ function cleanDocs(docs) {
       }
       if (p.text) p.text = cleanText(p.text, noisy);
     }
+    delete d.ocrat; // 줄 수가 달라졌을 수 있어 남겨 두지 않는다
     for (const a of d.att || []) {
       const name = chars(a.n).trim();
       if (name && name !== a.n) {

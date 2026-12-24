@@ -27,6 +27,8 @@ UNTIL_FILLED_RE = re.compile(r"[~∼～]\s*((?:모집|충원|선발|채용)\s*(?
 MOBILE_RE = re.compile(r"(?<!\d)01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)")
 EMAIL_RE = re.compile(r"[A-Za-z0-9_.+-]+@([A-Za-z0-9_-]+\.)+[A-Za-z]{2,}")  # 한글이 아닌 ASCII만(자바스크립트 시험과 같은 기준)
 SCHOOL_MAIL = re.compile(r"@([\w-]+\.)*kau\.ac\.kr$", re.I)
+# 학교가 가려서 올린 이름('홍*동')이 든 줄도 싣지 않는다. 앞 글자가 성씨일 때만 보므로 '내*외빈' 같은 말은 걸리지 않는다
+MASKED_NAME = re.compile(r"(?<![가-힣])[%s]\*[가-힣]{1,2}(?![가-힣])" % "김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용")
 ASCII_TOK = re.compile(r"[A-Za-z]{3,}")
 HANGUL_TOK = re.compile(r"[가-힣]{2,}")
 
@@ -116,16 +118,18 @@ def run_oracle(src, corpus_path):
 
 
 def run_values(src, corpus_path):
-    """값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명)을 화면의 답 읽기 코드로 찾는다. 실패하면 빈 결과로 넘어간다(발췌는 그대로 만들어진다)."""
+    """값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명)을 화면의 답 읽기 코드로 찾고, 본문 전체로 교내·교외를 가른다. 반환: (줄, 교내·교외)
+    실패하면 (빈 결과, None)으로 넘어간다. 발췌는 그대로 만들어지고 교내·교외는 화면이 발췌를 보고 가른다."""
     cmd = ["node", str(Path(__file__).resolve().parent / "value_lines.js"), str(src), str(corpus_path)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         print("[values] 건너뜀: " + r.stderr[:200])
-        return {}
+        return {}, None
     try:
-        return json.loads(r.stdout)
-    except ValueError:
-        return {}
+        o = json.loads(r.stdout)
+        return o["lines"], o["scope"]
+    except (ValueError, KeyError):
+        return {}, None
 
 
 def pos_of(body, text):
@@ -222,6 +226,7 @@ def must_lines(body, have):
     return out
 
 
+MONEY_RE = re.compile(r"\d\s*(?:[천백십]?\s*만|천)?\s*원(?![가-힣])|\d{1,3}(?:,\d{3})+\s*원?")
 FILL = bool(int(os.environ.get("KAU_FILL", "1")))
 FACT_RE = re.compile(r"\d\s*(?:명|원|점|학점|시간|시|분|매|부|회|개월|년|학년|학기|층|호|%|％|배|팀|건|주|일|위안|달러|엔|유로)(?![가-힣]{3})|\d:\d\d|(?:증명서|확인서|신청서|계획서|추천서|동의서|사본|등본|초본|조서|성적표|보고서|서약서)")
 
@@ -237,16 +242,45 @@ def make_excerpt(d, cands, budget, values=None):
     return pick_lines(d, cands, budget, values, keep + more)
 
 
+PLAIN_HEAD = re.compile(r"(?:기타|유의|참고|주의|안내|협조|알림)\s*사항$|(?:^|[\s.)])(?:기타|비고|내용|다\s*음|아\s*래)\s*[-:]?$")  # 무엇에 대한 줄인지 알려 주지 않는 소제목
+
+
+def joined_heads(body):
+    """짧은 소제목 줄과 바로 다음 줄을 이어 붙인 꼴 → 원래 두 줄(본문 자리, 글). 그런 꼴이 본문에 한 줄로도 있으면 뺀다"""
+    rows, at = [], 0
+    for x in body.split("\n"):
+        if x.strip():
+            rows.append((at, BULLET_HEAD.sub("", x.strip()).strip()))
+        at += len(x) + 1
+    whole = {re.sub(r"\s+", "", t) for _, t in rows}
+    out = {}
+    for (p, a), (q, b) in zip(rows, rows[1:]):
+        if 2 <= len(a) <= 24 and len(b) >= 2 and not re.search(r"[.!?…,]$", a):
+            k = re.sub(r"\s+", "", a + b)
+            if k not in whole:
+                out.setdefault(k, ((q, b),) if PLAIN_HEAD.search(a) else ((p, a), (q, b)))
+    return out
+
+
 def pick_lines(d, cands, budget, values, first):
     """①주최 줄(교내·교외 판정에 필요) ②신청·행사 구간 원문 줄 ③빠지면 안 되는 줄(first) ④근거로 자주 뽑히는 줄 순서로, 예산(글자 수) 안에서."""
     body = mask_contacts(d["body"])
     lines, used, seen = [], 0, set()
+    joined = joined_heads(body)
 
     def add(t, force=False, pos=None):
         nonlocal used
         t = t.strip()
         key = re.sub(r"\s+", "", t)
-        if not t or key in seen:
+        if not t or key in seen or MASKED_NAME.search(t):
+            return True
+        pair = joined.get(key)
+        if pair:  # 근거 문장은 '2. 교환 방법'과 다음 줄을 한 줄로 이어 준다. 원문처럼 소제목과 값을 따로 실어야 읽는 쪽이 이름표를 알아본다
+            fresh = [(p, x) for p, x in pair if re.sub(r"\s+", "", x) not in seen]
+            if not force and used + sum(len(x) + 1 for _, x in fresh) > budget:
+                return False
+            for p, x in fresh:
+                add(x, True, p)
             return True
         if not force and used + len(t) + 1 > budget:
             return False
@@ -270,9 +304,10 @@ def pick_lines(d, cands, budget, values, first):
         if not add(mask_contacts(t)):
             break
     def add_values():
-        # 값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명): 본문 순서로, 묶음(이름 줄과 값 줄)은 통째로. 정해 둔 글자 수까지만
+        # 값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명): 묶음(이름 줄과 값 줄)은 통째로, 정해 둔 글자 수까지만. '얼마'를 많이 물으므로 금액이 적힌 묶음을 먼저, 나머지는 본문 순서로
         vused = 0
-        for grp in (values or {}).get(d["id"]) or []:
+        groups = (values or {}).get(d["id"]) or []
+        for grp in sorted(groups, key=lambda g: 0 if any(MONEY_RE.search(x["t"]) for x in g) else 1):
             texts = [BULLET_HEAD.sub("", mask_contacts(x["t"])) for x in grp]  # 근거 문장과 같게 줄 앞 글머리표는 뗀다
             need = sum(len(t.strip()) + 1 for t in texts if re.sub(r"\s+", "", t) not in seen)
             if vused + need > VALUE_BUDGET or used + need > budget:
@@ -390,7 +425,7 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
     kwd = [t for t, _ in sorted(fq.items(), key=lambda x: (-x[1], x[0]))]
     kwi = {t: i for i, t in enumerate(kwd)}
     cands = run_oracle(src, corpus_path) if a.excerpt_chars > 0 else {}
-    values = run_values(src, corpus_path) if a.excerpt_chars > 0 else {}
+    values, scope = run_values(src, corpus_path) if a.excerpt_chars > 0 else ({}, None)
     pos = {d["id"]: i for i, d in enumerate(docs)}
     hb_rows, buckets, bucket_n = [], {}, collections.Counter()
     stats = collections.Counter()
@@ -421,6 +456,8 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
             row["per"] = [compact_per(p) for p in d["per"]]
         if org:
             row["org"] = org
+        if scope and d["id"] in scope:
+            row["sc"] = 1 if scope[d["id"]] == "in" else 2
         if kws.get(d["id"]):
             idx_ = sorted(kwi[t] for t in kws[d["id"]])
             row["kw"] = [idx_[0]] + [idx_[j] - idx_[j - 1] for j in range(1, len(idx_))]
@@ -441,7 +478,7 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
     meta = dict(corpus["meta"])
     meta["slim"] = {"excerpt_chars_max": a.excerpt_chars, "max_ratio": a.max_ratio, "kw_per_doc": a.kw, "bucket": "board-quarter", "bodies": "발췌만(본문 전체 아님)",
                     "avg_excerpt_chars": round(stats["excerpt_chars"] / max(1, stats["docs"]), 1), "avg_kw": round(stats["kw_tokens"] / max(1, stats["docs"]), 1)}
-    ix = {"v": 1, "meta": meta, "base_url": BASE_URL, "boards": boards, "depts": depts, "n": len(docs), "cols": cols, "ov": ov,
+    ix = {"v": 1, "sc": int(scope is not None), "meta": meta, "base_url": BASE_URL, "boards": boards, "depts": depts, "n": len(docs), "cols": cols, "ov": ov,
           "kwd": kwd, "hb": hb_rows, "buckets": dict(sorted(bucket_n.items()))}
     data = out / "data"
     write_json(data / "corpus_index.json", ix)

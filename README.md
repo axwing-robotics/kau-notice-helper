@@ -34,10 +34,10 @@ curl -s https://kau.13-209-92-75.sslip.io/api/chat -H 'Content-Type: application
 | `agent/` | 개인 AI에 연결하는 방법을 안내하는 화면 |
 | `mcp/` | AI 비서 연결 서버 코드. 질문 API `/api/chat`도 이 서버가 받습니다. 형식은 `mcp/README.md`에 있습니다 |
 | `mahachat/` | 옛 주소 호환. 넘김 쪽지와 서버가 읽는 사본만 있습니다 |
-| `js/`, `assets/` | 검색과 날짜 계산 코드, 아이콘. `js/agent.js`가 공지를 고르고 `js/reader.js`가 고른 공지의 본문에서 물은 항목을 읽어 답 글을 만듭니다 |
+| `js/`, `assets/` | 검색과 날짜 계산 코드, 아이콘. `js/agent.js`가 공지를 고르고 `js/reader.js`가 고른 공지의 본문에서 물은 항목을 읽어 답 글을 만듭니다. `js/school_calendar.js`는 개강, 종강, 방학처럼 날짜만 묻는 질문에 학교 학사일정으로 답합니다 |
 | `data/` | 공개용 데이터. 공지 본문 전체는 없고, 제목·게시일·부서·원문 링크·신청 기간·본문에서 짧게 옮긴 글·검색용 낱말만 있습니다 |
 | `js/data_loader.js` | 데이터 불러오기. 처음에는 `corpus_index.json`만 받고, 답을 보여 줄 때 필요한 `bodies/` 파일만 나중에 받습니다 |
-| `engine/` | 공지에서 신청 기간을 읽는 코드(`period_extract.py`)와 말뭉치 만들기(`build_corpus.py`) |
+| `engine/` | 공지에서 신청 기간을 읽는 코드(`period_extract.py`), 말뭉치 만들기(`build_corpus.py`), 그림으로만 올라온 공지의 글자 읽기(`embedded_images.py`, `read_pictures.py`, `ocr_images.py`), 학교 학사일정 읽기(`school_calendar.py`) |
 | `pipeline/` | 글자 정리(`clean_corpus.js`), 공개용 데이터 만들기(`build_public.py`), 공개 전 점검(`check_repo.sh`, `pii_scan.py`), 자동 갱신(`refresh_aws.sh`) |
 | `worker/` | 서버 배포 설정과 안내(`README_AWS.md`, `deploy/aws/`), 언어모델 프록시 서버 코드 |
 | `tests/` | 시험 스크립트 |
@@ -66,6 +66,7 @@ python3 worker/kau_llm_proxy_test.py         # 프록시(가짜 상류 서버)
 node tests/mcp_test.js                       # AI 비서 연결 서버
 node tests/ask_api_test.js                   # 질문 API
 node tests/question_shape_test.js            # 질문 꼴 다듬기와 공지 읽기 규칙. 자료 파일 없이 돈다
+node tests/school_calendar_test.js           # 학사일정으로 답하기. 자료 파일 없이 돈다
 node tests/roundtrip_slim.js data corpus.json  # 공개 데이터가 원본 말뭉치와 어긋나지 않는지(원본 corpus.json이 있을 때)
 ```
 
@@ -93,7 +94,13 @@ bash pipeline/check_repo.sh .                                                   
 
 - 질문에 쓴 연도·학기·회차와 공지 제목을 대조합니다. 일부 조건만 확인한 경우에는 가장 가까운 글로 안내합니다.
 - 영어 질문은 내장 한영 용어집으로 검색합니다. 첫 결과의 상태·기간과 원문 링크를 영어로 안내하며 공지 원문은 한국어입니다.
-- 포스터·첨부 이미지의 날짜는 자동으로 읽은 값이라 틀릴 수 있습니다. 학교 원문에서 마감 시각을 다시 확인하세요.
+
+## 그림 공지, 고쳐진 공지, 학사일정
+
+- 그림으로만 올라온 최근 2년 공지는 AI가 그림을 직접 보고 글로 옮긴 뒤 날짜, 요일, 번호를 다시 맞춰 봤습니다. 사람이 하나씩 검수한 것은 아닙니다. 새로 올라오는 그림 공지는 서버가 글자를 자동으로 읽고, 그 글은 공지가 뜬 다음 갱신 때 들어갑니다. 두 경우 모두 화면과 답에 그림에서 옮긴 글이라고 표시합니다. 그림 파일은 남기지 않습니다.
+- 학교가 공지를 내리면 다음 갱신 때 답에서도 뺍니다. 제목과 게시일을 그대로 두고 본문만 고친 공지는 최근 글을 돌아가며 다시 읽어 알아챕니다.
+- 공지의 해가 잘못 적혔고 요일로 바로잡을 수 있으면 바로잡은 날짜로 상태를 계산하고, 공지에 적힌 해와 다르다는 말을 답에 붙입니다. 원문 글자는 고치지 않습니다.
+- 개강, 종강, 방학, 수강신청, 등록처럼 해마다 있는 날짜는 학교 홈페이지 학사일정을 하루에 한 번 읽어 답합니다. 같은 일의 안내 공지가 올라와 있으면 공지가 먼저입니다. 표에 없는 날짜는 없다고 답합니다.
 
 ## 한계
 

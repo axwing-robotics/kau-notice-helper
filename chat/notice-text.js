@@ -47,6 +47,13 @@ const RULES = [
   ['인원', new RegExp('^' + P + '{0,3}(?:인원|정원)$')],
   ['문의', /^(?:기타|관련|상세|행사|접수|신청|참가|세부|이메일|지원)?(?:문의|문의처|문의사항|문의전화|문의및접수|연락처|담당자|담당부서|담당)$/],
 ];
+// '교환 방법', '배부 장소'처럼 위 낱말 목록에 없는 말이 앞에 붙은 이름표. 위 규칙이 모두 안 맞을 때만 본다
+const WIDE_RULES = [
+  ['방법', /^[가-힣]{2,5}방법$/],
+  ['장소', /^[가-힣]{2,5}장소$/],
+  ['대상', /^[가-힣]{2,5}대상$/],
+  ['일시', /^[가-힣]{2,9}(?:기간|기한|일시|마감일)$/],
+];
 // 신청 일정이 아닌 다른 단계의 날짜
 const OTHER_DATE =
   /^(?:결과|합격|최종|면접|심사|전형|지급|발표|환불|정정|취소|성적|시상|서류심사|납부|수업|강의|파견|적용|조회|발급|장학금지급|장학지급)/;
@@ -99,12 +106,13 @@ const PRETTY = {
   장학내역: '장학 내역',
   기간및장소: '기간과 장소',
 };
-function nameOf(k, x) {
+function nameOf(k, x, spaced = x) {
   const core =
     x.match(
       /(?:마감일시|마감일|자격요건|자격조건|대상및자격|대상자격|대상자|문의전화|문의사항|담당부서|구비서류|프로그램비용|신청링크|메뉴위치|교육비|수강료|참가비용|참가비|응시료|등록비|관람료|장학금|시상내역|지원내역|장학내역|제출처|접수처|신청처|문의처|시스템|사이트|홈페이지|기간|기한|일정|마감|일시|일자|시간|날짜|대상|자격|요건|방법|방식|절차|경로|장소|위치|링크|기준|서류|제출물|서식|금액|혜택|특전|규모|내용|주제|분야|인원|정원|학점|문의|담당자|담당|상금|시상|비용|회비)(?:및장소)?$/,
     )?.[0] || x;
   let pre = x.slice(0, x.length - core.length).replace(/^및|및$/g, '');
+  if (/^(?:기간|기한|일시|마감일)$/.test(core) && pre.length > 3 && x.length <= 11 && !new RegExp('^' + P + '+$').test(pre)) return spaced;
   if (pre.length > 3) pre = (pre.match(new RegExp('(' + WORDS + ')$')) || [''])[0];
   if (pre.length > 4 || /^(?:기타|관련|상세|세부|및|필요)$/.test(pre)) pre = '';
   return (pre ? pre + ' ' : '') + (PRETTY[core] || core.replace(/및장소$/, ''));
@@ -117,6 +125,9 @@ const headOf = s => {
     .trim();
   return /^[가-힣][가-힣·\/ ]{1,9}$/.test(x) && !PRE_STOP.test(x) && !/(?:은|는|을|를|의|에|로|와|과|및|한|할|된|인)$/.test(x) ? x : '';
 };
+// '기말시험 기간', '상담 방법'처럼 앞말이 있어야 뜻이 통하는 이름표
+const BARE = /^(?:기간|기한|일시|일정|방법|절차|대상|장소)$/,
+  FRONT = /^[가-힣]{2,5}$/;
 function keyOf(label) {
   const whole = lastPiece(unmark(label)),
     t = whole
@@ -125,17 +136,20 @@ function keyOf(label) {
       .split(/\s+/)
       .filter(Boolean);
   if (!t.length) return null;
-  for (const n of [t.length, 3, 2, 1]) {
-    if (n > t.length) continue;
+  const tries = [RULES, WIDE_RULES].flatMap(rules => [t.length, 3, 2, 1].filter(n => n <= t.length).map(n => [rules, n]));
+  for (const [rules, n] of tries) {
     const x = t.slice(-n).join('');
-    for (const [k, re] of RULES)
+    for (const [k, re] of rules)
       if (re.test(x))
         return OTHER_DATE.test(x) && /^(?:기간|일시)$/.test(k)
           ? null
           : {
               k,
-              name: nameOf(k, x),
+              name:
+                (n === 1 && BARE.test(x) && FRONT.test(t.at(-2) || '') && !PRE_STOP.test(t.at(-2)) ? t.at(-2) + ' ' : '') +
+                nameOf(k, x, t.slice(-n).join(' ')),
               pre: headOf(whole.split(/\s+/).slice(0, -n).join(' ')),
+              whole: whole.split(/\s+/).slice(0, -n).join(' '),
               who: (whole
                 .split(/\s+/)
                 .slice(0, -n)
@@ -247,6 +261,7 @@ function fieldsOf(seg) {
   const f = fieldOf(seg);
   return f ? [f] : [];
 }
+const WHO_FIRST = /^(?:\d\s*학년|신입생|재학생|편입생|휴학생|복학생|졸업생|대학원생|학부생|외국인)/;
 function fieldOf(seg) {
   const s = unmark(seg);
   if (!s) return null;
@@ -263,7 +278,12 @@ function fieldOf(seg) {
     if (f) {
       const v = tidyValue(m[2]);
       if (valid(f.k, v, m[2], true))
-        return { k: f.k, name: f.name, pre: f.who ? '' : f.pre || '', v: f.who && !v.includes(f.who) ? f.who + ' ' + v : v };
+        return {
+          k: f.k,
+          name: f.name,
+          pre: f.who ? '' : f.pre || '',
+          v: f.who && !v.includes(f.who) ? (WHO_FIRST.test(v) ? f.whole + ':' : f.who) + ' ' + v : v,
+        };
       return null;
     }
   }
@@ -273,9 +293,10 @@ function fieldOf(seg) {
       .slice(0, n)
       .join('')
       .replace(/[:：]$/, '');
-    const r = RULES.find(([, re]) => re.test(h));
+    const r = RULES.concat(WIDE_RULES).find(([, re]) => re.test(h));
     if (!r) continue;
     const rest = t.slice(n).join(' ');
+    if (/^[>→]/.test(rest)) return null;
     if (OTHER_DATE.test(h) && /^(?:기간|일시)$/.test(r[0])) return null;
     const v = tidyValue(rest);
     if (!valid(r[0], v, rest, false) || (r[0] === '서류' && /^(?:작성|제출|접수|준비|구비|업로드|다운로드|발송|확인)(?=\s|하|및|후)/.test(rest)))
@@ -426,29 +447,105 @@ function splitAnswer(s) {
 }
 // 질문이 묻는 항목
 const ASKED = [
-  ['문의', /문의|전화|연락처|담당/],
-  ['서류', /서류|준비물|제출물|양식|서식|(?:뭘|무엇을|뭐)\s?(?:내|제출)/],
-  ['제출처', /제출처|접수처|어디(?:에|로)\s?(?:내|제출|접수)/],
-  ['방법', /방법|어떻게|절차|경로|하려면/],
-  ['자격', /자격|조건|요건|나도|(?:학생|학년|생|자)(?:도|은|이)?\s.{0,14}(?:가능|할\s?수\s?있|돼|되나)/],
+  ['문의', /문의|전화|연락처|연락할|담당|메일/],
+  ['서류', /서류|준비물|제출물|양식|서식|챙겨|챙길|지참|보여\s?(?:줘야|주면)|(?:뭘|무엇을|뭐)\s?(?:내|제출|준비)/],
+  ['제출처', /제출처|접수처|어디(?:에서?|로|서)?[\s,]*(?:내|제출|접수)/],
+  [
+    '방법',
+    /방법|어떻게|절차|경로|하려면(?!.*(?:몇|얼마|뭐|무엇|무슨|언제|누가))|사이트|홈페이지|메뉴|어디(?:에서?|로|서)?[\s,]*(?:신청|접수|확인|조회|들어|봐|접속|발급)/,
+  ],
+  [
+    '자격',
+    /자격|조건|요건|나도|(?:성적|평점|학점)\s?기준|(?:학생|학년|생|자)(?:도|은|이)?\s.{0,14}(?:가능|할\s?수\s?있|돼|되나)|(?:인데|이면|이어도|여도)\s?(?:돼|되나|되니|가능|괜찮|신청|지원|참여)/,
+  ],
   ['대상', /대상|누가|누구|자격|나도/],
   ['선발', /기준(?!으로|\s?(?:현재|오늘))|(?:선발|심사|평가)\s?방법/],
   ['학점', /몇\s?학점|학점\s?(?:까지|제한|한도)|최대\s?학점/],
-  ['기간', /기간|기한|언제|마감|며칠|몇\s?시|날짜|일정/],
-  ['일시', /언제|며칠|몇\s?시|날짜|일시|일정/],
-  ['혜택', /금액|얼마|혜택|상금|지원금/],
+  ['기간', /기간|기한|언제|마감|며칠|몇\s?시|날짜|일정|시점|지금|아직/],
+  ['일시', /언제|며칠|몇\s?시|날짜|일시|일정|시점/],
+  ['혜택', /금액|얼마|혜택|상금|지원금|(?:뭘|무엇을|뭐)\s?(?:받|줘)/],
   ['비용', /수강료|참가비|비용|얼마/],
   ['장소', /장소|어디|위치/],
   ['인원', /몇\s?명|인원/],
 ];
+// 같은 물음에 답이 되는 항목끼리 묶는다. '어디에 내?'는 제출처, 장소, 방법 가운데 하나가 있으면 답한 것이다
+const SAME = { 기간: '때', 일시: '때', 대상: '누구', 자격: '누구', 혜택: '돈', 비용: '돈' };
+const FILLS = {
+  제출처: ['제출처', '장소', '방법'],
+  장소: ['장소', '제출처'],
+  선발: ['선발', '자격'],
+  자격: ['자격', '대상'],
+  대상: ['대상', '자격'],
+};
+// 이름표 없이 값의 꼴로 찾는 줄: 물은 항목이 어느 이름표에도 없을 때만 본다
+const LOOKS = {
+  서류: /(?:학생증|신분증|증명서|신청서|사본).{0,16}(?:지참|제시|인증|제출|첨부)/,
+  문의: /\b0\d{1,2}\s?-\s?\d{3,4}\s?-\s?\d{4}|@[\w-]+\./,
+  장소: /[가-힣]{1,8}(?:관|센터|동)\s*(?:지하\s*)?\d+\s*(?:층|호)/,
+  자격: /(?:평점|평균평점|성적).{0,20}이상/,
+};
+// 이름표가 달라도 이런 값이 든 줄이면 물은 것에 답한 줄이다('운영 방법: 팀원 3~6명으로 구성')
+const INSIDE = { 학점: /\d+\s*학점/, 인원: /\d+\s*(?:명|팀)/, 혜택: /\d[\d,]*\s*(?:만|천|억)?\s*원/, 비용: /\d[\d,]*\s*(?:만|천|억)?\s*원/ };
+// 날짜로 시작하는 값, 그리고 물은 때가 아니라 곁다리인 단계의 이름
+const STARTS_DATE = /^[~(\s]*(?:20\d\d\s*[.년]|'?\d{2}\s*\.\s*\d|\d{1,2}\s*[.월\/]\s*\d{1,2}|매주|매월|상시)/;
+const SIDE_STEP = [/결과|발표|통보|합격|선정/, /확인|조회|오픈/, /납부|환불|반환/, /검토|심사|면접/, /폐강/, /부여|발급|배부/, /성적/, /결제|지급/];
+const sideStep = (r, q) => SIDE_STEP.some(re => re.test((r.name || '') + ' ' + String(r.v || '').slice(0, 8)) && !re.test(q));
+const APPLY = /신청|접수|제출|지원|응모/;
+const MARKED = /\((?:신청 중|신청 예정|오늘 마감|마감|진행 중)/;
 // 이름 대신 값의 꼴로 알아보는 항목: [항목, 보여 줄 이름, 값의 꼴]
 const VALUE_KIND = [
   ['학점', '신청 학점', /^(?:약\s*)?\d+(?:\.\d+)?\s*학점/],
   ['인원', '인원', /^(?:약\s*)?\d+(?:\s*[~\-–]\s*\d+)?\s*(?:명|팀|인)(?![가-힣])/],
   ['비용', '비용', /^(?:약\s*)?\d[\d,]*\s*(?:만|천)?\s*원/],
 ];
+// 질문에서 뜻이 있는 낱말만 고른다. 공지 줄에 같은 말이 있는지 견줄 때 쓴다
+const PLAIN_WORD =
+  /^(?:언제|어디|어떻게|무엇|얼마|신청|기간|기한|마감|방법|공지|안내|학기|학년도|일반공지|학사공지|행사공지|장학공지|기준|지금|현재|아직|오늘|내일|이번|다음|있어|있나|있는|하려면|하려는|알려줘|알려|되나|해야|하는|같은|대한|관련|학교|학생|우리|이거|정도|경우|때문|확인|가능|제출|접수|지원|참여|참가|일정|날짜|시간|내용|무슨|어떤|그거|수강|몇시|며칠|제일|가장|정확|혹시|그럼)$/;
+const askWords = q => [
+  ...new Set(
+    String(q)
+      .replace(/[^가-힣A-Za-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .map(w =>
+        w.length > 2
+          ? w
+              .replace(/(?<=[가-힣]{2})(?:하려면|하려고|하는데|했는데|하는|하면|하고|한)$/, '')
+              .replace(
+                /(?:에서는|에서도|으로는|이라도|이랑|에서|에게|한테|부터|까지|으로|하고|이나|라도|처럼|보다|마다|밖에|은|는|이|가|을|를|에|의|도|로|와|과|랑|만)$/,
+                '',
+              )
+          : w,
+      )
+      .filter(w => w.length >= 2 && !/^\d+[가-힣]?$/.test(w) && !PLAIN_WORD.test(w)),
+  ),
+];
+const daysIn = v =>
+  [
+    ...String(v)
+      .replace(/20\d\d\s*[.년\-]\s*/g, '')
+      .matchAll(/(\d{1,2})\s*[.월\/]\s*(\d{1,2})/g),
+  ].map(m => +m[1] + '/' + +m[2]);
+// '…로 전화주시거나'처럼 말이 끝나지 않은 줄은 발췌에서 바로 다음 줄을 이어 붙인다
+const OPEN_END = /(?:,|거나|하고|하며|하여|하되|및|또는|이며|으며|[가-힣]면|[가-힣](?:은|는|을|를|의))…?$/;
+function carryOn(v, lines) {
+  const last = v.split('\n').at(-1).replace(/…$/, ''),
+    own = squash(last);
+  if (own.length < 8 || !OPEN_END.test(last)) return v;
+  const at = lines.findIndex(l => squash(l).endsWith(own)),
+    next = at >= 0 ? unmark(lines[at + 1] || '') : '';
+  if (!next || headingOnly(next) || fieldsOf(next).length || next.length > 140) return v;
+  const all = v.replace(/…$/, '') + ' ' + next;
+  return /\)$/.test(all) && all.split(')').length > all.split('(').length ? all.slice(0, -1) : all;
+}
+// '제출서류 신청원 1부'처럼 이름표 뒤에 쌍점이 없는 줄
+const bareLabel = v => {
+  const m = v.match(/^([가-힣]{2,4}(?:서류|방법|자격|대상|기간|기한|장소))\s+(?=[가-힣A-Z0-9'‘「(])(.{4,})$/s),
+    g = m && keyOf(m[1]);
+  return g && valid(g.k, m[2], m[2], false) ? { k: g.k, name: g.name, v: m[2] } : null;
+};
+const PAPER_LINE = /^[가-힣 ]{0,10}(?:증명서|신청서|신청원|지원서|동의서|계획서|확인서|추천서|내역서)\s*[:：]/;
 const PAPER_IN = /(?:신청서|신청원|지원서|증명서|동의서|계획서|확인서|추천서|신분증|사본).{0,40}(?:제출|지참|첨부|업로드)/;
-const HOW_LINE = /(?:이메일|메일|방문|우편|온라인|인터넷|홈페이지|시스템|링크|구글\s?폼|QR).{0,24}(?:제출|접수|신청)/;
+const HOW_LINE = /(?:이메일|메일|방문|우편|온라인|인터넷|홈페이지|시스템|링크|구글\s?폼|QR|전화|사무실|행정실).{0,24}(?:제출|접수|신청)/;
 // '단, 신입생 및 편입생,'처럼 쉼표로 끝난 줄은 다음 줄과 한 문장이다
 const wholeLines = list =>
   list.reduce((out, s) => {
@@ -456,7 +553,7 @@ const wholeLines = list =>
     else out.push(s);
     return out;
   }, []);
-const NOTE = /^(?:확인 필요|참고)$/;
+const NOTE = /^(?:확인 필요|날짜 확인|참고)$/;
 const sameDays = v =>
   [
     ...String(v)
@@ -466,20 +563,30 @@ const sameDays = v =>
     .map(m => +m[1] + '/' + +m[2])
     .join();
 // 엔진이 준 답 조각을 항목으로 나눈다. 이어 붙은 소제목을 풀고, 같은 말을 한 번만 남기고, 물은 항목을 앞에 둔다.
-function answerRows(q, parts, one, quote) {
+function answerRows(q, parts, one, quote, title = '') {
   const head = [],
     notes = [],
     rows = [];
+  const loose = [];
   const put = (k, name, raw, pre = '') => {
     let v = tidyValue(raw, 420),
       later = '';
     if (/^(?:구분|내용|비고|항목|순번|번호|일자)$/.test(name) && v.length < 40) return;
+    if (/^(?:구분|내용|비고|항목|순번|번호|일자|일정)$/.test(squash(v))) return;
+    const bare = !k && !name && bareLabel(v);
+    if (bare) ({ k, name, v } = bare);
+    if (k === '방법' && PAPER_LINE.test(v)) {
+      k = '서류';
+      name = '제출 서류';
+    }
+    // 답 코드가 신청 상태를 붙인 줄('9월 1일 ~ 9월 5일 (신청 중 · D-3)')은 이름이 무엇이든 기간이다
+    if (!k && DATE.test(v) && /\((?:신청 중|신청 예정|오늘 마감|마감|진행 중|지남)/.test(v)) k = '기간';
     if ((k === '기간' || k === '일시') && !DATE.test(v) && !/상시|수시|매주|매월|선착순|소진|추후|미정/.test(v)) {
       k = '';
       name = '';
     }
     // 기간 줄 뒤에 다른 문장이 이어 붙었으면 줄을 나누고, 길면 기간만 남긴다
-    if ((k === '기간' || k === '일시') && v.length > 60) {
+    if ((k === '기간' || k === '일시') && (v.length > 60 || /\s[가-힣]{2,4}(?:서류|방법|자격|대상|장소)\s/.test(v))) {
       const m = v.match(
         /^(?:[~\s]*(?:20\d\d\s*[.년]\s*)?\d{1,2}\s*[.월\/]\s*\d{1,2}\s*[.일]?\s*(?:\([^)]{1,4}\))?\s*(?:(?:오전|오후)?\s*\d{1,2}(?::\d{2}|시)(?:\s*\d{1,2}분)?)?\s*(?:부터|까지)?[~\-–,·\s]*){1,4}(?:\([^)]{1,60}\))?/,
       );
@@ -517,12 +624,28 @@ function answerRows(q, parts, one, quote) {
     if (same) {
       if (!join2(same, { pre, v })) same.v += '\n' + v;
     } else rows.push({ k, name, v, pre });
-    if (later && !rows.some(r => squash(r.v).includes(squash(later)))) rows.push({ k: '', name: '', v: later });
+    if (later && !rows.some(r => squash(r.v).includes(squash(later)))) rows.push(bareLabel(later) || { k: '', name: '', v: later });
   };
+  // 표의 한 줄이 '[구분] 9/1 오전 변경 건 [내용] 9/1 13:00'으로 나뉘어 오면 구분을 이름으로 삼아 한 줄로 둔다
+  const both = [];
   for (const p of parts) {
+    const last = both.at(-1);
+    if (p.tag === '내용' && last?.tag === '구분' && String(last.text).trim().length <= 30)
+      both[both.length - 1] = { tag: String(last.text).trim(), text: p.text };
+    else both.push(p);
+  }
+  for (const p of both) {
     const tag = String(p.tag || '').trim(),
       text = undouble(String(p.text || '').trim());
     if (!text) continue;
+    if (tag === '그 밖의 내용') {
+      loose.push(...text.split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-))(?=\S)/));
+      continue;
+    }
+    if (tag === '확인 안 됨') {
+      head.unshift(text); // 못 찾았다는 말은 가까운 공지의 내용보다 먼저 보인다
+      continue;
+    }
     if (!tag) {
       head.push(text);
       continue;
@@ -536,7 +659,7 @@ function answerRows(q, parts, one, quote) {
       continue;
     }
     // 태그가 '방법 인터넷신청'처럼 이름 뒤에 말이 더 붙은 꼴이면 뒤엣것을 내용으로 옮긴다
-    const two = pairOf(tag, text);
+    const two = text.split(/\n|\s+\/\s+/).filter(x => fieldsOf(x).length).length > 1 ? null : pairOf(tag, text);
     if (two) {
       for (const o of two) put(o.k, o.name, o.v);
       continue;
@@ -547,6 +670,7 @@ function answerRows(q, parts, one, quote) {
       const t = unmark(tag).split(/\s+/);
       for (let n = t.length - 1; n >= 1; n--) {
         const g = keyOf(t.slice(0, n).join(' '));
+        if (g && /^(?:확인|조회|결과|발표|통보|공개|오픈)$/.test(t[n])) break; // '시험일정 확인'은 시험 일정이 아니라 확인하는 날이다
         if (g) {
           f = g;
           lead = t.slice(n).join(' ') + ': ';
@@ -563,12 +687,11 @@ function answerRows(q, parts, one, quote) {
       name = unmark(tag);
     }
     const cutOff = s => /(?:아래|다음)[과와]\s?같이(?:\s?[가-힣]{0,12})?[.…]?$/.test(s) && !DATE.test(s);
-    const before = rows.length,
-      loose = tag === '그 밖의 내용'; // 여기저기서 모은 줄이라 소제목과 다음 줄이 이어진 것이 아니다
+    const before = rows.length;
     segs.forEach((seg, i) => {
       if (segs.length > 1 && cutOff(seg)) return;
       // '신청서류 / 등록 신청서 / 명부'처럼 조각 안에 소제목이 또 있으면 그 뒤는 그 항목이다
-      if (!loose && segs.length > i + 1 && headingOnly(seg)) {
+      if (segs.length > i + 1 && headingOnly(seg)) {
         const g = keyOf(seg);
         if (g) {
           k = g.k;
@@ -582,6 +705,12 @@ function answerRows(q, parts, one, quote) {
       const bare = seg.match(/^(?:내용|개요|목적|취지|배경|안내)\s*[:：]\s*(.{6,})$/);
       if (bare && !i) {
         put('', '', bare[1]);
+        k = '';
+        name = '';
+        return;
+      }
+      if (i && PAPER_LINE.test(seg)) {
+        put('서류', '제출 서류', seg);
         k = '';
         name = '';
         return;
@@ -609,21 +738,51 @@ function answerRows(q, parts, one, quote) {
   }
   for (const r of rows)
     if (r.k && !r.many && r.pre && KIND.test(r.pre) && r.pre.length <= 6 && !r.name.startsWith(r.pre)) r.name = r.pre + ' ' + r.name;
-  const want = ASKED.filter(([, re]) => re.test(q)).map(([k]) => k);
+  // 질문에 나온 차례대로 물은 항목을 적는다
+  const want = ASKED.map(([k, re]) => [k, q.search(re)])
+    .filter(([, at]) => at >= 0)
+    .sort((a, b) => a[1] - b[1])
+    .map(([k]) => k);
+  const days = daysIn(q);
+  if (!want.length && days.length) want.push('기간'); // '12월 9일에 나온다던데 그대로야?'
   if (want.includes('제출처') && !want.includes('방법')) want.push('방법');
+  // '어디서 신청해?'는 신청하는 곳을 물은 것이지 행사 장소를 물은 것이 아니다
+  if (
+    want.includes('장소') &&
+    (want.includes('제출처') || /어디(?:에서?|로|서)?[\s,]*(?:신청|접수|확인|조회|들어|접속|발급)/.test(q)) &&
+    !/장소|위치/.test(q)
+  )
+    want.splice(want.indexOf('장소'), 1);
+  const asksTime = want.some(k => SAME[k] === '때');
   // '[최대] 18학점'처럼 이름만으로는 항목을 알 수 없는 조각은 값의 꼴로 알아본다. 물은 값이 맨 앞에 온다
   for (const [k, name, re] of VALUE_KIND)
     if (want.includes(k) && !rows.some(r => r.k === k))
       for (const r of rows)
         if (!r.k && r.name.includes(k) && /\d/.test(r.v)) r.k = k;
         else if (!r.k && r.name && r.name.length <= 8 && re.test(r.v)) Object.assign(r, { k, name, v: r.name + ' ' + r.v });
+  const words = askWords(q),
+    known = squash(title),
+    apart = words.filter(w => !known.includes(w)); // 공지 제목에 있는 낱말은 그 공지의 줄을 가리는 데 도움이 안 된다
+  const sum = (list, x) => list.reduce((n, w) => n + (x.includes(w) ? Math.min(w.length, 5) : 0), 0);
+  const sameDay = t => days.length > 0 && daysIn(t).some(d => days.includes(d));
+  const fit = t => sum(words, squash(t)) + (sameDay(t) ? 4 : 0);
+  const answers = k => FILLS[k] || (SAME[k] ? Object.keys(SAME).filter(x => SAME[x] === SAME[k]) : [k]);
+  // '개설과목 확인 메뉴'는 신청 방법이 아니다. 신청하는 법을 물었으면 신청을 적은 줄만 답으로 친다
+  const serves = (k, r) =>
+    answers(k).includes(r.k) &&
+    !(k === '방법' && r.k === '방법' && APPLY.test(q) && /메뉴|확인|조회|링크|사이트|홈페이지/.test(r.name) && !APPLY.test(r.name + r.v));
+  const has = k => (k ? rows.some(r => serves(k, r)) : want.some(w => rows.some(r => serves(w, r))));
+  // 때를 물었으면 '운영일'처럼 이름표가 낯설어도 날짜로 시작하는 줄이 답이다. 결과 발표나 납부처럼 묻지 않은 단계는 뺀다
+  if (asksTime) for (const r of rows) if (!r.k && (STARTS_DATE.test(r.v) ? !sideStep(r, q) : DATE.test(r.v) && fit(r.name + r.v) >= 3)) r.k = '일시';
   // 물은 항목이 답에 없으면 같은 공지 발췌에서 그 항목만 찾아 더한다
   let missing = '';
-  const has = () => rows.some(r => want.includes(r.k));
-  if (one && want.length && (!has() || want.includes('학점'))) {
-    const found = noticeRows(quote || '', { max: 12 }),
-      rest = wholeLines(found.rest).map(s => tidyValue(s, 200)),
-      more = has() ? [] : found.rows.filter(r => want.includes(r.k));
+  const quoted = String(quote || '').split('\n'),
+    lines = quoted.concat(loose);
+  if (one && want.length && (want.some(k => !has(k)) || want.includes('학점'))) {
+    const found = noticeRows(quote || '', { max: 14 }),
+      rest = wholeLines(found.rest).map(x => tidyValue(x, 200));
+    for (const f of loose.flatMap(x => fieldsOf(x)))
+      if (!found.rows.some(r => squash(r.v).includes(squash(f.v)) || squash(f.v).includes(squash(r.v)))) found.rows.push({ ...f });
     // 찾은 줄이 다른 칸 뒤에 붙어 있거나 이름 없이 들어 있으면 그쪽에서는 뺀다
     const pull = texts => {
       for (let i = rows.length - 1; i >= 0; i--) {
@@ -633,30 +792,68 @@ function answerRows(q, parts, one, quote) {
         else rows.splice(i, 1);
       }
     };
-    pull(more.map(r => r.v));
+    const add = list => {
+      pull(list.map(r => r.v));
+      rows.push(...list);
+    };
+    for (const k of want) {
+      if (has(k)) continue;
+      const own = found.rows.filter(r => serves(k, r));
+      add(
+        own
+          .filter(r => r.k === k)
+          .concat(own.filter(r => r.k !== k))
+          .slice(0, 2),
+      );
+      if (has(k)) continue;
+      if (k === '방법') {
+        const x = rest.concat(loose).find(l => HOW_LINE.test(l) && !headingOnly(l));
+        if (x) add([{ k, name: /제출/.test(x) ? '제출 방법' : '신청 방법', v: tidyValue(x, 200) }]);
+      } else if (SAME[k] === '때') {
+        // 이름표가 없는 줄이라도 날짜가 있고 질문 낱말이 들었으면 답이다
+        const x = [...new Set(lines)].filter(l => DATE.test(l) && !headingOnly(l) && fit(l) >= 3).sort((a, b) => fit(b) - fit(a))[0];
+        if (x) add([{ k, name: '', v: carryOn(tidyValue(x, 200), lines) }]);
+      } else if (LOOKS[k]) {
+        const at = rows.filter(r => !r.k && LOOKS[k].test(r.v)).sort((a, b) => fit(b.name + b.v) - fit(a.name + a.v))[0];
+        if (at) {
+          at.k = k;
+          continue;
+        }
+        const x = lines.filter(l => LOOKS[k].test(l) && !headingOnly(l)).sort((a, b) => fit(b) - fit(a))[0],
+          f = x && fieldsOf(x)[0];
+        if (x) add([{ k, name: f?.name || '', v: f?.v || tidyValue(x, 200) }]);
+      } else if (INSIDE[k] && !rows.some(r => INSIDE[k].test(r.v))) {
+        const x = lines.filter(l => INSIDE[k].test(l) && !headingOnly(l) && sum(words, squash(l)) >= 2).sort((a, b) => fit(b) - fit(a))[0],
+          m = x && unmark(x).match(/^([가-힣][가-힣 ]{1,11}?)\s*[:：]\s*(.{4,})$/);
+        if (x) add([{ k, name: m ? m[1] : '', v: tidyValue(m ? m[2] : x, 200) }]);
+      }
+    }
     if (want.includes('학점')) {
-      const r = [...rows, ...more].find(r => r.k === '학점'),
+      const r = rows.find(r => r.k === '학점'),
         x = rest
-          .filter(s => /\d+\s*학점/.test(s) && /까지|최대|이내|가능|초과/.test(s) && /[가-힣]{4}/.test(s))
-          .filter(s => !r || !squash(r.name + r.v).includes(squash(s).replace(/[:：]/g, '')))
+          .filter(l => /\d+\s*학점/.test(l) && /까지|최대|이내|가능|초과/.test(l) && /[가-힣]{4}/.test(l))
+          .filter(l => !r || !squash(r.name + r.v).includes(squash(l).replace(/[:：]/g, '')))
           .slice(0, 2);
       pull(x);
       if (r) r.v = [r.v, ...x].join('\n');
-      else if (x.length) more.push({ k: '학점', name: '신청 학점', v: x.join('\n') });
+      else if (x.length) add([{ k: '학점', name: '신청 학점', v: x.join('\n') }]);
     }
-    if (!has() && !more.length && want.includes('방법')) {
-      const x = rest.find(s => HOW_LINE.test(s));
-      if (x) {
-        pull([x]);
-        more.push({ k: '방법', name: /제출/.test(x) ? '제출 방법' : '신청 방법', v: x });
-      }
-    }
-    rows.push(...more);
     // '신청서와 성적증명서를 이메일로 제출'처럼 방법 줄에 서류가 적혀 있으면 그 줄이 답이다
-    if (!has() && want.includes('서류') && rows.some(r => r.k === '방법' && PAPER_IN.test(r.v))) want.push('방법');
-    if (!has() && !rows.some(r => !r.k && r.name !== '그 밖의 내용' && r.v.length > 5)) missing = want.find(k => !/기간|일시/.test(k)) || '';
+    if (!has('서류') && want.includes('서류') && rows.some(r => r.k === '방법' && PAPER_IN.test(r.v))) want.push('방법');
+    if (!has() && !rows.some(r => !r.k && r.v.length > 5)) missing = want.find(k => !/기간|일시/.test(k)) || '';
+  }
+  // 질문에 적은 날짜가 답 줄에 없으면 그 날짜를 적은 줄을 찾아 맨 앞에 둔다
+  if (one && asksTime && days.length && !rows.some(r => sameDay(r.v))) {
+    const x = [...new Set(lines)].filter(l => sameDay(l) && !headingOnly(l) && sum(words, squash(l)) >= 2).sort((a, b) => fit(b) - fit(a))[0];
+    if (x) rows.unshift({ k: '일시', name: '', v: carryOn(tidyValue(x, 200), lines), day: true });
+  }
+  // 언제까지인지 물은 공지에 신청 방법이 적혀 있으면 기간 다음에 둔다
+  if (one && want.length && want.every(k => SAME[k] === '때') && has() && !rows.some(r => r.k === '방법')) {
+    const how = noticeRows(quote || '', { max: 14 }).rows.find(r => r.k === '방법');
+    if (how && !rows.some(r => squash(r.v).includes(squash(how.v)))) rows.push({ ...how });
   }
   if (one && !rows.length && quote) for (const v of plainLines(noticeRows(quote).rest, '', 2)) rows.push({ k: '', name: '', v });
+  for (const r of rows) r.v = carryOn(r.v, lines);
   // 뒤가 잘린 '… 다음과 같이' 문장은 다른 항목이 있으면 뺀다
   for (let i = rows.length - 1; i >= 0 && rows.length > 1; i--) {
     const v = rows[i].v.replace(/(?:^|(?<=[.!?\n])\s*)[^.!?\n]*(?:아래|다음)[과와]\s?같이(?:\s?[가-힣]{0,12})?[.…]?$/, '').trim();
@@ -668,16 +865,56 @@ function answerRows(q, parts, one, quote) {
     const own = squash(rows[i].name) + squash(rows[i].v);
     if (rows.some((x, j) => j !== i && squash(x.v).length > own.length && squash(x.v).includes(own))) rows.splice(i, 1);
   }
-  const rank = r => {
-    const n = want.indexOf(r.k);
-    return n >= 0 ? n : r.k === '기간' || r.k === '일시' ? 20 : 30;
-  };
+  /* 차례: 물은 항목마다 한 줄씩 질문 순서대로 → 때를 물었으면 나머지 때(셋까지) → 질문 낱말이 든 줄 → 방법과 기간 → 그 밖의 줄
+   * 때가 여럿이면 질문에만 있는 낱말이 이름에 든 줄 → (신청을 물었으면) 신청 상태가 붙은 줄 → 답 코드가 준 차례. 묻지 않은 단계는 뒤로 */
+  const sorted = [],
+    left = rows.slice(),
+    take = r => r && sorted.push(...left.splice(left.indexOf(r), 1));
+  const lateness = r =>
+    (r.day ? -8 : 0) +
+    (sum(apart, squash(r.name || '')) >= 2 ? -4 : 0) +
+    (sideStep(r, q) ? 4 : 0) +
+    (APPLY.test(q) ? (MARKED.test(r.v) ? -2 : r.k === '기간' ? -1 : 0) : 0);
+  const times = () => left.filter(r => SAME[r.k] === '때').sort((a, b) => lateness(a) - lateness(b));
+  const inside = k => INSIDE[k] && left.filter(r => INSIDE[k].test(r.v)).sort((a, b) => fit(b.name + b.v) - fit(a.name + a.v))[0];
+  const groups = new Set();
+  let absent = '';
+  for (const k of want) {
+    const g = SAME[k] || k;
+    if (groups.has(g)) continue;
+    groups.add(g);
+    if (g === '때') {
+      take(times()[0]);
+      continue;
+    }
+    const shown = sorted.some(r => serves(k, r) || INSIDE[k]?.test(r.v)),
+      r = left.find(r => r.k === k && serves(k, r)) || (shown ? null : left.find(r => serves(k, r)) || inside(k));
+    take(r);
+    if (!r && !shown) absent = absent || k;
+  }
+  if (asksTime && !(sorted.length && lateness(sorted.find(r => SAME[r.k] === '때') || {}) <= -4))
+    for (const r of times()
+      .filter(r => lateness(r) < 4)
+      .slice(0, 2))
+      take(r);
+  for (const r of left.filter(r => !r.k && !(asksTime && sideStep(r, q)) && fit(r.name + r.v) >= 3).slice(0, 1)) take(r);
+  const direct = sorted.length;
+  if (want.length && want.every(k => SAME[k] === '때')) take(left.find(r => r.k === '방법'));
+  const rank = r => (want.some(k => serves(k, r)) && lateness(r) < 4 ? 0 : SAME[r.k] === '때' ? 1 : 2);
+  sorted.push(...left.sort((a, b) => rank(a) - rank(b)));
   return {
-    head: one && rows.length ? head.filter(x => !/^‘[^’]+’ ?(?:공지)?(?:에서 확인한 내용이에요|를 찾았어요)\.$/.test(x)) : head,
-    rows: rows.map((r, i) => ({ ...r, i })).sort((a, b) => rank(a) - rank(b) || a.i - b.i),
+    head:
+      one && rows.length
+        ? head.filter(
+            x =>
+              !/^‘[^’]+’ ?(?:공지)?(?:에서 확인한 내용이에요|를 찾았어요)\.$/.test(x) && !(sorted[0]?.day && /신청 기간을 찾지 못했어요\.$/.test(x)),
+          )
+        : head,
+    rows: sorted,
     notes: [...new Set(notes)],
     missing,
-    asked: rows.filter(r => want.includes(r.k)).length,
+    absent,
+    asked: direct,
   };
 }
 // 한 공지 안에서 1차, 2차(1회차, 2회차)로 나뉜 기간을 한 항목으로 묶는다

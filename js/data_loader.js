@@ -43,22 +43,33 @@
     for (const r of ix.hb) {
       const d = docs[r.i];
       d.hb = true; d.pin = !!r.pin; d.bl = r.bl; d.roll = !!r.roll; d.amend = !!r.amend; d.img = r.img || 0; d.ocr = !!r.ocr; d.ir = !!r.ir; if (r.ocrtxt) d.ocrtxt = r.ocrtxt; d.upd = r.upd == null ? null : r.upd;
+      if (ix.sc) d.sc = r.sc === 1 ? 'in' : r.sc === 2 ? 'out' : ''; // 본문 전체로 가른 교내·교외. 이 값이 없는 옛 자료는 발췌를 보고 가른다
       d.per = (r.per || []).map(p => Object.assign({}, PER_DEFAULT, p, { text: '' }));
       d.att = Array.from({ length: r.na || 0 }, () => ({ n: '', x: '', u: '' })); // 자리표시자: 버킷이 오기 전에도 '첨부 있음' 개수는 맞는다
       let kwl = r.kw || [];
       if (ix.kwd && kwl.length) { let q = 0; kwl = kwl.map(x => ix.kwd[q += x]); } // 사전 번호의 차이값 목록을 낱말로 되돌린다
-      const kl = kwLine(kwl); kwOf.set(d.id, kl);
+      const labels = new Set((r.per || []).flatMap(p => String(p.label || '').match(/[가-힣]{3,}/g) || [])); // 기간 이름표('성적증명서 출력일')에 든 낱말도 공지를 고를 때 본다
+      for (const w of kwl) labels.delete(w);
+      const kl = kwLine(kwl.concat([...labels])); kwOf.set(d.id, kl);
       d.body = [kl, r.org || ''].filter(Boolean).join('\n'); // 버킷이 오기 전: 주최 줄(교내·교외 판정)과 키워드 줄만 있다
       bucketOf.set(d.id, r.k); stage1.set(d.id, d.body); naOf.set(d.id, r.na || 0);
     }
     return { corpus: { meta: ix.meta, docs }, bucketOf, kwOf, stage1, naOf, buckets: ix.buckets || {} };
   }
 
+  // 날짜가 적힌 원문 줄(pt) 가운데 발췌에 없는 것. 본문 뒤에 붙여 '성적증명서는 언제부터'처럼 발췌에 못 담긴 날짜도 찾게 한다
+  const flat = s => String(s || '').replace(/\s+/g, '');
+  function restOf(b) {
+    const have = flat(b.x), out = [], seen = new Set();
+    for (const t of b.pt || []) for (const l of String(t || '').split('\n')) { const k = flat(l); if (k.length < 6 || have.includes(k) || seen.has(k)) continue; seen.add(k); out.push(l.trim()); }
+    return out.length ? '\n' + out.join('\n') : '';
+  }
+
   function applyBucket(st, key, obj) {
     const byId = st.byId || (st.byId = new Map(st.corpus.docs.map(d => [d.id, d])));
     for (const id of Object.keys(obj)) {
       const d = byId.get(id), b = obj[id]; if (!d) continue;
-      d.body = [st.kwOf.get(id) || '', b.x || ''].filter(Boolean).join('\n');
+      d.body = [st.kwOf.get(id) || '', b.x || '', restOf(b)].filter(Boolean).join('\n');
       if (b.at) d.att = b.at.map(a => ({ n: a[0], x: a[1], u: a[2] }));
       if (b.pt) b.pt.forEach((t, i) => { if (d.per[i]) d.per[i].text = t; });
     }

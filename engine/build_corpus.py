@@ -25,6 +25,7 @@ ALIAS = S / "tmp/search/alias_map.json"
 ALIAS_S = S / "tmp/search/alias_series.json"
 SERIES = S / "tmp/search/series_recent.json"
 EVENTS = ROOT / "data_v2/events.jsonl"
+CALENDAR = ROOT / "data_v2/calendar.json"  # 학사일정 표(engine/school_calendar.py가 하루 한 번 읽어 둔다). 없으면 학사일정 답 없이 만든다
 OUT = Path(os.environ.get("KAU_CORPUS_OUT") or ROOT / "prototype/data")  # 시험 빌드는 KAU_CORPUS_OUT 으로 다른 폴더에 쓴다
 
 BOARD = {"kau_notice": ("일반공지", "s1101", "notice.php"), "kau_acdnoti": ("학사공지", "s1201", "acdnoti.php"),
@@ -71,6 +72,33 @@ def clean_body(t):
     return mask_pii(t).strip()
 
 
+def same_pictures(rec, e):
+    """읽어 둔 글(rec)이 지금 공지에 실린 그림에서 나온 것인지. 학교가 그림을 바꾸거나 빼면 옛 글을 쓰지 않는다. 견줄 것이 없으면 그대로 쓴다."""
+    if rec.get("sig") and e.get("embedded") is not None:
+        return rec["sig"] == e["embedded"]
+    linked = {hashlib.md5(u.encode()).hexdigest()[:10] for u in (e.get("images") or []) if str(u).startswith("http")}
+    read = {Path(f).stem for f in (rec.get("files") or [i.get("file") for i in rec.get("images") or []]) if f}
+    return not linked or not read or bool(linked & read)
+
+
+def put_picture_text(e, text):
+    """그림에서 읽은 글을 그림이 있던 자리에 넣는다. 반환: (본문, 넣은 글이 시작되는 줄, 끝난 다음 줄)
+    수집기가 자리(pictures_at: 그림 앞에 있는 글의 줄 수)를 적어 두지 않은 글은 본문 뒤에 붙인다."""
+    lines = (e.get("body_text") or "").split("\n") if e.get("body_text") else []
+    at = e.get("pictures_at") or {}
+    spots = (at.get("embedded") or []) + (at.get("linked") or [])
+    k = min(min(spots), len(lines)) if spots else len(lines)
+    if k == 0 and len("".join(lines)) >= 60:   # 맨 위에 얹은 포스터: 사람이 친 본문을 먼저 두고 포스터 글을 뒤에 붙인다
+        k = len(lines)
+    head, mid, tail = clean_body("\n".join(lines[:k])), clean_body(text), clean_body("\n".join(lines[k:]))
+    first = mid.split("\n", 1)
+    same = lambda x: re.sub(r"[^가-힣A-Za-z0-9]", "", re.sub(r"^\s*(?:\d{1,2}|[가-하])\s*[.)]", "", x))
+    if head and len(first) == 2 and same(first[0]) and same(first[0]) == same(head.rsplit("\n", 1)[-1]):  # 바로 앞줄에 같은 제목이 있으면 한 번만 둔다
+        mid = first[1]
+    a = head.count("\n") + 1 if head else 0
+    return "\n".join(x for x in (head, mid, tail) if x).strip(), a, a + mid.count("\n") + 1
+
+
 def _read_events(path, boards, last):
     if not path.exists():
         return
@@ -103,6 +131,11 @@ def load_events():
 def main():
     titles = json.loads(TITLES.read_text(encoding="utf-8"))
     menus = json.loads(MENUS.read_text(encoding="utf-8")) if MENUS.exists() else []
+    if CALENDAR.exists():
+        cal = json.loads(CALENDAR.read_text(encoding="utf-8"))
+        for m in menus:  # 학사일정 메뉴 항목에 날짜표를 딸려 보낸다. 화면과 질문 API가 같은 표를 읽는다
+            if m.get("url") == cal.get("url") and cal.get("rows"):
+                m["cal"] = {"read": cal.get("read", ""), "rows": cal["rows"]}
     contacts = json.loads(DEPTC.read_text(encoding="utf-8")) if DEPTC.exists() else []
     alias = json.loads(ALIAS.read_text(encoding="utf-8")) if ALIAS.exists() else {}
     events = load_events()
@@ -117,10 +150,15 @@ def main():
                      "dept": n.get("dept", ""), "date": n["date"], "url": n["url"], "hb": False}
     new_ids = []
     personal_excluded = []
+    removed = []
     for did, e in events.items():
         name, code, php = BOARD[e["board"]]
         seq = int(e["seq"])
         key = "%s:%s" % (code, seq)
+        if e.get("removed"):  # 학교가 게시판에서 내린 공지(상세 쪽이 '삭제된 게시물입니다'라고 답한 글): 제목도 남기지 않는다
+            docs.pop(key, None)
+            removed.append(did)
+            continue
         # 본문을 싣지 않는 글 두 가지: 수집기가 제목만 남긴 글(title_only, 명단류 제목이라 상세를 요청하지 않음)과
         # 읽고 보니 개인 명단인 글. 제목 목록에 없던 새 글이면 제목 항목만 만든다(제목·부서·날짜는 게시판 목록에 그대로 보이는 값).
         title_only = bool(e.get("title_only"))
@@ -136,29 +174,39 @@ def main():
         body = clean_body(e.get("body_text") or "")
         ir = img_reads.get(did)
         used_ir = False
-        if ir and len(body) < 400:  # 본문이 이미지뿐인 글: 이미지 속 글자를 읽어 옮긴 텍스트(AI 판독, 사람 검수 전)를 본문 뒤에 붙인다
-            body = (body + "\n" + clean_body(ir["text"])).strip()
+        # 그림 속 글자를 읽어 옮긴 글(AI 판독, 사람 검수 전)을 그림이 있던 자리에 넣는다. 본문에 통째로 박힌 그림(embed)은 본문이 길어도 넣는다
+        seen = bool(ir and (ir.get("embed") or len(body) < 400) and same_pictures(ir, e))   # 그림을 보았는지. 본문에 없는 새 내용이 없던 그림은 text 가 빈 글이다
+        if seen and ir["text"]:
+            body, _, _ = put_picture_text(e, ir["text"])
             used_ir = True
-        oc_txt, oc_conf = ("", 0.0) if (used_ir or len(body) >= 400) else oi.ocr_text(ocr_res.get(did))  # 이미지 OCR 글자(자동 인식, 사람 검수 전)
+        oc_txt, oc_conf = ("", 0.0)
+        oc = ocr_res.get(did)
+        if oc and not seen and len(body) < 400 and same_pictures(oc, e):  # 이미지 OCR 글자(자동 인식, 사람 검수 전)
+            oc_txt, oc_conf = oi.ocr_text(oc)
+            if personal_list_like(oc_txt):  # 명단을 찍은 그림
+                oc_txt, oc_conf = ("", 0.0)
         r0 = pe.extract(body, base, e["title"]) if oc_txt else None  # OCR 글자를 넣기 전 결과: 어떤 구간이 OCR에서 새로 생겼는지 가리는 데 쓴다
+        ocr_at = None
         if oc_txt:
-            body = (body + "\n" + clean_body(oc_txt)).strip()
+            body, *ocr_at = put_picture_text(e, oc_txt)  # 기계가 읽은 글의 시작 줄과 끝 줄. 글자 정리(clean_corpus.js)가 그 사이만 잘못 읽힌 글로 다룬다
         r = pe.extract(body, base, e["title"])
         if oc_txt:
             oi.tag_ocr_periods(r, r0)  # OCR에서 새로 생긴 구간에 periods[].src='ocr'
         atts = [{"n": a.get("name", "")[:80], "x": (a.get("ext") or "").lower(), "u": a.get("url", "")} for a in (e.get("attachments") or [])]
-        imgs = [u for u in (e.get("images") or []) if str(u).startswith("http")]
+        imgs = [u for u in (e.get("images") or []) if str(u).startswith("http") and "mode=read" not in u]  # 주소가 빈 그림은 공지 주소로 적혀 있다
+        # 본문에 통째로 박힌 그림은 주소가 없다. 수집기가 적어 둔 그림 지문("개수:값")에서 개수를 더한다
+        n_img = len(imgs) + int((e.get("embedded") or ("1" if ir and ir.get("embed") else "0")).split(":")[0])
         d = docs.get(key)
         if d is None:
             d = {"id": "n%d" % seq, "board": name, "code": code, "seq": seq, "url": e["url"]}
             docs[key] = d
             new_ids.append(d["id"])
         if oc_txt:
-            d.update({"ocrtxt": len(oc_txt), "ocrc": oc_conf})
+            d.update({"ocrtxt": len(oc_txt), "ocrc": oc_conf, "ocrat": ocr_at})
         d.update({"title": clean_title(e["title"]), "dept": e.get("dept") or d.get("dept", ""), "date": e["posted_at"][:10],
                   "hb": True, "pin": str(e.get("pinned")) == "True", "body": body[:BODY_MAX], "bl": len(body),
                   "per": r["periods"], "roll": r["rolling"], "amend": r["amend"],
-                  "att": atts, "img": len(imgs), "ocr": bool(e.get("needs_ocr")), "ir": used_ir, "hash": e.get("content_hash", ""),
+                  "att": atts, "img": n_img, "ocr": bool(e.get("needs_ocr") or oc_txt), "ir": used_ir, "hash": e.get("content_hash", ""),
                   "upd": e.get("updated_note"), "ts": e.get("ts")})
     out_docs = sorted(docs.values(), key=lambda d: (d["date"], d["seq"]), reverse=True)
     # 학생 표현: 12/08 목록 기준(n{seq}). 새 글에는 없음
@@ -167,13 +215,15 @@ def main():
             "titles_src": "2026-12-08 목록 7,827건", "events": len(events), "docs": len(out_docs),
             "with_body": sum(1 for d in out_docs if d["hb"]), "new_after_list": new_ids,
             "last_crawl": max((e.get("ts") or "" for e in events.values()), default=""),
-            "personal_excluded": len(personal_excluded)}
+            "personal_excluded": len(personal_excluded), "removed": len(removed)}
     (OUT / "corpus.json").write_text(json.dumps({"meta": meta, "docs": out_docs}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     chg = []
+    hidden = set(personal_excluded) | set(removed)
     for did_, e in events.items():
-        if did_ in set(personal_excluded):
+        if did_ in hidden:
             continue
-        chg.append({"ts": e.get("ts"), "title": clean_title(e["title"]), "board": BOARD[e["board"]][0], "date": e["posted_at"][:10],
+        # changed_at: 글이 실제로 올라오거나 고쳐진 때. 같은 글을 다시 읽어 항목만 보탠 기록(ts만 늦음)이 '수정'으로 보이지 않게 한다
+        chg.append({"ts": e.get("changed_at") or e.get("ts"), "title": clean_title(e["title"]), "board": BOARD[e["board"]][0], "date": e["posted_at"][:10],
                     "op": "update" if int(e.get("version") or 1) > 1 else "new", "id": "n" + str(e["seq"])})
     # 과거 글을 뒤늦게 채워 넣은 수집(백필)은 '새 글'이 아니다: 게시일이 최근 30일 안이거나 내용이 고쳐진 글만 보여 준다
     cut = (dt.date.today() - dt.timedelta(days=30)).isoformat()

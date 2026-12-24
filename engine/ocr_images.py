@@ -31,6 +31,7 @@ OCR_DIR = ROOT / "ocr"
 IMG_DIR = OCR_DIR / "images"
 TARGETS = OCR_DIR / "targets.json"
 RESULTS = OCR_DIR / "ocr_results.json"
+LIVE = os.environ.get("KAU_OCR_LIVE", "")   # 서버가 새 공지의 그림을 읽어 쌓는 파일(engine/read_pictures.py)
 FETCH_LOG = OCR_DIR / "fetch_log.jsonl"
 # 이미 받아 둔 파일(원본 작업 폴더)을 먼저 찾아 재사용한다. 읽기만 한다.
 REUSE_DIRS = [ROOT.parents[2] / "artifacts/09_작업_v1/attach/assets", ROOT / "attach/assets"]
@@ -321,6 +322,17 @@ def ocr_engine_vision(files):
     return res
 
 
+def flatten(im):
+    """배경이 투명한 그림은 흰 바탕에 얹는다. 그냥 바꾸면 까만 바탕이 되어 글자가 묻힌다"""
+    from PIL import Image
+    if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        bg.alpha_composite(im)
+        im = bg
+    return im.convert("RGB")
+
+
 _rapid = None
 
 
@@ -341,7 +353,7 @@ def ocr_engine_rapid(files, mode="tile"):
                 im.seek(0)
             except Exception:
                 pass
-            im = im.convert("RGB")
+            im = flatten(im)
         except Exception as ex:
             res[f] = {"error": "load: %s" % ex}
             continue
@@ -473,13 +485,15 @@ MIN_IMG_CONF = 0.5   # 이미지 한 장의 평균 신뢰도가 이보다 낮으
 
 
 def load_results(path=None):
-    """ocr/ocr_results.json 을 읽는다. 파일이 없으면 {} (그러면 build_corpus 는 이전과 똑같이 동작한다)."""
+    """ocr/ocr_results.json 을 읽고, 서버가 새로 읽은 글(KAU_OCR_LIVE)이 있으면 얹는다. 파일이 없으면 {} (그러면 build_corpus 는 이전과 똑같이 동작한다)."""
     p = Path(path) if path else RESULTS
-    if not p.exists():
-        return {}
-    d = json.loads(p.read_text(encoding="utf-8"))
-    d.pop("_meta", None)
-    return d
+    d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    if not path and LIVE and Path(LIVE).exists():
+        try:
+            d.update(json.loads(Path(LIVE).read_text(encoding="utf-8")))
+        except ValueError:
+            print("(새로 읽은 그림 글 파일을 해석하지 못함: 빼고 만듦)", file=sys.stderr)
+    return {k: v for k, v in d.items() if not k.startswith("_")}
 
 
 def ocr_text(rec):

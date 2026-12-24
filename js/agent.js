@@ -81,11 +81,11 @@
     // 같은 마감일인데 하나는 '~12/16까지'(시작 없음)이고 다른 하나는 시작일까지 있으면 시작일이 있는 쪽만 둔다
     return ap.filter(p => p.start || !ap.some(q => q !== p && q.start && q.end === p.end));
   }
-  // 신청 구간이 여럿이면 '진짜 신청기간'으로 좁힌다: (1) 제목 끝의 '(~3/24)'와 마감일이 같은 구간, (2) '신청기간·접수기간·모집기간' 같은 이름표가 붙은 구간(수강신청·납부·최종 제출·심사 등 다른 단계 이름표는 제외)
+  // 신청 구간이 여럿이면 '진짜 신청기간'으로 좁힌다: (1) 제목 끝의 '(~3/24)'와 마감일이 같은 구간, (2) '신청기간·접수기간·모집기간' 같은 이름표가 붙은 구간(수강신청·납부·최종 제출·본선 제출·심사 등 다른 단계 이름표는 제외)
   // 학사 안내형 제목(계절학기 실시, 수강안내, 현장실습, 학점교류)은 '신청' 낱말이 없어도 본문에 신청 구간이 들어 있다
   const R_ACAD_T = /(수강\s*(신청|안내|지도)|계절학기|학점교류|현장실습|융합전공\s*이수)/;
   const STRONG_LABEL = /(신청|접수|모집|공모|지원|응모|제출)\s*(대상\s*및\s*)?(기간|기한|일정|마감)|(지원|신청|접수)\s*(방법|일시)|(지원|신청서?)\s*접수\s*$|(참여|참가)\s*(기간|기한)|(에서|으로|로)\s*(신청|접수|제출)\s*$|^\s*(공고\s*및\s*)?(추가\s*|재\s*)?(모집|접수|신청|공모)\s*$|추가\s*모집|공고\s*및\s*(모집|접수)/;
-  const WEAK_LABEL = /(수강|납부|변경|취소|결과|발표|심사|면접|최종|연구계획서|보고서|활동|운영|교육|실습|연수|합격|등록금|환불)/;
+  const WEAK_LABEL = /(수강|납부|변경|취소|결과|발표|심사|면접|최종|본선|결선|진출|산출물|연구계획서|보고서|활동|운영|교육|실습|연수|합격|등록금|환불)/;
   // 1단계(강한 이름표): 위 STRONG_LABEL에 더해 '조사 기간·설문 기간·실시 기간'(설문·조사 공지), '교육 신청 및 수강 기간'처럼 '신청 및 ~ 기간'으로 묶인 이름표
   const STRONG_EXTRA = /(조사|설문|응답|실시)\s*(기간|기한|일정)/;
   const COORD_LABEL = /(신청|접수|모집|지원|응모|제출)\s*(및|·|\/|,|와|과)\s*[가-힣]{2,6}\s*(기간|기한|일정)/;
@@ -648,6 +648,7 @@
   const scopeMemo = new WeakMap();
   function scopeInfo(doc) {
     if (!doc || typeof doc !== 'object') return ['', ''];
+    if (typeof doc.sc === 'string') return [doc.sc, '본문 전체로 가름'];   // 발췌만 실린 화면용 자료에는 만들 때 가른 값이 함께 온다
     const hit = scopeMemo.get(doc); if (hit && hit.b === doc.body && hit.u === UNITS) return hit.v;
     const v = scopeCalc(doc); scopeMemo.set(doc, { b: doc.body, u: UNITS, v });
     return v;
@@ -1003,10 +1004,11 @@
       const flags = [];
       if (st.uncertain) flags.push(st.period && st.period.year_inferred ? '연도를 글에서 못 찾아 게시일로 추정했어요' : st.period && st.period.src === 'title' ? '제목에서 읽은 날짜예요' : '표 구조에서 짐작한 날짜라 원문 확인이 필요해요');
       if (st.multi && st.state !== 'unknown') flags.push('신청 구간이 여러 개예요');
-      if (d.ir) flags.push('공지 본문이 이미지라, 이미지 속 글자를 AI가 읽어 옮긴 내용이에요(사람 검수 전). 원문 이미지로 확인해 주세요');
+      if (d.ir) flags.push('공지에 그림으로 들어 있던 내용은 AI가 읽어 글로 옮긴 거예요(사람 검수 전). 원문 그림으로 확인해 주세요');
       const fromOcr = !!(st.period && st.period.src === 'ocr'); // 이미지 글자 인식(OCR)에서 새로 생긴 구간: 상태를 단정하지 않고 꼬리표를 단다
       if (fromOcr) flags.push('이미지에서 읽음, 확인 필요: 공지 이미지를 글자 인식(OCR)으로 읽은 날짜라 틀릴 수 있어요(사람 검수 전). 원문 이미지로 확인해 주세요');
       if (st.followUp) flags.push('결과·폐강·명단 공고 안에 적힌 후속 신청 기간이에요');
+      if (st.period && st.period.slip) flags.push('공지에는 연도가 ' + st.period.slip + '년으로 적힌 곳이 있는데, 요일을 보면 ' + (st.period.end || st.period.start).slice(0, 4) + '년이 맞아 보여요');
       if (d.amend) flags.push('제목에 변경·연장·정정이 들어 있어요');
       if (d.upd) flags.push('수정된 글이에요');
       const needsImg = d.hb && d.bl < 100 && d.img > 0;
@@ -1336,6 +1338,12 @@
           ranked = fakeTopic ? [] : hit.map(x => { const m = sm.get(x.d.id); return Object.assign({}, x, { s: m ? m.s : 0, cov: m ? m.cov : 0, inBody: bodyHas(x.d) }); })
             .filter(x => (!oovEnts.length || hasEnt(x.d)) && ((x.s >= Math.max(2.2, top * 0.45) && x.cov >= 0.45) || (x.inBody && x.cov >= 0.45 && x.s >= gTop * 0.3)))
             .sort((a, b) => b.s - a.s);
+          // 질문에 붙여 적은 말(해외봉사단)이 제목에 그대로 든 공지가 있으면, 그 말의 조각(해외, 봉사)이나 흔한 말(모집)만 겹친 공지는 목록에서 뺀다
+          {
+            const whole = r.U.groups.filter(gg => gg.src === 'word' && !gg.bonus).map(gg => gg.terms[0][0].replace(/\s+/g, '')).filter(t => t.length >= 5);
+            const holds = (txt) => { const v = KS.norm(txt || '').replace(/\s+/g, ''); return whole.some(t => v.includes(t)); };
+            if (whole.length && ranked.some(x => holds(x.d.title))) ranked = ranked.filter(x => x.s >= top * 0.45 || holds(x.d.title) || holds(x.d.body));
+          }
           const wagwa = (w) => { const c = String(w || '').trim().slice(-1).charCodeAt(0); return (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? '과' : '와'; }; // 받침 있으면 '과'
           trace.push({ t: '주제 맞추기', d: `"${P.topic}"${wagwa(P.topic)} 맞는 ${ranked.length}건` });
         }

@@ -42,7 +42,7 @@ function tools(j) {
   const left = ['open', 'upcoming'].includes(d.state) && d.end;
   return `<div class="pair">${main}${left ? outline('event:' + j, '일정 저장', 'calendar') : outline('connect:' + j, '이어 묻기', 'chat')}</div>${srcBtn(
     j,
-    esc(d.dept || d.board) + ' 공지 근거 · ' + md(d.date),
+    esc(d.dept || d.board) + ' 공지 근거 · ' + longMD(d.date),
   )}`;
 }
 

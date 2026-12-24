@@ -46,7 +46,7 @@ function call(type, data = {}) {
 /* ───────── 공지 받아 두기 ───────── */
 function takeRecords(records) {
   archive.length = 0;
-  for (const [id, rawTitle, board, date, dept, url, state, start, end, tm, beg, periods, label, pic, body] of records) {
+  for (const [id, rawTitle, board, date, dept, url, state, start, end, tm, beg, periods, label, pic, body, slip] of records) {
     let k = byDoc.get(id);
     if (k === undefined) {
       k = docs.length;
@@ -67,7 +67,7 @@ function takeRecords(records) {
       tm: tm || '',
       beg: beg || '',
     });
-    Object.assign(docs[k], { periods, label, pic, body, stage: '신청 마감', norm: alias(name) });
+    Object.assign(docs[k], { periods, label, pic, body, slip, stage: '신청 마감', norm: alias(name) });
     archive.push(k);
   }
 }
@@ -148,7 +148,7 @@ const alias = s =>
     .replace(/여름/g, '하계');
 const seasonOf = s => (/(동계|겨울)/.test(s) ? '동계' : /(하계|여름)/.test(s) ? '하계' : '');
 const seasonOK = (d, q) => !seasonOf(q) || !seasonOf(d.title) || seasonOf(d.title) === seasonOf(q);
-const stateOrder = d => ({ open: 0, upcoming: 1, info: 2, result: 3, closed: 4, ended: 4 })[d.state] ?? 5;
+const stateOrder = d => ({ open: 0, upcoming: 1 })[d.state] ?? 2;
 /** 신청 중(마감 가까운 순) → 신청 예정(먼저 열리는 순) → 나머지(최신순) */
 function byActive(x, y) {
   const a = docAt(x),

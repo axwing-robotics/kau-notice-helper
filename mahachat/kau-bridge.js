@@ -88,7 +88,7 @@
     { re: /다전공/g, norm: '복수전공 부전공' },
     { re: /국장/g, norm: '국가장학금' },
     { re: /근장/g, norm: '근로장학금' },
-    { re: /긱사|기숙사/g, norm: '생활관' },
+    { re: /긱사|(?<!행복\s?|연합\s?|공공\s?)기숙사/g, norm: '생활관' }, // 행복기숙사, 연합기숙사는 학교 생활관이 아니라 바깥 기숙사 이름이다
     { re: /은익관\s*생활관/g, norm: '생활관' },
     { re: /은익관/g, norm: '생활관' },
     { re: /마디(?=\s|$|신청|이수|기간|일정)/g, norm: '마이크로디그리' },
@@ -404,6 +404,8 @@
   const ASK_ALL_RE = /^(?:다|싹|몽땅|죄다|모조리)$/;                      // '남김없이'라는 뜻. 뒤 단계가 아는 '전부'로 바꾼다
   const CONNECTIVE_VOWELS = { 0: 1, 1: 1, 4: 1, 5: 1, 6: 1, 9: 1, 10: 1, 14: 1 };   // ㅏ ㅐ ㅓ ㅔ ㅕ ㅘ ㅙ ㅝ
   const R_AMOUNT_NOT_COST = /(?:학점|인원|정원|기간|기한|시간|한도|상한선?|하한선?|점수|평점|횟수|경쟁률|분량|나이|비율)(?:이|가|은|는|도)?\s*(?:대략|보통|최대|최소|총)?\s*얼마/;
+  /* 받침이 없으면 '예요', 있거나 한글이 아니면 '이에요' */
+  function copula(word) { const h = hangulParts(String(word || '').trim().slice(-1)); return h && !h.f ? '예요' : '이에요'; }
   function hangulParts(ch) { const k = ch ? ch.charCodeAt(0) - 0xAC00 : -1; return (k < 0 || k > 11171) ? null : { v: Math.floor((k % 588) / 28), f: k % 28 }; }
   function titleWordCount(w) { const v = loadedCtx && loadedCtx.agent && loadedCtx.agent.ix && loadedCtx.agent.ix.vocab; return (v && v.get(w)) || 0; }
   let corpusUseCache = null, corpusUseDocs = null;
@@ -859,7 +861,10 @@
     if (!/[가-힣A-Za-z]{2}/.test(head)) return src;
     return head + ' 문의처 알려줘';
   }
-  function canonicalQuestion(q) { return creditAmountForm(canonicalFilters(canonicalAskTail(contactAskForm(boardPickForm(countAskForm(creditAmountForm(q))))))); }
+  /* '수업 못 가면', '수업 빠지면'은 결석을 묻는 말이다. 못 들은 까닭이 수강신청이나 폐강이면 결석 이야기가 아니다 */
+  const R_MISS_CLASS = /수업(?:을|에|도|은)?\s*(?:하루\s*)?(?:못\s*(?:가|갈|간|나가|들어가|듣|들)|안\s*가|빠지|빠져|빠졌|빠질|빠진|빠짐|빼먹)[가-힣]*/;
+  function absenceForm(q) { const s = String(q || ''); return R_MISS_CLASS.test(s) && !/폐강|수강\s*(?:신청|정정|변경)|재수강|정원|휴강/.test(s) ? s.replace(R_MISS_CLASS, '유고결석') : s; }
+  function canonicalQuestion(q0) { const q = absenceForm(q0); return creditAmountForm(canonicalFilters(canonicalAskTail(contactAskForm(boardPickForm(countAskForm(creditAmountForm(q))))))); }
 
   function normalizeColloquialQuery(rawQ, keepTail) {
     let s = String(rawQ || '').trim();
@@ -955,6 +960,7 @@
       if (/^(동계|겨울|하계|여름)?방학(중|동안|기간|때|에)?$/.test(w)) continue;
       if (/^(프로그램|활동|과정|행사)(들|만|중)?$/.test(w)) continue;
       if (/^(동안|만한|할만|할만한|받을|들을|해볼)$/.test(w)) continue;
+      if (/^(며칠|몇일)(날|전|동안|안|이내)?(에|까지|부터|이나)?$/.test(w)) continue;   // '며칠 전까지'는 주제가 아니라 묻는 말이다
       if (/^(보여|알려|찾아|골라|모아|뽑아)(줘|주세|주시|달라)?/.test(w)) continue;
       if (/^\d{2,4}(년|학년|학년도|학번|학번인데)?$/.test(w)) continue;
       if (/^[12]학기(에|에도)?$|^(동계|하계|겨울|여름)(방학|학기)?$/.test(w)) continue;
@@ -1505,6 +1511,25 @@
     return (typeof a.docsAsOf === 'function' ? a.docsAsOf(day) : a.docs) || [];
   }
 
+  /* 질문 낱말 가운데 제목에 아주 드물게 나오는 고유한 이름(기관, 사업, 행사 이름)을 고른다.
+   * '명지병원 할인'처럼 나머지 말이 공지의 말(감면)과 달라도 그 이름이 제목에 있는 공지가 맞고, 흔한 말(할인)만 겹친 다른 곳의 공지는 맞지 않다.
+   * 나머지 낱말도 비슷하게 드물면 어느 쪽이 이름인지 알 수 없으므로 고르지 않는다. 두 글자 말(할인, 접수)은 이름이 아닌 것으로 본다 */
+  function rareNameToken(specTokens, today) {
+    if (!loadedCtx || !loadedCtx.agent || specTokens.length < 2) return '';
+    const names = specTokens.filter(function (t) { return t.length >= 3 && !/\d/.test(t) && !/(학부|학과|전공|대학원|대학|팀|처)$/.test(t); });
+    if (!names.length) return '';
+    const docs = docsAt(today);
+    const df = specTokens.map(function (t) {
+      let n = 0;
+      for (let i = 0; i < docs.length; i++) if (docs[i] && docs[i].title && titleContainsToken(docs[i].title, t)) n += 1;
+      return { t: t, n: n };
+    });
+    const rare = df.filter(function (x) { return x.n >= 1 && x.n <= 4 && names.indexOf(x.t) >= 0; });
+    if (rare.length !== 1) return '';
+    const rest = df.filter(function (x) { return x !== rare[0]; });
+    return rest.every(function (x) { return x.n === 0 || x.n >= rare[0].n * 5 || (x.t.length <= 2 && x.n > rare[0].n); }) ? rare[0].t : '';
+  }
+
   /* General corpus scan with Specificity-Coverage dominance, whitespace-normalized compound matching, and partner-exchange demotion */
   function findActiveAndRecentSubjectDocs(subjectTokens, expandedVariants, today, hm, boardFilter, preferNonExchange) {
     if (!loadedCtx || !loadedCtx.agent || !Array.isArray(loadedCtx.agent.docs) || !subjectTokens.length) return [];
@@ -1513,6 +1538,7 @@
     const specTokens = getSpecificSubjectTokens(subjectTokens);
     const umbrellaTokens = subjectTokens.filter(function (t) { return specTokens.indexOf(t) < 0; });
     const joinedSpec = specTokens.join(' ');
+    const nameTok = rareNameToken(specTokens, today);
     const scored = [];
 
     for (let i = 0; i < docs.length; i++) {
@@ -1565,6 +1591,8 @@
         const ageBasis = state === 'closed' ? Number(st.days || postAgeDays) : postAgeDays;
         score -= Math.min(78, Math.floor(ageBasis / 18));
       }
+
+      if (nameTok && titleContainsToken(d.title, nameTok)) score += 260;
 
       const yr = Number(String(d.date || '').slice(0, 4)) || 2000;
       score += Math.max(0, (yr - 2020) * 9);
@@ -2599,7 +2627,9 @@
       const R_DL_PRED_FIRST = new RegExp('(?:' + DL_ACT + '\\s*)?(?:마감\\s*(?:일자|일|날짜|기한)?|기한|데드라인|마지막\\s*날)\\s*(?:이|가|은|는)?\\s*' + DL_DATE + '\\s*(?:까지)?\\s*(?:인지|인|이고|이며|이야|이에요|입니다|으로|로)?(?![가-힣])');
       const dlDateClause = function (text) { const t = String(text || ''); return t.match(R_DL_DATE_FIRST) || t.match(R_DL_UNTIL_ONLY) || t.match(R_DL_PRED_FIRST); };
       let deadlineWin = null;
-      if (!isRemainingHoursAsk && hasDeadlinePredicate && !/대관/.test(rawQ)) {
+      // '훈련일 며칠 전까지 신청해야 해'는 앞선 날수를 묻는 말이라 날짜 범위로 거르지 않는다
+      const asksLeadDays = /(?:며칠|몇\s*(?:일|주|시간|달|개월))\s*전(?:까지|에|부터)/.test(rawQ);
+      if (!isRemainingHoursAsk && !asksLeadDays && hasDeadlinePredicate && !/대관/.test(rawQ)) {
         const todayNum = A.dnum(today);
         const curYrStr = String(today).slice(0, 4);
         const fmtMd = function (iso) {
@@ -2725,7 +2755,7 @@
               singleDay: true,
             };
           }
-        } else if (/(?:이번\s*)?주말/.test(rawQ)) {
+        } else if (/(?:이번\s*)?주말(?!이나|에도|마다|이라도)/.test(rawQ)) {   // '주말이나 다른 날', '주말에도'는 이번 주말을 가리키지 않는다
           const wStart = isCumulativeUntil ? todayNum : (todayNum + daysToSat);
           const wEnd = todayNum + daysToSun;
           const lblPrefix = isCumulativeUntil ? '이번 주말까지' : '이번 주말';
@@ -3255,6 +3285,7 @@
         const cutoff5y = String(curYearNum - 5) + String(asOf).slice(4, 10);
         const cutoffCurYear = String(curYearNum) + '-01-01';
         const wantsCulturalEvent = /공연|음악회|콘서트|행사|특강|세미나|설명회|캠프/.test(subjectTokens.join(' '));
+        const nameTok = rareNameToken(specTokens, asOf);
         const rankTier = function (c) {
           if (c.kind === 'menu') return wantsMenuFirst ? 0.35 : 2.35;
           const stRaw = (c.status && c.status.state) || 'unknown';
@@ -3262,7 +3293,7 @@
           const specHitCnt = countExactSubjectHits(c.title, specTokens);
           const fullSpec = specHitCnt >= specTokens.length;
           // Incomplete specific-topic match penalty prevents partial broad matches from hijacking #1!
-          const specPenalty = fullSpec ? 0 : (specHitCnt > 0 ? 3.3 : 2.6);
+          const specPenalty = fullSpec ? 0 : nameTok ? (titleContainsToken(c.title, nameTok) ? 0.6 : 7) : (specHitCnt > 0 ? 3.3 : 2.6);
           const exchPenalty = (preferNonExchange && isPartnerUnivExchangeDoc(c.title || '')) ? 4.2 : 0;
           const eventNoisePenalty = (!wantsCulturalEvent && (/공연|음악회|콘서트|마술|합창/.test(c.title || '') || st === 'event')) ? 2.4 : 0;
           const cancelListPenalty = (/폐강|미통과자\s*명단|대상자\s*명단|확정자\s*명단/.test(c.title || '') && !/실시\s*안내/.test(c.title || '') && !/폐강|명단/.test(specTokens.join(' '))) ? 0.65 : 0;
@@ -3349,7 +3380,7 @@
         return c.status && c.status.state === 'na' && String(c.date || '') >= String(Number(asOf.slice(0, 4)) - 1) + '-01-01';
       });
       const allClosedOnly = !unpostedTarget && r.kind !== 'list' && noticeOnlyCards.length > 0 && !hasActiveOrUpcoming && !hasInfoNotice;
-      const cleanTopicLabel = specTokens.join(' ') || subjectTokens.join(' ') || '이 주제';
+      const cleanTopicLabel = specTokens.filter(function (t, i) { return !i || !/(?:돼|되나요?|되니|됐어|했어|하나요?|할까|될까)$/.test(t); }).join(' ') || subjectTokens.join(' ') || '이 주제';
 
       const facetMeta = synthesizeFacetInsightWithMeta(rawQ, cards, asOf, portalMenus, opt.sessionHints, advisorContacts);
       const facetInsight = facetMeta.text;
@@ -3390,7 +3421,7 @@
           refSchedNote = ' [최근 공지] 가장 최근 공지(‘' + (topNotice ? topNotice.title : '') + '’)에서는 신청 기간을 찾지 못했어요. 지난 공지(‘' + datedRefNotice.title + '’) ' + dLbl + ': ' + datedRefNotice.period.text + '.';
         } else if (topNotice) {
           const recentLbl = topNotice.status ? String(topNotice.status.label || '') : '마감';
-          refSchedNote = ' [최근 공지] 가장 최근 공지는 ‘' + topNotice.title + '’' + (recentLbl ? ('이고 상태는 “' + recentLbl + '”이에요.') : '이에요.');
+          refSchedNote = ' [최근 공지] 가장 최근 공지는 ‘' + topNotice.title + '’' + (recentLbl ? ((copula(topNotice.title) === '예요' ? '고' : '이고') + ' 상태는 “' + recentLbl + '”' + copula(recentLbl) + '.') : copula(topNotice.title) + '.');
         }
         answer = (facetInsight ? (facetInsight + ' ') : '') + '[현재 신청] 지금 신청을 받고 있거나 곧 받을 ‘' + cleanTopicLabel + '’ 공지는 없어요.' + refSchedNote;
       } else if (facetInsight) {
@@ -3447,6 +3478,18 @@
     }
   }
 
+  /* '장학금 신청 언제까지야', '공모전 마감 언제야'처럼 종류만 말하고 때를 물은 질문: 한 건을 골라 답하면 나머지를 놓친다.
+   * 지금 신청할 수 있는 것의 목록을 묻는 말로 읽는다. 다른 낱말이 하나라도 섞이면 그대로 둔다. */
+  const R_KIND_WHEN = new RegExp('^(?:(일반공지|학사공지|행사공지|장학공지)(?:에서|의|에)?\\s*)?(?:(교내|학내|교외|외부)\\s*)?(장학금|장학생|공모전|경진대회|인턴십?|현장실습|대외활동|서포터즈)\\s*(?:은|는|이|가)?\\s*'
+    + '(?:신청|접수|모집|지원|참가|응모)?\\s*(?:은|는|이|가)?\\s*(?:(?:기간|기한|마감일?|날짜|일정)\\s*(?:이|은|는|을|좀)?\\s*)?'
+    + '(?:언제(?:까지|부터)?\\s*(?:(?:신청|접수|지원|응모)\\s*)?(?:해요?|하나요?|야|예요|에요|인가요?|이야|이에요|돼요?|되나요?|할\\s*수\\s*있(?:어요?|나요?))?|(?:좀\\s*)?(?:알려|찾아|보여|추천해)\\s*(?:줘요?|주세요)|궁금해요?)?[\\s?？!.~]*$');
+  function kindListForm(q) {
+    const s = String(q || '').trim();
+    if (!/언제|기간|기한|마감|날짜|일정|알려|찾아|보여|추천/.test(s)) return s;
+    const m = s.match(R_KIND_WHEN);
+    return m ? (m[1] ? m[1] + '에서 ' : '') + '지금 신청 가능한 ' + (m[2] ? m[2] + ' ' : '') + m[3] + ' 알려줘' : s;
+  }
+
   /* 답 읽기 계층(js/reader.js)을 거친다.
    * askCore가 고른 후보 가운데 질문에 가장 맞는 공지를 다시 고르고, 그 공지 본문에서 질문이 묻는 항목을 찾아 답을 다시 쓴다.
    * KauReader가 없거나(예전 서버) 도중에 실패하면 askCore의 답을 그대로 돌려준다. */
@@ -3454,7 +3497,10 @@
     const o = Object.assign({}, opt || {});
     const trace = {};
     o._trace = trace;
+    const asked = queryText;
+    if (!o.prev && !o.prevCard) queryText = kindListForm(queryText);
     const res = await askCore(queryText, o);
+    if (res && queryText !== asked && res.q) res.q = String(asked).trim();
     const RD = root.KauReader;
     if (!RD || typeof RD.refine !== 'function' || !res || !loadedCtx || !loadedCtx.agent || o.noReader) return res;
     try {
@@ -3492,10 +3538,33 @@
           else if (Array.isArray(res.advisorContacts) && res.advisorContacts.length && idsOf(out.cards) !== idsOf(res.cards)) out.advisorContacts = matchAdvisorContacts({ q: nq, cards: out.cards });
         } catch (e2) { /* 처음 값을 둔다 */ }
       }
-      return out || res;
+      return calendarAnswer(out || res, rawQ, trace.normQ || normalizeColloquialQuery(rawQ), today, trace.via || '') || out || res;
     } catch (e) {
       return res;
     }
+  }
+
+  /* 개강, 수강신청, 등록, 졸업식처럼 학교 홈페이지 학사일정에 날짜가 있는 일을 물었으면 그 표로 답한다(js/school_calendar.js).
+   * 읽어 둔 표가 없거나, 지금 유효한 공지가 이미 답하고 있으면 null을 돌려준다. */
+  function calendarAnswer(res, rawQ, normQ, today, via) {
+    const CAL = root.KauCalendar;
+    const menus = loadedCtx && loadedCtx.DATA && loadedCtx.DATA.menus;
+    if (!CAL || !Array.isArray(menus) || via === 'followup' || res.kind === 'external_univ') return null;
+    const got = CAL.answer({ q: /[가-힣]/.test(rawQ) ? rawQ : normQ, res: res, menus: menus, today: today, A: root.KauAgent });
+    if (!got) return null;
+    const cards = [buildMenuCardObject(got.menu)].concat(got.notices);
+    return Object.assign({}, res, {
+      kind: got.kind,
+      answer: got.parts.map(function (p) { return p.tag ? '[' + p.tag + '] ' + p.text : p.text; }).join(' '),
+      answerParts: got.parts,
+      page: got.page,
+      cards: cards,
+      sourceIds: got.notices.map(function (c) { return c.id; }),
+      near: [], unknown: [], external: [],
+      unpostedTarget: null, allClosedOnly: false, clarifyChoices: undefined, noneWhy: undefined, groundMiss: undefined,
+      advisorContacts: got.notices.length ? contactsForNotice(normQ, got.notices[0]) : [],
+      reader: { mode: 'calendar', key: got.key },
+    });
   }
 
   function setAsof(dateStr, hmStr) {

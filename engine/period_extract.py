@@ -94,6 +94,43 @@ def _time(tok):
     return "%02d:%02d" % (h, mi)
 
 
+def _year_slip(d, w, base):
+    """'2026. 1. 8.(금)'처럼 해가 바뀔 무렵 연도를 잘못 적은 날짜. 적힌 해로는 요일이 틀리고,
+    한 해 뒤(또는 앞)로 보면 요일이 맞으면서 게시일과도 가까울 때만 그 해로 본다. 둘 중 하나라도 아니면 적힌 대로 둔다."""
+    if WD[d.weekday()] == w:
+        return None
+    gap = (d - base).days
+    for k, far in ((1, gap <= -180), (-1, gap >= 300)):
+        c = _valid(d.year + k, d.month, d.day)
+        if far and c and WD[c.weekday()] == w and -30 <= (c - base).days <= 200:
+            return c
+    return None
+
+
+def _fix_year_slips(toks, base):
+    """연도를 잘못 적은 날짜를 바로잡고, 적혀 있던 해를 slip 에 남긴다."""
+    moved = {}
+    dates = [(i, t) for i, t in enumerate(toks) if t["k"] == "date" and "d" in t]
+    wd_of = {}
+    for i, t in dates:
+        nxt = toks[i + 1] if i + 1 < len(toks) else None
+        if nxt is None or nxt["k"] != "wd" or nxt["pos"] - t["end"] > 2:
+            continue
+        wd_of[i] = nxt["w"]
+        c = _year_slip(t["d"], nxt["w"], base)
+        if c:
+            moved[t["d"].year] = c.year
+            t["slip"], t["d"] = t["d"].year, c
+    if not moved:
+        return
+    for i, t in dates:  # 같은 줄에서 같은 해로 적었는데 요일이 없어 확인할 수 없던 날짜도 함께 옮긴다('2025.11.16 ~ 2025.11.27.(금)')
+        if "slip" in t or i in wd_of or t["d"].year not in moved:
+            continue
+        c = _valid(moved[t["d"].year], t["d"].month, t["d"].day)
+        if c and -60 <= (c - base).days <= 260:
+            t["slip"], t["d"] = t["d"].year, c
+
+
 def scan_line(line, base):
     """한 줄에서 날짜·시각 토큰을 순서대로 모아 구간·마감·단일 날짜로 묶는다."""
     toks = []
@@ -170,6 +207,7 @@ def scan_line(line, base):
                 continue
         out.append(t)
     toks = out
+    _fix_year_slips(toks, base)
     # 연도 채우기
     last_year = None
     last_inf = False
@@ -328,13 +366,19 @@ def _role(label, line):
         return "other"  # '수강신청 및 변경 불가: 3. 10.'처럼 이름표에 불가가 있으면 신청 구간이 아니다(신청기간 이름표 제외)
     if RESULT_RE.search(la):
         return "result"
+    if re.search(r"(?:신청자|지원자|응모자|선정자|접수작|응모작)[가-힣\s]{0,10}(?:심사|평가|면접|발표|통보)\s*(?:기간|일정|일시|일)?\s*(?:\([^)]*\))?$", la):
+        return "result"  # '신청자 융자대상 심사', '선정자 발표'는 신청을 받은 뒤의 단계다
     if re.search(r"(질의|문의|질문)\s*(접수|응답|등록|기간|기한)", la) and not re.search(r"(신청|모집|원서)", la):
         return "other"  # '질의 접수 : 10.20 ~ 10.23'은 물어볼 수 있는 기간이지 신청 기간이 아니다
     if re.search(r"(수강료|수업료|등록금|학비)\s*납부", la) and not re.search(r"(신청|접수)\s*(기간|기한)", la):
         return "other"  # 계절학기 '수강료 납부기간'은 수강신청 기간이 아니다
+    if re.search(r"(반환|환불)\s*(기준|금액|비율|규정|사유)|등록금\s*처리", la + " " + re.split(r"[:：]", line, maxsplit=1)[0][:60]) and not re.search(r"(신청|접수)\s*(기간|기한)", la):
+        return "other"  # '등록금 반환 기준(개시일 전일까지) : ~ 8. 31.'은 돌려받는 금액이 갈리는 날이지 신청 기간이 아니다
     if re.search(r"(오픈|활성화|배너)", la) and not re.search(r"(기간|기한)", la):
         return "other"  # '수강신청페이지 오픈'은 시스템 열림 안내
-    if re.search(r"(내역\s*검토|결과\s*확인|확정)", la) and not re.search(r"(신청|접수)\s*(기간|기한)", la):
+    if re.search(r"비고\s*$", la):
+        return "other"  # '신청방법 비고 : 수업일수 4주선(3월 29일)까지 인터넷 신청 가능'은 방법에 딸린 조건이지 신청 기간이 아니다
+    if re.search(r"(내역\s*검토|결과\s*확인|승인\s*확인|확정)", la) and not re.search(r"(신청|접수)\s*(기간|기한)", la):
         return "result"
     if re.search(r"(변경|추가|재)\s*가능\s*(기간|기한|일시)", la):
         return "apply"  # '변경 가능 기간'(수강신청 변경·추가신청이 가능한 기간)
@@ -422,7 +466,7 @@ UNTIL_ACT_RE = re.compile(r"^\s*(?:[,)\]]\s*)?(?P<gap>[가-힣A-Za-z\[\]·\s]{0,
 UNTIL_GAP_BAD = re.compile(r"(수강|납부|취소|환불|변경|정정|발표|결과|심사|불가|이의|등록)")
 STRONG_APPLY_LABEL = re.compile(r"(신청|접수|모집|공모|지원|응모|제출)\s*(대상\s*및\s*)?(기간|기한|일정|마감)|(에서|으로|로)\s*(신청|접수|제출)\s*$")
 STRONG_EXTRA_LABEL = re.compile(r"(조사|설문|응답|실시)\s*(기간|기한|일정)")
-WEAK_APPLY_LABEL = re.compile(r"(수강|납부|변경|취소|결과|발표|심사|면접|최종|연구계획서|보고서|활동|운영|교육|실습|연수|합격|등록금|환불)")
+WEAK_APPLY_LABEL = re.compile(r"(수강|납부|변경|취소|결과|발표|심사|면접|최종|본선|결선|진출|산출물|연구계획서|보고서|활동|운영|교육|실습|연수|합격|등록금|환불)")
 # 날짜 칸 다음 줄(설명 칸)이 '경진대회 신청서 접수 마감'처럼 그 날짜가 마감임을 말하는 경우
 NEXT_DEADLINE_RE = re.compile(r"^[^\d\n]{0,24}?(?:신청서?|접수|제출|모집|응모|지원서?)\s*(?:서류\s*)?(?:접수\s*)?마감\s*[.)]?$")
 SAME_DEADLINE_RE = re.compile(r"^\s*[)\]]?\s*[-:·,]?\s*[^\d\n]{0,16}?(?:신청서?|접수|제출|모집|응모|지원서?)\s*(?:서류\s*)?(?:접수\s*)?마감(?!\s*(?:후|이후|된|되))")
@@ -791,6 +835,9 @@ def extract(body, base_date, title=""):
                     "text": pc[:200], "label": label[:30], "year_inferred": inf, "src": "body", "conf": conf, "rel": rel, "open_end": open_end,
                     "lc": bool(re.search(r"[:：]\s*[~(\[]?\s*$", pc[:it["pos"]])), "via": via,
                     "_l0": _lab0[:30], "_r0": _role0})
+                _slip = (it["end"] or {}).get("slip") or (it["start"] or {}).get("slip")
+                if _slip:
+                    periods[-1]["slip"] = _slip  # 공지에 적혀 있던 해. 답에 '공지에는 OOOO년으로 적혀 있다'고 밝힌다
             ctx.append(pc[:40]); ctx = ctx[-6:]
     # '~까지 신청'·'접수 마감' 설명으로 이름표를 새로 붙인 구간(via=until_act|desc_deadline)은, 같은 글에 이미 신청 이름표가 붙은 다른 구간이 있으면
     # 그 구간을 가리지 않도록 원래 이름표·역할로 되돌린다('수업일수 4주선(3월29일)까지 인터넷신청'이 '휴학 신청기간' 구간을 밀어내는 일을 막는다)

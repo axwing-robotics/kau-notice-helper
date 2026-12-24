@@ -5,6 +5,7 @@
  *   open   자료를 처음 읽거나 새 자료로 바꾼다
  *   index  지금 시각으로 신청 상태를 다시 계산한다
  *   docs   공지 발췌와 첨부 목록(필요한 묶음만 내려받는다)
+ *   dates  학교 학사일정 표에 날짜가 있는 일을 물었는지
  *   ask    질문 하나의 답과 근거 공지 */
 'use strict';
 const V = self.location.search; // 화면이 붙인 판 번호(?v=)를 검색 코드에도 그대로 쓴다
@@ -17,10 +18,12 @@ importScripts(
     '../js/agent.js',
     '../js/data_loader.js',
     '../js/reader.js',
+    '../js/school_calendar.js',
     './kau-bridge.js',
   ].map(f => f + V),
 );
 
+const RESULT = /결과|발표|선정|합격|당첨|수상|입상|시상|명단|선발자|대상자/; // 검색 코드는 폐강 공고와 변경 안내도 '신청 공지가 아님'으로 함께 묶는다
 const EXCERPT_MAX = 360; // 화면에 보여 주는 발췌 길이. 공개 자료를 만들 때의 한도와 같다
 let store = null; // { base, ver, index, bucketOf, bodies }
 let previous = []; // 앞 질문에서 보여 준 공지(이어 묻기용)
@@ -74,6 +77,7 @@ function index({ date, hm }) {
     let state = st.state;
     if (state === 'open' && p.start === date && p.start_time && p.start_time > hm) state = 'upcoming';
     if (state === 'event') state = (p.end || p.start || d.date) < date ? 'ended' : 'info';
+    if (state === 'result' && !RESULT.test(d.title)) state = 'info';
     if (!['open', 'upcoming', 'result', 'closed', 'ended'].includes(state)) state = 'info';
     const periods = (d.per || [])
       .filter(t => t.start && t.end && /수강|신청|접수|납부|제출|모집|선발|등록/.test(t.label || ''))
@@ -92,8 +96,9 @@ function index({ date, hm }) {
       p.start_time,
       periods,
       p.label,
-      d.ocr ? 1 : 0,
+      d.ocr || d.ir ? 1 : 0,
       d.hb ? 1 : 0,
+      p.slip,
     ]);
   }
   return { records };
@@ -134,10 +139,13 @@ async function ask({ q, prev, date, hm }) {
   if (r.sourceIds?.length) cards = cards.filter(c => r.sourceIds.includes(c.id));
   previous = cards.slice(0, 3);
   const ids = cards.slice(0, 12).map(c => c.id);
-  return { ids, answer: r.answer, parts: r.answerParts, kind: r.kind, docs: await docs({ ids: ids.slice(0, 2) }) };
+  return { ids, answer: r.answer, parts: r.answerParts, kind: r.kind, page: r.page, docs: await docs({ ids: ids.slice(0, 2) }) };
 }
 
-const jobs = { open, index, docs, ask };
+/** 학사일정 표가 답하는 질문인가. 화면이 제목 목록을 먼저 내밀지 않게 물어본다 */
+const dates = ({ q, date }) => !!KauCalendar.answer({ q, res: { kind: 'none' }, menus: KauLab.getData().menus, today: date, A: KauAgent });
+
+const jobs = { open, index, docs, dates, ask };
 self.onmessage = async ({ data: m }) => {
   try {
     postMessage({ id: m.id, out: await jobs[m.type](m) });

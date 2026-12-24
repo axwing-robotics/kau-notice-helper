@@ -95,7 +95,7 @@ const QUESTIONS = [
         ok(r.json.answer === String(direct.answer || '').replace(/\uFEFF/g, ''), 'answer가 KauLab.ask와 같음: ' + q + ' ' + day);
         ok(r.json.as_of === day + ' ' + T + ' KST', 'as_of 반영 ' + q + ' ' + day);
         ok(Array.isArray(r.json.sources) && r.json.sources.every(u => typeof u === 'string' && /^https?:\/\//.test(u)), 'sources는 주소 글자열 배열 ' + q);
-        ok(r.json.sources.length <= 5, 'sources는 5개 이하 ' + q);
+        ok(r.json.sources.length <= 12, 'sources는 12개 이하 ' + q); // 목록으로 물으면 답에 적은 공지만큼 준다
         ok(Array.isArray(r.json.source_details) && r.json.source_details.length === r.json.sources.length && r.json.source_details.every((x, i) => x && x.url === r.json.sources[i] && typeof x.title === 'string'), 'source_details는 sources와 같은 순서 ' + q);
         ok(new Set(r.json.sources).size === r.json.sources.length, 'sources 중복 없음 ' + q);
         ok(r.json.sources.every(u => KAU_URL.test(u)), 'sources 도메인 ' + q + ' ' + r.json.sources.join(' '));
@@ -280,7 +280,9 @@ const QUESTIONS = [
           process.env.KAU_ASOF_SNAPSHOT = '0';
           const off = await core.answerQuestion({ question: q, as_of: day, time: T });
           const srcDocs = off.sources.map(u => docOf(u));
-          ok(srcDocs.every(Boolean), '출처 주소가 자료의 공지와 맞음 ' + day + ' ' + q + ' → ' + off.sources.filter((u, i) => !srcDocs[i]).join(', '));
+          // 날짜만 물은 질문은 학교 학사일정 쪽이 출처일 수 있다. 공지가 아니므로 게시일을 따지지 않는다
+          const isCal = u => /^https:\/\/kau\.ac\.kr\/kaulife\/schedule\.php/.test(u);
+          ok(srcDocs.every((d, i) => d || isCal(off.sources[i])), '출처 주소가 자료의 공지와 맞음 ' + day + ' ' + q + ' → ' + off.sources.filter((u, i) => !srcDocs[i]).join(', '));
           const late = srcDocs.filter(d => d && d.date > day).map(d => d.id + ' ' + d.date);
           ok(late.length === 0, '기준일 뒤 글이 출처에 없음 ' + day + ' ' + q + ' → ' + late.join(', '));
           ok(off.answer.length > 10 && /^\d{4}-\d\d-\d\d /.test(off.as_of) && off.as_of.indexOf(day) === 0, '답과 기준일 ' + day + ' ' + q);

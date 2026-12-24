@@ -107,7 +107,7 @@ group('D4. 주입 문장이 든 공지가 판정을 바꾸지 못한다', t => {
   // 화면에 글자로만 나오는지는 chat_screen_test.js가 새 화면을 그대로 돌려 확인한다
 });
 group('D5. 사전 입력(하드코딩) 점검: 코드에 평가 문장·답 문자열이 없다', t => {
-  const files = ['js/agent.js', 'js/engine_v3.js', 'js/reader.js', 'chat/kau-bridge.js', 'chat/answer.js', 'chat/views.js', 'chat/app.js'].map(f => [f, fs.readFileSync(P + '/' + f, 'utf8')]);
+  const files = ['js/agent.js', 'js/engine_v3.js', 'js/reader.js', 'js/school_calendar.js', 'chat/kau-bridge.js', 'chat/answer.js', 'chat/views.js', 'chat/app.js'].map(f => [f, fs.readFileSync(P + '/' + f, 'utf8')]);
   const banned = [/교내\s*공모전\s*알려/, /KAU AI Builders/i, /현재\s*신청\s*가능한\s*교내/, /일반공지에서\s*현재\s*신청\s*가능한/];
   for (const [f, s] of files) for (const re of banned) t.ok(!re.test(s), `${f}에 평가 예시 문장이 있음: ${re}`);
   // 공지 제목·번호를 코드에 박았는지: seq 4~5자리 숫자 상수
@@ -147,13 +147,13 @@ group('F. 신청 구간 고르기, 이미지 판독 글, 행사 일시, 상시 �
   // F5 행사 일시가 있는 안내 글
   const f = A.statusAt(mk([{ role: 'event', start: '2026-12-20', end: '2026-12-20', form: 'single', conf: 'high', label: '일시' }], { title: '캠페인 안내' }), '2026-12-14');
   t.ok(f.state === 'event' && f.rel === 'future' && f.days === 6, '행사 일시 계산');
-  // F6 이미지를 읽어 붙인 글: 기간 줄이 본문 텍스트에 실제로 있고, 카드에 AI 판독 표시가 붙는다
+  // F6 이미지를 읽어 붙인 글: 기간 줄이 원문(본문이나 제목)에 실제로 있고, 카드에 AI 판독 표시가 붙는다
   const irs = ag.docs.filter(d => d.ir);
   t.ok(irs.length >= 10, `이미지 판독 글 수 ${irs.length}`);
   for (const d of irs) {
     const c0 = ag.card(d, '2026-12-14', '12:00', {});
     t.ok(c0.flags.some(x => /AI가 읽어/.test(x)), `AI 판독 표시 없음: ${d.title}`);
-    if (c0.period) t.ok(d.body.replace(/\s+/g, '').includes(c0.period.src.replace(/\s+/g, '').slice(0, 12)), `근거 줄이 본문에 없음: ${d.title}`);
+    if (c0.period) t.ok((d.title + '\n' + d.body).split('\n').some(x => x.replace(/\s+/g, '').includes(c0.period.src.replace(/\s+/g, '').slice(0, 12))), `근거 줄이 원문에 없음: ${d.title}`);
   }
   // F7 같은 주제의 지난 회차(날짜 미확인)보다 지금 신청 중인 공지를 앞에 둔다
   const r = ask('재입학 신청 어떻게 해'); const top = (r.cards || [])[0];
