@@ -865,7 +865,16 @@
   /* '수업 못 가면', '수업 빠지면'은 결석을 묻는 말이다. 못 들은 까닭이 수강신청이나 폐강이면 결석 이야기가 아니다 */
   const R_MISS_CLASS = /수업(?:을|에|도|은)?\s*(?:하루\s*)?(?:못\s*(?:가|갈|간|나가|들어가|듣|들)|안\s*가|빠지|빠져|빠졌|빠질|빠진|빠짐|빼먹)[가-힣]*/;
   function absenceForm(q) { const s = String(q || ''); return R_MISS_CLASS.test(s) && !/폐강|수강\s*(?:신청|정정|변경)|재수강|정원|휴강/.test(s) ? s.replace(R_MISS_CLASS, '유고결석') : s; }
-  function canonicalQuestion(q0) { const q = absenceForm(q0); return creditAmountForm(canonicalFilters(canonicalAskTail(contactAskForm(boardPickForm(countAskForm(creditAmountForm(q))))))); }
+  /* 학생들이 쓰는 말과 학교 공지의 말이 다른 것. 학교가 쓰는 이름으로 바꿔 찾는다 */
+  const CAMPUS_WORDS = [
+    [/학사\s*경고|(?<![가-힣])학고(?=$|[^가-힣]|[은는이가을를도]|받|맞|당|먹)/g, '성적경고'],
+    [/이중\s*전공/g, '복수전공'],
+    [/(?:수강|과목|강의|수업)\s*(?:신청\s*)?철회|(?:(?:수강|과목|강의|수업)\s*)?(?<![가-힣])드[랍롭](?!\s*(?:다운|박스|존))/g, '수강신청 취소'],
+    [/출석\s*인정(?=[^.?!]{0,8}(?:신청|방법|서류|절차|어떻게|받|사유))/g, '유고결석 인정'],
+    [/초과\s*학기(?=[^.?!]{0,16}(?:등록금|수업료|학비|납부))/g, '학기초과자'],
+  ];
+  function campusWordForm(q0) { let s = String(q0 || ''); for (const [re, to] of CAMPUS_WORDS) s = s.replace(re, to); return s; }
+  function canonicalQuestion(q0) { const q = campusWordForm(absenceForm(q0)); return creditAmountForm(canonicalFilters(canonicalAskTail(contactAskForm(boardPickForm(countAskForm(creditAmountForm(q))))))); }
 
   function normalizeColloquialQuery(rawQ, keepTail) {
     let s = String(rawQ || '').trim();
@@ -3611,6 +3620,68 @@
       title: /증명서/,
       text: '증명서 떼는 방법은 홈페이지 ‘각종 증명서 발급’ 메뉴에 안내돼 있어요.',
     },
+    {
+      ask: /^(?!.*(?:수강\s*신청|공지|안내|재입학|학기\s*재수|계절)).*재수강(?:은|는|이|을|를|도|하면|할|하는)?\s*(?:과목)?[^.?!]{0,12}(?:몇|최대|횟수|상한|제한|요건|조건|기준|규정|방법|가능|되나|돼|될까|할\s*수|어떻게|성적|학점)/,
+      menu: '재수강',
+      title: /재수강/,
+      text: '재수강할 수 있는 성적과 횟수, 성적 상한은 홈페이지 ‘재수강’ 메뉴에 안내돼 있어요.',
+    },
+    {
+      ask: /학생증[^.?!]{0,8}(?:재\s*발급|분실|잃어|다시\s*(?:발급|만들|받)|재신청)|(?:재\s*발급|분실|잃어버린?)[^.?!]{0,6}학생증/,
+      menu: '학생증 신청',
+      title: /학생증.*(?:재\s*발급|분실)/,
+      text: '학생증 재발급과 분실 신고 방법은 홈페이지 ‘학생증 신청’ 메뉴에 안내돼 있어요.',
+      tel: ['드림디자인칼리지', /새내기성공센터/, '새내기지원팀'],
+    },
+    {
+      ask: /보건실|양호실|의무실|의료\s*지원실/,
+      menu: '의료지원실',
+      title: /보건실|의료\s*지원실/,
+      text: '교내 보건실 이름은 ‘의료지원실’이에요. 위치와 운영 시간은 홈페이지 ‘의료지원실’ 메뉴에 안내돼 있어요.',
+      tel: ['학생지원팀', /의료지원실/, '의료지원실'],
+    },
+    {
+      ask: /^(?!.*(?:장학|연구생|등록금|수강|교류|학점)).*(?<!타\s*)대학원(?:에|은|을|도)?\s*(?:신입생\s*)?(?:모집|입학|원서|입시|전형|지원|진학|가려면|들어가)/,
+      menu: '대학원 입학',
+      title: /대학원.*(?:모집|입학|입시|전형)/,
+      text: '대학원 모집 일정은 홈페이지 ‘대학원 입학’에서 대학원별로 확인해 주세요.',
+      tel: ['대학원', /입시/, '대학원 행정실(입시)'],
+    },
+    {
+      ask: /^(?!.*(?:모집|프로그램|집단|특강|검사|교육|근로|조교|20\d{2})).*(?:심리\s*상담|(?:우울|불안|스트레스|고민|마음)[^.?!]{0,8}상담|학생\s*생활\s*상담소[^.?!]{0,8}(?:어디|위치|전화|시간|예약|신청|이용|어떻게))/,
+      menu: '학생생활·성평등 상담소',
+      title: /심리\s*(?:상담|검사)|상담소.*(?:신청|안내|모집|프로그램)/,
+      text: '심리 상담은 학생생활상담소에서 받아요. 신청 방법은 홈페이지 ‘학생생활·성평등 상담소’나 전화로 확인해 주세요.',
+      tel: ['인권센터', /상담/, '학생생활상담소'],
+    },
+    {
+      ask: /^(?!.*(?:모집|프로그램|특강|캠프|박람회|설명회|20\d{2})).*(?:취업|진로|자기\s*소개서|자소서|이력서|모의\s*면접)\s*(?:에\s*대한\s*)?(?:상담|컨설팅|첨삭)/,
+      menu: '대학일자리플러스센터',
+      title: /상담|컨설팅|첨삭|코칭/,
+      text: '취업과 진로 상담은 대학일자리플러스센터에서 받아요. 홈페이지 ‘대학일자리플러스센터’에서 신청 방법을 확인해 주세요.',
+      tel: ['대학일자리플러스센터', /상담/, '대학일자리플러스센터'],
+    },
+    {
+      ask: /성적\s*(?:우수\s*)?장학(?:금|생)?(?:은|는|이|을|를)?\s*(?:기준|조건|자격|종류|얼마|몇|받으려면|어떻게|누가)|교내\s*장학금?(?:의|은|는)?\s*(?:종류|기준)/,
+      menu: '교내장학금',
+      title: /성적\s*(?:우수\s*)?장학/,
+      text: '교내장학금의 종류와 성적 기준은 홈페이지 ‘교내장학금’ 메뉴에 안내돼 있어요.',
+      tel: ['학생지원팀', /교내장학/, '학생지원팀(교내장학)'],
+    },
+    {
+      ask: /^(?!.*(?:기숙사|생활관|공유기|비밀\s*번호|비번)).*(?:와이파이|[Ww][Ii]-?[Ff][Ii]|무선\s*(?:랜|인터넷))[^.?!]{0,10}(?:연결|접속|설정|방법|안\s*(?:돼|되|터)|어떻게|잡)/,
+      menu: 'IT공지사항',
+      title: /무선랜|와이파이/,
+      text: '교내 와이파이 설정 방법은 홈페이지 ‘IT공지사항’에 올라와 있어요.',
+      tel: ['전산정보전략팀', /무선\s*네트워크/, '전산정보전략팀'],
+    },
+    {
+      ask: /(?:[Mm][Ss]\s*)?(?:오피스|[Oo]ffice)\s*(?:365)?[^.?!]{0,10}(?:무료|설치|계정|받|쓸|사용|이용|다운)/,
+      menu: 'IT공지사항',
+      title: /[Oo]ffice|오피스/,
+      text: 'Office 365 계정 안내는 홈페이지 ‘IT공지사항’에 올라와 있어요.',
+      tel: ['전산정보전략팀', /[Oo]ffice/, '전산정보전략팀'],
+    },
   ];
   /* 식당 운영 공지에서 어디가 열고 어디가 쉬는지 적은 줄('학생회관 분식코너 : 미운영', 'Sky Club : 운영 (11:30 ~ 13:30)')을 한 항목으로 모아 앞에 둔다 */
   function withOpenRows(r, d, tail) {
@@ -3627,6 +3698,13 @@
     const out = [parts[0]].concat(tail ? [tail] : [], labels.length ? [{ tag: '운영 여부', text: rows.map(function (it) { return it.label + ': ' + it.value; }).join(' / ') }] : [], rest);
     return Object.assign({}, r, { answerParts: out, answer: out.map(function (x) { return x.tag ? '[' + x.tag + '] ' + x.text : x.text; }).join(' ') });
   }
+  /* 메뉴 안내에 붙일 부서 번호: 부서 이름과 맡은 일로 연락처 자료에서 찾는다 */
+  function ownContact(spec) {
+    const all = (loadedCtx && loadedCtx.DATA && loadedCtx.DATA.contacts) || {};
+    const rows = (all[spec[0]] && all[spec[0]].rows) || [];
+    const row = rows.find(function (r) { return r && /^02-/.test(r[1] || '') && spec[1].test(r[2] || ''); });
+    return row ? spec[2] + ' ' + row[1] : '';
+  }
   async function standingAnswer(res, rawQ, normQ, today, via, readPinned) {
     const menus = loadedCtx && loadedCtx.DATA && loadedCtx.DATA.menus;
     if (!Array.isArray(menus) || via === 'followup' || res.kind === 'external_univ') return null;
@@ -3636,7 +3714,7 @@
     const flat = function (t) { return String(t || '').replace(/[^가-힣a-zA-Z0-9]/g, ''); };
     const id = res.reader && res.reader.mode === 'single' && Array.isArray(res.sourceIds) ? res.sourceIds[0] : '';
     const d = id && loadedCtx.agent.byId.get(id);
-    if (d && s.place && (/20\d{2}/.test(rawQ) || flat(rawQ).includes(flat(d.title)))) return null;   // 연도를 적었거나 공지 제목을 옮겨 물었으면 그 글이 답이다
+    if (d && (s.place || s.title.test(d.title || '')) && (/20\d{2}/.test(rawQ) || flat(rawQ).includes(flat(d.title)))) return null;   // 연도를 적었거나 공지 제목을 옮겨 물었으면 그 글이 답이다
     // 지금 걸려 있거나 곧 시작할 휴관, 시간 변경 공지가 있으면 그것부터 알려 준다
     const near = !s.place ? [] : loadedCtx.agent.docs.filter(function (x) {
       return x && x.date && x.date <= today && (Date.parse(today) - Date.parse(x.date)) / 864e5 <= 400 && s.place.test(x.title || '') && s.title.test(x.title || '')
@@ -3672,7 +3750,8 @@
         });
       }
     }
-    const c0 = contacts[0], tel = c0 && c0.phone && c0.phone !== '02-300-0114' ? String(c0.displayDept || c0.dept).trim() + ' ' + c0.phone : '';
+    const own = s.tel && ownContact(s.tel);
+    const c0 = contacts[0], tel = own ? own : c0 && c0.phone && c0.phone !== '02-300-0114' ? String(c0.displayDept || c0.dept).trim() + ' ' + c0.phone : '';
     const told = [{ tag: '', text: s.text }].concat(tel ? [{ tag: '문의', text: tel }] : []);
     return Object.assign({}, res, {
       kind: 'found', answer: s.text + (tel ? ' [문의] ' + tel : ''), answerParts: told, page: { title: m.title, url: m.url, path: m.path || '' }, cards: [buildMenuCardObject(m)], sourceIds: [],

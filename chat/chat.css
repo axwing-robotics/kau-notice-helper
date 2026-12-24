@@ -1556,6 +1556,12 @@ progress::-webkit-progress-value {
   font-size: 14px;
   margin: 8px 0 4px;
 }
+.answerText .line {
+  display: block;
+}
+.answerText .line + .line {
+  margin-top: 7px;
+}
 .inner h2 + .primary {
   margin: 20px 0 10px;
 }

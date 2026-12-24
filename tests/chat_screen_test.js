@@ -105,6 +105,24 @@ async function screen() {
 }
 
 // ───────── C5 긴 질문, C6 자료를 못 읽었을 때 ─────────
+/** 답 한 덩이를 그린 글. 자료 없이 지어낸 답으로 본다 */
+async function drawn() {
+  const s = await openScreen({ search: '?asof=2026-12-24&hm=20:00' });
+  const draw = (q, parts, per) => s.run(`answerHtml(${JSON.stringify(q)}, ${JSON.stringify(parts)}, true, '', ${JSON.stringify({ title: '나누어 내기 안내', periods: per, state: 'closed' })})`);
+  const per = [['1회차 등록기간', '2026-08-24', '2026-08-28', null, null], ['2회차 등록기간', '2026-09-22', '2026-09-28', null, null], ['3회차 등록기간', '2026-10-21', '2026-10-23', null, null]];
+  const three = '1회차: 2026. 8. 24.(월) ~ 2026. 8. 28.(금) / 2회차: 2026. 9. 22.(화) ~ 2026. 9. 28.(월) / 3회차: 2026. 10. 21.(수) ~ 2026. 10. 23.(금)';
+  const count = (h, w) => h.split(w).length - 1;
+  let h = draw('나누어 내기 언제야', [{ tag: '등록기간', text: three }, { tag: '신청 방법', text: '종합정보시스템에서 신청' }], per);
+  check('S 회차별 기간을 두 번 보이지 않는다', ['1회차', '2회차', '3회차'].every(w => count(h, w) === 1), h);
+  h = draw('나누어 내기 언제야', [{ tag: '신청 방법', text: '종합정보시스템에서 신청' }], per);
+  check('S 답에 회차별 줄이 없으면 공지의 기간으로 보인다', ['1회차', '2회차', '3회차'].every(w => count(h, w) === 1), h);
+  h = draw('반환 기준', [{ tag: '반환 기준', text: '30일까지: 6분의 5 반환 / 60일까지: 3분의 2 반환 / 90일까지: 2분의 1 반환' }], []);
+  check('S 표에서 온 줄은 줄마다 띄운다', count(h, 'class="line"') === 3 && count(h, '</span>') === count(h, '<span'), h);
+  check("S '3분의 2'는 두 줄로 갈라지지 않는다", h.includes('3분의\u00a02'), h);
+  h = draw('반환 기준', [{ tag: '반환 기준', text: '개강 전까지 전액을 반환합니다. 자세한 기준은 재무팀에 문의하세요.' }], []);
+  check('S 문장으로 적은 답은 그대로 둔다', count(h, 'class="line"') === 0, h);
+}
+
 async function edges() {
   const t0 = Date.now();
   const s = await openScreen({ search: NOW + '&q=' + encodeURIComponent('가'.repeat(100000)) });
@@ -207,7 +225,7 @@ function c7() {
 }
 
 (async () => {
-  try { c1(); c7(); await screen(); await edges(); } catch (e) { check('시험 실행 중 예외 없음', false, e && e.stack); }
+  try { c1(); c7(); await screen(); await drawn(); await edges(); } catch (e) { check('시험 실행 중 예외 없음', false, e && e.stack); }
   done('chat_screen_test');
   process.exit(process.exitCode || 0);
 })();

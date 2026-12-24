@@ -37,6 +37,15 @@ const holdPhones = html =>
   });
 const inlineText = s => holdPhones(holdDate(esc(officePhone(simplify(s)))));
 const rowText = v => inlineText(showLines(v)) || '공지 원문의 링크에서 확인하세요.';
+/* '이름: 값' 줄이 셋 이상이면 표에서 온 줄이다. 줄마다 띄워 어디서 끊기는지 보이게 한다 */
+const tableText = v => {
+  const list = rowText(v)
+    .split('\n')
+    .filter(s => s.trim());
+  const named = list.filter(s => /^[^:<>]{1,40}: \S/.test(s)).length;
+  const whole = list.every(s => (s.match(/<\w/g) || []).length === (s.match(/<\//g) || []).length);
+  return list.length >= 3 && named >= list.length - 1 && whole ? list.map(s => '<span class="line">' + s + '</span>').join('') : rowText(v);
+};
 
 const stateText = d =>
   d.state === 'ended' || (d.board === '행사공지' && d.state === 'closed')
@@ -64,6 +73,8 @@ const roundText = x =>
   (x.bt ? ' ' + x.bt : '') +
   (x.end === x.start ? (x.et ? ' ~ ' + x.et : '') : ' ~ ' + (sameYear(x.start, x.end) ? md(x.end) : longMD(x.end)) + (x.et ? ' ' + x.et : ''));
 const roundLines = rd => rd.list.map(x => x.n + x.unit + ': ' + roundText(x)).join('\n');
+/** 이 글에 회차별 줄('1회차: …')이 빠짐없이 적혀 있는지 */
+const listsRounds = (v, list) => list.every(x => new RegExp('(?:^|\\n|/)\\s*' + x.n + '\\s*(?:회차|차)\\s*:\\s*\\S').test(v));
 
 const dated = d => d.end && ['open', 'upcoming', 'closed'].includes(d.state);
 
@@ -385,9 +396,12 @@ function answerHtml(q, parts, one, quote, d) {
       rows.unshift({ k: '기간', name: hit.n + hit.unit + ' ' + rounds.name, v: roundText(hit) + ' (' + s + ')' });
       asked++;
     } else if (/언제|기간|기한|마감|날짜|일정|며칠|까지/.test(q) && !namedDay(q, rows, rounds.name)) {
-      const at = rows.findIndex(r => r.k === '기간') + 1;
-      rows.splice(at, 0, { k: '기간', name: rounds.name, v: roundLines(rounds) });
-      asked++;
+      const at = rows.findIndex(r => r.k === '기간') + 1,
+        has = rows.findIndex(r => listsRounds(r.v, rounds.list));
+      // 답에 회차별 줄이 이미 다 있으면 그 줄을 쓰고, 없으면 공지의 기간으로 만든다
+      if (has < 0) rows.splice(at, 0, { k: '기간', name: rounds.name, v: roundLines(rounds) });
+      else if (has >= asked) rows.splice(Math.min(at, has), 0, rows.splice(has, 1)[0]);
+      if (has < 0 || has >= asked) asked++;
     }
   }
   // 기간 줄에 '신청 중'이 적혀 있으면 상태 문장은 뺀다. 다만 '지금 신청돼?'처럼 되는지를 물었으면 그 문장이 답이다
@@ -426,7 +440,7 @@ function answerHtml(q, parts, one, quote, d) {
       : '';
   const line = (r, open) =>
     open
-      ? '<p>' + (r.name ? '<b>' + esc(r.name) + '</b>' : '') + rowText(r.v) + '</p>'
+      ? '<p>' + (r.name ? '<b>' + esc(r.name) + '</b>' : '') + tableText(r.v) + '</p>'
       : '<details><summary>' + esc(r.name || '공지 내용') + '</summary><p>' + rowText(r.v) + '</p></details>';
   // 학교가 해를 잘못 적은 날짜는 바로 그 줄 아래에서 알린다
   const slip = notes.find(x => /공지에는 연도가/.test(x)) || '',

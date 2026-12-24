@@ -298,6 +298,30 @@ def row_groups(body):
     return [g for g in out if sum(len(t) + 1 for _, t in g) <= ROWS_MAX]
 
 
+ROW_UNIT = "회차|차시|차|교시|학기|학점|일차|주차|단계|순위|개월|학년|월|일|부|인|명|번|팀|급|회|주|년|시"
+ROW_VARY = re.compile(r"[(（][^()（）]*[)）]|(?:(?:20\d{2}\s*[.년]\s*)?\d{1,2}\s*[.월/]\s*\d{1,2}\s*[.일]?|\d+\s*(?:" + ROW_UNIT + r")?\s*(?:부터|까지|이상|이하|미만|초과|이내)?)(?:\s*[~\-–∼])?")
+ROW_NAME = re.compile(r"^([^:：|]{4,60}?)\s*[:：]\s+\S")
+ROW_VALUE = re.compile(r"[:：].*(?:\d\s*(?:원|만|천|%|％|명|팀|학점|회|점|시간|분의)|\d:\d\d|\d\s*[.월/]\s*\d|전액|무료|없음|않음|불가)")
+SIBS_MAX = 260  # 이보다 긴 묶음은 전처럼 줄마다 따로 본다
+
+
+def name_groups(body):
+    """이름이 같고 괄호 안이나 숫자만 다른 줄이 셋 이상 이어진 묶음('신청학점 3학점까지 등록금 산정', '신청학점 4학점부터 ~ 6학점까지 등록금 산정', …).
+    줄마다 금액, 날짜, 인원 같은 값이 적힌 것만 본다. js/reader.js의 joinRows와 같은 규칙"""
+    out, cur, key = [], [], ""
+    for p, t in body_rows(body) + [(0, "")]:
+        t = BULLET_HEAD.sub("", t)
+        m = ROW_NAME.match(t)
+        k = re.sub(r"\s+|#", "", ROW_VARY.sub("#", m.group(1))) if m else ""
+        if not k or k != key:
+            if len(cur) >= 3 and all(ROW_VALUE.search(x) for _, x in cur) and len({ROW_NAME.match(x).group(1) for _, x in cur}) == len(cur) and sum(len(x) + 1 for _, x in cur) <= SIBS_MAX:
+                out.append(cur)
+            cur, key = [], k if len(k) >= 2 and not re.match(r"문의|연락처|담당", k) else ""
+        if key:
+            cur.append((p, t))
+    return out
+
+
 MONEY_RE = re.compile(r"\d\s*(?:[천백십]?\s*만|천)?\s*원(?![가-힣])|\d{1,3}(?:,\d{3})+\s*원?")
 PRIZE_ROW = re.compile(r"^[\s○●◦▶□■◆·•※*\-–>]*(?:[가-하]\s*[.)]\s*|\d{1,2}\s*[.)]\s*|[①-⑳]\s*)?"
                        r"(총\s*장\s*상|대\s*상|최\s*우\s*수\s*[상작]?|우\s*수\s*[상작]?|장\s*려\s*[상작]?|입\s*[선상]|가\s*작|금\s*상|은\s*상|동\s*상|특\s*별\s*상|인\s*기\s*상|[1-9]\s*[등위]상?)"
@@ -427,7 +451,8 @@ def make_excerpt(d, cands, budget, values=None, today=""):
     more = must_lines(body, have, owned_lines(body, today), prize)
     if not more:
         return got
-    keep = [[(None, t)] for t in have if any(is_must(name, rx, t) for name, rx, _ in MUST)]  # 이미 담긴 줄은 밀려나지 않게 함께 앞세운다
+    sibs = {line_key(t) for g in name_groups(body) for _, t in g}
+    keep = [[(None, t)] for t in have if line_key(t) in sibs or any(is_must(name, rx, t) for name, rx, _ in MUST)]  # 이미 담긴 줄은 밀려나지 않게 함께 앞세운다
     rows = [(p, BULLET_HEAD.sub("", t)) for p, t in prize_group(body)][:1]     # 상 이름 줄은 이미 담긴 꼭 찾는 줄 다음, 빠졌던 줄보다 앞에 둔다
     return pick_lines(d, cands, budget, values, stage + keep + ([rows] if rows else []) + more, today)
 
@@ -462,6 +487,7 @@ def pick_lines(d, cands, budget, values, first, today=""):
     owners = owned_lines(body, today)
     prize = [(p, BULLET_HEAD.sub("", t)) for p, t in prize_group(body)]
     prize_at = {line_key(t) for _, t in prize}
+    sibs = {line_key(t): g for g in name_groups(body) for _, t in g}
 
     def prize_rest(extra=0):
         """아직 안 실은 상 이름 줄. 다 싣지 못하면 None"""
@@ -508,6 +534,14 @@ def pick_lines(d, cands, budget, values, first, today=""):
                 if used + len(ht) + len(t) + 2 > budget:
                     return False
                 add(ht, True, hp)
+        if key in sibs and not force:                       # 한 표의 여러 행은 함께 싣는다. 자리가 없으면 싣지 않는다(일부만 실으면 나머지가 없는 것처럼 읽힌다). 날짜 줄은 하나라도 싣는다
+            rest = [(p, x) for p, x in sibs[key] if line_key(x) not in seen]
+            if used + sum(len(x) + 1 for _, x in rest) <= budget:
+                for p, x in rest:
+                    add(x, True, p)
+                return True
+            if not FULL_DATE.search(t):
+                return False
         if not force and used + len(t) + 1 > budget:
             return False
         seen.add(key)
