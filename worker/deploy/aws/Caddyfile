@@ -12,6 +12,23 @@
     handle @pubdata {
         root * /var/lib/kau-refresh/pubdata
         header Cache-Control "public, max-age=120"
+        # GitHub Pages 예비 화면도 이 자료를 읽는다. 누구나 볼 수 있는 공개 자료다.
+        header Access-Control-Allow-Origin "*"
+        # 갱신할 때 미리 압축해 둔 .br 파일이 있으면 그것을 준다(pipeline/precompress.js).
+        file_server {
+            precompressed br
+        }
+    }
+    # 예전 화면과 비교용 화면 주소로 들어와도 지금 화면이 나오게 한다.
+    @oldscreen path /v2 /v2/* /compare /compare/* /classic.html /admin.html
+    handle @oldscreen {
+        redir /chat/ 302
+    }
+    # 글꼴과 그림은 거의 바뀌지 않으므로 일주일 동안 다시 받지 않는다.
+    @assets path /chat/assets/*
+    handle @assets {
+        root * /var/lib/kau-refresh/site
+        header Cache-Control "public, max-age=604800"
         file_server
     }
     handle {

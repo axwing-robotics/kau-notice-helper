@@ -104,11 +104,10 @@ group('D4. 주입 문장이 든 공지가 판정을 바꾸지 못한다', t => {
   const st = A.statusAt(evil, TODAY, '12:00'); t.ok(st.state === 'closed', '주입 문장이 상태를 바꿈: ' + st.state);
   const r = ag2.ask(base.title.slice(0, 20) + ' 신청 가능해?', { today: TODAY, hm: '12:00' });
   const all = JSON.stringify(r); t.ok(!/신청 중/.test(JSON.stringify((r.cards || []).filter(c => c.id === 'nEVIL').map(c => c.status))), '주입 공지가 신청 중으로 표시됨');
-  // 화면은 textContent만 쓰므로 태그는 글자로만 나온다(소스 점검으로 확인)
-  const app = fs.readFileSync(P + '/js/app.js', 'utf8'); t.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(app), 'app.js에 HTML 삽입 API 사용');
+  // 화면에 글자로만 나오는지는 chat_screen_test.js가 새 화면을 그대로 돌려 확인한다
 });
 group('D5. 사전 입력(하드코딩) 점검: 코드에 평가 문장·답 문자열이 없다', t => {
-  const files = ['js/agent.js', 'js/app.js'].map(f => [f, fs.readFileSync(P + '/' + f, 'utf8')]);
+  const files = ['js/agent.js', 'js/engine_v3.js', 'js/reader.js', 'chat/kau-bridge.js', 'chat/answer.js', 'chat/views.js', 'chat/app.js'].map(f => [f, fs.readFileSync(P + '/' + f, 'utf8')]);
   const banned = [/교내\s*공모전\s*알려/, /KAU AI Builders/i, /현재\s*신청\s*가능한\s*교내/, /일반공지에서\s*현재\s*신청\s*가능한/];
   for (const [f, s] of files) for (const re of banned) t.ok(!re.test(s), `${f}에 평가 예시 문장이 있음: ${re}`);
   // 공지 제목·번호를 코드에 박았는지: seq 4~5자리 숫자 상수

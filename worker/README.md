@@ -1,10 +1,12 @@
 # KAU 공지 도우미 언어모델 프록시 (Cloudflare Worker)
 
-프로토타입은 GitHub Pages 같은 정적 사이트라서 API 키를 브라우저에 둘 수 없다. 그래서 중간에 작은 프록시를 둔다.
+지금 화면과 질문 API는 언어모델을 부르지 않는다. 이 프록시는 본선에서 답 문장을 다듬을 때 쓰려고 만들어 둔 것이다.
+
+화면은 정적 파일이라서 API 키를 브라우저에 둘 수 없다. 그래서 중간에 작은 프록시를 둔다.
 
 ```
 브라우저 (정적 사이트, 키 없음)
-  prototype/js/llm_adapter.js  makeClient  : 질문의 학번·전화·메일 등을 가리고, 7초 제한, 화면당 30회·1.5초 간격으로 호출
+  js/llm_adapter.js  makeClient  : 질문의 학번·전화·메일 등을 가리고, 7초 제한, 화면당 30회·1.5초 간격으로 호출
         |  POST JSON { system, user, mode }          (HTTPS, 쿠키 없음)
         v
 Cloudflare Worker (worker/llm_proxy.js)  : Origin 허용 목록, 크기·모드 검사, IP별 분당 제한, 8초 제한
@@ -33,13 +35,10 @@ cd worker
 node proxy_test.js                 # 프록시 핸들러 시험 (모두 통과해야 함)
 node mock_server.js                # http://127.0.0.1:8787/  모의 서버(키·외부 호출 없음)
 
-# 다른 터미널에서
-cd ../prototype && python3 -m http.server 8772
-# 브라우저: http://127.0.0.1:8772/classic.html?llm=http://127.0.0.1:8787/
-#   시나리오: ...?llm=http://127.0.0.1:8787/?scenario=fabricated   (normal, fabricated, inject, slow, error500, badjson, toolong, empty)
+# 다른 터미널에서. 화면 없이 요청과 문장 검증만 시험한다
+node ../tests/llm_client_test.js
+node ../tests/llm_gate_test.js
 ```
-
-`?llm=` 주소는 내 컴퓨터(127.0.0.1, localhost) 주소만 받는다. 남이 만든 링크로 질문이 외부 주소로 새는 것을 막기 위해서다.
 
 ## 배포 단계 (처음 한 번)
 
@@ -53,10 +52,10 @@ cd ../prototype && python3 -m http.server 8772
    - Workers AI(키 불필요): `LLM_PROVIDER = "workers-ai"`, `[ai] binding = "AI"`. `WORKERS_AI_MODEL`은 Cloudflare 모델 카탈로그에서 한국어가 되는 모델의 현재 이름으로 확인한다.
    - Gemini: `LLM_PROVIDER = "gemini"`, `GEMINI_MODEL`을 현재 모델 이름으로 지정하고 `npx wrangler secret put GEMINI_API_KEY`(프롬프트에 키 붙여넣기. 파일·터미널 기록에 남기지 않는다).
 4. `npx wrangler deploy` -> 출력에 나오는 `https://<name>.<서브도메인>.workers.dev` 가 프록시 주소.
-5. 프로토타입의 `prototype/config.js`에서 `window.KAU_LLM_ENDPOINT = 'https://<name>.<서브도메인>.workers.dev/'` 로 채우고 사이트를 다시 올린다. 비워 두면 언어모델은 꺼지고 코드 문장만 쓴다.
-6. 확인: 공개 사이트에서 "AI 문장 켜짐" 스위치가 보이는지, 질문하면 "AI가 다듬은 문장"이 붙는지. 로컬 시험이 끝났으면 `ALLOW_LOCAL_ORIGINS = "0"`으로 바꿔 다시 `wrangler deploy`.
+5. 화면에 붙일 때는 `js/llm_adapter.js`의 `makeClient({ endpoint: 'https://<name>.<서브도메인>.workers.dev/' })`를 쓴다. 주소를 비워 두면 언어모델은 꺼지고 코드 문장만 쓴다.
+6. 로컬 시험이 끝났으면 `ALLOW_LOCAL_ORIGINS = "0"`으로 바꿔 다시 `wrangler deploy`.
 
-문제가 생기면: 브라우저 콘솔의 `[KAU LLM]` 줄에 코드 문장으로 돌아간 이유가 남는다(`http-403`은 Origin 불허, `http-429`는 속도 제한, `timeout`은 시간 초과, `검증 실패`는 모델 문장이 코드 검증을 통과하지 못한 것).
+문제가 생기면 돌아온 이유를 본다. `http-403`은 Origin 불허, `http-429`는 속도 제한, `timeout`은 시간 초과다. 모델 문장이 코드가 뽑은 사실과 다르면 검증에서 버린다.
 
 ## 비용과 한도
 

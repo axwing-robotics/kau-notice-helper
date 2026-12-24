@@ -1,0 +1,186 @@
+/* 공지 자료: 작업자에게 받아 두고, 찾고, 차례를 매기고, 새 자료가 나오면 바꿔 끼운다 */
+'use strict';
+const SERVER = 'https://kau.13-209-92-75.sslip.io';
+// 공지 자료는 30분마다 새로 만드는 서버 것을 먼저 읽고, 못 읽으면 이 주소에 함께 올라온 사본을 읽는다
+const atHome = location.origin === SERVER || /^(?:localhost|127\.0\.0\.1)$/.test(location.hostname);
+const DATA_BASES = atHome ? ['../data/'] : [SERVER + '/data/', '../data/'];
+const STATUS_URL = atHome ? '../refresh-status' : SERVER + '/refresh-status';
+
+const docs = []; // 화면이 아는 공지. 자리 번호로 가리킨다
+const byDoc = new Map(); // 공지 번호(n11645) → 자리
+const archive = []; // 지금 자료에 있는 공지의 자리(게시일 최신순)
+const directory = []; // 학교 홈페이지의 학과와 식단표 주소
+const docAt = k => docs[+k];
+let loaded = false,
+  loadError = false,
+  volatile = false,
+  dataStamp = { built: '', crawl: '' },
+  serverStatus = null;
+
+/* ───────── 작업자와 주고받기 ───────── */
+const calls = new Map();
+let worker,
+  callNo = 0;
+function startWorker() {
+  worker = new Worker('worker.js' + APP_VERSION);
+  worker.onmessage = ({ data: m }) => {
+    const c = calls.get(m.id);
+    if (!c) return;
+    calls.delete(m.id);
+    if (m.error) c.no(new Error(m.error));
+    else c.ok(m.out);
+  };
+  worker.onerror = e => {
+    for (const c of calls.values()) c.no(new Error(e.message || '검색 준비 실패'));
+    calls.clear();
+  };
+}
+function call(type, data = {}) {
+  return new Promise((ok, no) => {
+    const id = ++callNo;
+    calls.set(id, { ok, no });
+    worker.postMessage({ id, type, ...clock(), ...data });
+  });
+}
+
+/* ───────── 공지 받아 두기 ───────── */
+function takeRecords(records) {
+  archive.length = 0;
+  for (const [id, rawTitle, board, date, dept, url, state, start, end, tm, beg, periods, label, pic, body] of records) {
+    let k = byDoc.get(id);
+    if (k === undefined) {
+      k = docs.length;
+      docs.push({ id });
+      byDoc.set(id, k);
+    }
+    const name = titleText(rawTitle);
+    Object.assign(docs[k], {
+      title: name,
+      name,
+      board,
+      date,
+      dept: dept || '',
+      url,
+      state,
+      start: start || '',
+      end: end || '',
+      tm: tm || '',
+      beg: beg || '',
+    });
+    Object.assign(docs[k], { periods, label, pic, body, stage: '신청 마감', norm: alias(name) });
+    archive.push(k);
+  }
+}
+/** 처음 읽거나 새 자료로 바꾼다. 새로 생긴 공지의 자리를 돌려준다 */
+async function openData() {
+  const known = new Set(byDoc.keys());
+  today = clock().date;
+  const db = await call('open', { bases: DATA_BASES });
+  takeRecords(db.records);
+  directory.splice(0, directory.length, ...db.menus);
+  for (const d of docs) delete d.quote; // 발췌는 새 자료에서 다시 받는다
+  dataStamp = { built: db.built, crawl: db.crawl };
+  loaded = true;
+  loadError = false;
+  return archive.filter(k => !known.has(docs[k].id));
+}
+/** 시간이 지나 마감되거나 열린 공지가 있을 수 있어 상태만 다시 매긴다 */
+async function restate() {
+  today = clock().date;
+  takeRecords((await call('index')).records);
+}
+function fill(list) {
+  for (const x of list) {
+    const d = docAt(byDoc.get(x.id));
+    if (d) Object.assign(d, { quote: x.quote, at: x.at.filter(a => SCHOOL_URL.test(a.u)), failed: x.failed });
+  }
+}
+const missing = keys => keys.filter(k => docAt(k) && docAt(k).quote === undefined);
+async function needDocs(keys) {
+  const ids = missing(keys).map(k => docAt(k).id);
+  if (!ids.length) return;
+  try {
+    fill(await call('docs', { ids }));
+  } catch {
+    fill(ids.map(id => ({ id, quote: '', at: [], failed: true })));
+  }
+}
+
+/* ───────── 이 브라우저에만 남기는 것: 저장한 공지, 서류 체크, 밝기 ───────── */
+const saved = new Set();
+const checked = new Set();
+const KEYS = { saved: 'kau:notices:saved', checks: 'kau:notices:checks', theme: 'kau:notices:theme' };
+function keep(name, value) {
+  try {
+    localStorage.setItem(KEYS[name], JSON.stringify(value));
+    volatile = false;
+  } catch {
+    volatile = true;
+    toast('이 창을 닫을 때까지만 저장해요.');
+  }
+}
+function recall(name) {
+  try {
+    return JSON.parse(localStorage.getItem(KEYS[name]) || 'null');
+  } catch {
+    volatile = true;
+    return null;
+  }
+}
+const keepSaved = () => keep('saved', [...saved].map(k => docAt(k)?.id).filter(Boolean));
+function recallSaved() {
+  for (const id of recall('saved') || []) if (byDoc.has(id)) saved.add(byDoc.get(id));
+  for (const c of recall('checks') || []) checked.add(String(c));
+}
+
+/* ───────── 찾기와 차례 ───────── */
+const BOARDS = ['전체', '일반공지', '학사공지', '장학/대출공지', '행사공지'];
+const boardName = b => (b === '장학/대출공지' ? '장학·대출' : b);
+const STATES = { all: '전체', open: '신청 중', upcoming: '신청 예정', closed: '마감·종료', result: '결과 발표' };
+const clean = s =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/\s+|[\[\]「」.·\-()]/g, '');
+const alias = s =>
+  clean(s)
+    .replace(/^국장(?!학)/, '국가장학금')
+    .replace(/겨울/g, '동계')
+    .replace(/여름/g, '하계');
+const seasonOf = s => (/(동계|겨울)/.test(s) ? '동계' : /(하계|여름)/.test(s) ? '하계' : '');
+const seasonOK = (d, q) => !seasonOf(q) || !seasonOf(d.title) || seasonOf(d.title) === seasonOf(q);
+const stateOrder = d => ({ open: 0, upcoming: 1, info: 2, result: 3, closed: 4, ended: 4 })[d.state] ?? 5;
+/** 신청 중(마감 가까운 순) → 신청 예정(먼저 열리는 순) → 나머지(최신순) */
+function byActive(x, y) {
+  const a = docAt(x),
+    b = docAt(y);
+  const near =
+    a.state === 'open' ? (a.end || '9').localeCompare(b.end || '9') : a.state === 'upcoming' ? (a.start || '9').localeCompare(b.start || '9') : 0;
+  return stateOrder(a) - stateOrder(b) || near || b.date.localeCompare(a.date);
+}
+function sortSubset(keys, q) {
+  const ok = keys.filter(k => docAt(k) && seasonOK(docAt(k), q));
+  if (ok.length > 1 && !/어제|올라온|게시|지난|종료/.test(q)) ok.sort(byActive);
+  return ok;
+}
+function filtered(list, word) {
+  const terms = word.trim().split(/\s+/).map(alias).filter(Boolean);
+  if (!terms.length) return list;
+  return list.filter(k => {
+    const d = docAt(k);
+    return seasonOK(d, word) && terms.every(t => d.norm.includes(t) || clean(d.dept).includes(t));
+  });
+}
+
+/* ───────── 새 자료 확인 ─────────
+ * 서버는 30분마다 학교 공지를 확인한다. 화면을 열어 두면 5분마다 서버 시각을 보고, 자료가 바뀌었을 때만 다시 받는다 */
+async function readStatus() {
+  try {
+    const r = await fetch(STATUS_URL, { cache: 'no-store' });
+    if (r.ok) serverStatus = await r.json();
+  } catch {
+    /* 서버 시각을 못 읽어도 자료는 그대로 쓴다 */
+  }
+  return serverStatus;
+}
+const checkedText = () =>
+  fixedClock ? longMD(today) + ' ' + clock().hm + ' 기준' : (stampText(serverStatus?.last_ok || dataStamp.crawl) || md(today)) + ' 확인';

@@ -8,17 +8,17 @@
 
 - [MCP 서버 (Streamable HTTP, 로그인 없음, 읽기 전용)](https://kau.13-209-92-75.sslip.io/mcp): 도구 search_notices, list_deadlines, get_notice, find_contact
 - [질문 API](https://kau.13-209-92-75.sslip.io/api/chat): `POST` 본문 `{"question": "..."}`, 응답 `{"answer", "sources", "gen_time"}`. 언어모델을 부르지 않고 공지에서 읽은 값으로 답합니다
-- [에이전트 연결 안내와 프롬프트 생성기](https://axwing-robotics.github.io/kau-notice-helper/agent/): 클라이언트별 설정, 오늘 브리핑 팩, 내 질문 팩
+- [에이전트 연결 안내와 프롬프트 생성기](https://kau.13-209-92-75.sslip.io/agent/): 클라이언트별 설정, 오늘 브리핑 팩, 내 질문 팩
 - [로컬 MCP 서버 코드](https://github.com/axwing-robotics/kau-notice-helper/tree/main/mcp): `node mcp/server.js` (stdio) 또는 `node mcp/server.js --http 8795`
 
 ## 사람용 화면
 
-- [KAU 공지 도우미](https://axwing-robotics.github.io/kau-notice-helper/): 대화 화면. 들어오는 주소는 이것 하나이고, 열면 `chat/`으로 이동합니다
+- [KAU 공지 도우미](https://kau.13-209-92-75.sslip.io/chat/): 대화 화면. 예비 주소는 https://axwing-robotics.github.io/kau-notice-helper/ 입니다
 
 ## 데이터
 
-- [corpus_index.json](https://axwing-robotics.github.io/kau-notice-helper/data/corpus_index.json): 공지 제목·게시판·부서·게시일·신청 기간(서버가 30분마다 갱신)
-- [contacts.json](https://axwing-robotics.github.io/kau-notice-helper/data/contacts.json): kau.ac.kr 대학기구 공개 연락처
+- [corpus_index.json](https://kau.13-209-92-75.sslip.io/data/corpus_index.json): 공지 제목·게시판·부서·게시일·신청 기간(서버가 30분마다 갱신)
+- [contacts.json](https://kau.13-209-92-75.sslip.io/data/contacts.json): kau.ac.kr 대학기구 공개 연락처
 - [데이터 안내](https://github.com/axwing-robotics/kau-notice-helper/blob/main/DATA_NOTICE.md): 공지 본문 전체는 싣지 않고 본문에서 짧게 옮긴 글만 공개
 
 ## Optional

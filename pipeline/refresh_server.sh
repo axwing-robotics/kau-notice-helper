@@ -10,7 +10,6 @@ APP="$BASE/S/artifacts/app"
 REPO="$BASE/repo"
 STATE="${KAU_STATE:-/var/lib/kau-refresh}"
 BRANCH="${KAU_BRANCH:-main}"   # 시험할 때만 바꾼다
-SITE_BASE="${SITE_BASE:-/kau-notice-helper/}"
 export PYTHONPATH="$BASE/lib" PATH="$BASE/node/bin:$PATH" TZ=Asia/Seoul LC_ALL=C.UTF-8
 export GIT_SSH_COMMAND="ssh -i $BASE/.ssh/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$BASE/.ssh/known_hosts -o StrictHostKeyChecking=yes"
 mkdir -p "$STATE/logs" "$STATE/public" "$STATE/backup"
@@ -70,7 +69,7 @@ echo "시험 통과 $PASS 실패 $FAIL"
 
 echo "[4/5] 공개용(slim) 데이터"
 rm -rf "$APP/dist_slim"
-python3 pipeline/build_public.py --mode slim --site-base "$SITE_BASE" > "$STATE/last_build_public.log" 2>&1 || { tail -5 "$STATE/last_build_public.log"; finish slim_fail "공개용 빌드 실패" 1; }
+python3 pipeline/build_public.py --out "$APP/dist_slim" > "$STATE/last_build_public.log" 2>&1 || { tail -5 "$STATE/last_build_public.log"; finish slim_fail "공개용 빌드 실패" 1; }
 
 python3 pipeline/pii_scan.py "$APP/dist_slim/data" --strict > "$STATE/last_pii.json" || finish pii_fail "공개 전 개인정보 점검 실패: 기존 배포 유지" 1
 

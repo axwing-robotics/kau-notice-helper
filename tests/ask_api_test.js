@@ -226,12 +226,19 @@ const QUESTIONS = [
     ['10월 1일 15:30 기준으로 신청 가능한 공모전 알려줘', '2026-10-01', '신청 가능한 공모전 알려줘', '15:30'],
     ['10월 1일 오후 3시 반 기준 신청 가능한 공모전', '2026-10-01', '신청 가능한 공모전', '15:30'],
     ['10월 1일 정오 기준 신청 가능한 장학금', '2026-10-01', '신청 가능한 장학금', '12:00'],
+    // 문장을 맺는 꼴, 날짜를 가정한 꼴, '당일', '날짜로'
+    ['일반공지에서 신청 가능한 공모전 알려줘 (11월 5일 기준이야)', '2026-11-05', '일반공지에서 신청 가능한 공모전 알려줘', undefined],
+    ['지금이 11월 5일이라고 치고 신청 가능한 공모전 알려줘', '2026-11-05', '신청 가능한 공모전 알려줘', undefined],
+    ['2026년 11월 5일 날짜로 신청 가능한 공모전 알려줘', '2026-11-05', '신청 가능한 공모전 알려줘', undefined],
+    ['11월 5일 당일 기준 신청 가능한 공모전 알려줘', '2026-11-05', '신청 가능한 공모전 알려줘', undefined],
+    ['11월 5일로 가정하고 신청 가능한 장학금 알려줘', '2026-11-05', '신청 가능한 장학금 알려줘', undefined],
   ];
   for (const [q, date, rest, time] of BASIS2) {
     const b = core.basisDateOf(q, TODAY);
     ok(b && b.date === date && b.rest === rest && b.time === time, '기준 날짜와 시각 읽기: ' + q + ' → ' + JSON.stringify(b));
   }
-  for (const q of ['당시 신청 가능한 공모전 알려줘', '오전 10시 기준 신청 가능한 공모전', '10월 1일 10시까지 신청 가능한 공모전 알려줘', '작년 기준 장학금 알려줘', '10월 1일 무렵 신청 가능한 공모전']) {
+  for (const q of ['당시 신청 가능한 공모전 알려줘', '오전 10시 기준 신청 가능한 공모전', '10월 1일 10시까지 신청 가능한 공모전 알려줘', '작년 기준 장학금 알려줘', '10월 1일 무렵 신청 가능한 공모전',
+    '일반공지에 12월 9일 날짜로 올라온 글 보여줘', '12월 9일 날짜로 마감되는 공모전', '11월 5일로 연기된 행사 알려줘']) {
     ok(core.basisDateOf(q, TODAY) === null, '기준 날짜 아님: ' + q + ' → ' + JSON.stringify(core.basisDateOf(q, TODAY)));
   }
   {
@@ -367,6 +374,38 @@ const QUESTIONS = [
         m + '월 ' + d + '일 날짜로 올라온 일반공지 있어?', m + '월 ' + d + '일에 일반공지에 무슨 글이 올라왔는지 알려줘', m + '.' + d + '. 게시된 일반공지 알려줘']) {
         const r = await core.answerQuestion({ question: q, as_of: asof, time: T });
         ok(srcSet(r) === want, '게시일을 적은 꼴 ' + asof + ' ' + q + ' → ' + srcSet(r) + ' (기대 ' + want + ')');
+      }
+    }
+    // 글이 올라오지 않은 날을 물으면 없다고 답한다. 낱말이 겹치는 다른 날의 공지를 출처로 내지 않는다
+    {
+      const posted = new Set(byDay.keys());
+      const empties = [];
+      for (let k = 3; k < 60 && empties.length < 3; k++) { const day = addDays(D, -k); const wd = new Date(day + 'T00:00:00Z').getUTCDay(); if (wd >= 1 && wd <= 5 && !posted.has(day)) empties.push(day); }
+      ok(empties.length >= 1, '글이 없는 평일을 자료에서 찾음 ' + empties.join(','));
+      for (const day of empties) {
+        const [, m, d] = day.split('-').map(Number);
+        for (const [q, asof] of [[m + '월 ' + d + '일에 올라온 일반공지 알려줘', addDays(day, 1)], ['어제 올라온 일반공지 알려줘', addDays(day, 1)], [m + '/' + d + '에 등록된 일반공지 목록', addDays(day, 2)]]) {
+          const r = await core.answerQuestion({ question: q, as_of: asof, time: T });
+          ok(r.sources.length === 0 && /없어요/.test(r.answer), '글이 없는 날의 게시일 질문 ' + asof + ' ' + q + ' → ' + r.sources.map(seqOf).join(',') + ' ' + String(r.answer).slice(0, 40));
+        }
+      }
+    }
+    // 목록 질문의 끝을 바꿔도 답한 공지가 같다(답 모양을 부탁한 말, 되묻는 말, 말버릇은 찾는 것을 좁히지 않는다)
+    for (const day of ['2026-11-05', '2026-07-20']) {
+      const head = '일반공지에서 현재 신청 가능한 외부 공모전';
+      const base = await core.answerQuestion({ question: head + ' 알려줘', as_of: day, time: T });
+      for (const tail of [' 제목만 알려줘', ' 마감일도 같이 알려줘', ' 이름만 알려줘', ' 있다며?', ' 있다는데 맞아?', ' 어떤 것들이야?', ' 확인하고 싶어', ' 물어봐도 돼?', ' 궁금해서 그래', ' 링크와 함께 알려줘']) {
+        const r = await core.answerQuestion({ question: head + tail, as_of: day, time: T });
+        ok(srcSet(r) === srcSet(base), '목록 질문의 끝 바꾸기 ' + day + tail + ' → ' + srcSet(r) + ' (기준 ' + srcSet(base) + ')');
+      }
+    }
+    // 대상이 되는지를 물으면 그 주제의 공지에서 답한다(접수 중인 다른 공지나 거절이 아니다)
+    // 신분을 적은 줄은 본문 깊숙이 있어 짧은 발췌만 든 공개 자료에는 없을 수 있다. 서버가 읽는 본문 전체 자료일 때만 본다
+    if (st.agent.docs.some(d => d && d.fb)) {
+      const base = await core.answerQuestion({ question: '2026학년도 2학기 수강신청은 보통 몇 학점까지 가능해?', as_of: D, time: T });
+      for (const q of ['2026학년도 2학기에 수료생도 수강신청 할 수 있어?', '2026학년도 2학기 재수강 과목도 수강신청 할 수 있어?', '2026학년도 2학기 휴학생도 수강신청 할 수 있어?']) {
+        const r = await core.answerQuestion({ question: q, as_of: D, time: T });
+        ok(r.kind === 'found' && r.sources[0] === base.sources[0], '대상이 되는지 묻는 꼴: ' + q + ' → [' + r.kind + '] ' + r.sources.map(seqOf).join(',') + ' ' + String(r.answer).slice(0, 40));
       }
     }
     // 마감일을 적은 꼴: 같은 날을 가리키면 답한 공지가 같다

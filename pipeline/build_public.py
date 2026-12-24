@@ -1,24 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""GitHub Pages 공개용 정적 사이트 만들기.
+"""공개용 데이터 만들기. 화면(브라우저)이 읽는 data/ 폴더를 말뭉치에서 만든다.
 
-입력: prototype/ (index.html, admin.html, css, js, assets, config.js) 와 prototype/data/corpus.json (engine/build_corpus.py 가 만든 말뭉치)
-출력: dist_slim/ 또는 dist_full/  (그대로 저장소 루트나 Pages 폴더에 올리면 되는 정적 사이트)
-
-  --mode full  corpus.json(공지 본문 포함)을 그대로 싣는다. 공개 저장소에 본문 전체가 재배포되는 형태.
-  --mode slim  공지 본문 전체를 싣지 않는다.
-       data/corpus_index.json   제목·게시일·부서·원문 링크·신청 구간(periods)·상태 계산 값·검색용 키워드(첫 화면에 필요)
-       data/bodies/<버킷>.json  근거 인용용 짧은 발췌(공지당 최대 N자), 첨부 파일명·주소, 구간 원문 줄(답 카드를 그릴 때만 받는다)
-     발췌는 agent.js 의 근거 고르기 코드를 그대로 돌려(evidence_oracle.js) 질문 종류별로 실제 뽑히는 줄을 우선으로 남긴다.
-     그보다 먼저 값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명)을 원문 줄 그대로 담는다(value_lines.js, 공지당 110자까지).
-     검색용 키워드는 본문에서 뽑은 상위 어휘 몇 개(순서·문장 없음)라서 원문을 복원할 수 없다.
+입력: 말뭉치 corpus.json (engine/build_corpus.py 가 만든 것. 공지 본문 전체가 들어 있어 공개하지 않는다)
+출력: <out>/data
+  corpus_index.json   제목·게시일·부서·원문 링크·신청 구간(periods)·상태 계산 값·검색용 키워드(첫 화면에 필요)
+  bodies/<버킷>.json  근거 인용용 짧은 발췌(공지당 최대 N자), 첨부 파일명·주소, 구간 원문 줄(답을 보여 줄 때만 받는다)
+공지 본문 전체는 싣지 않는다.
+  발췌에는 신청 방법, 제출 서류, 문의처, 기간처럼 화면에 꼭 필요한 줄과 값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명. value_lines.js)을 먼저 담고,
+  남은 자리는 agent.js 의 근거 고르기 코드를 그대로 돌려(evidence_oracle.js) 질문 종류별로 실제 뽑히는 줄로 채운다. 모두 원문 줄 그대로다.
+  검색용 키워드는 본문에서 뽑은 상위 어휘 몇 개(순서·문장 없음)라서 원문을 복원할 수 없다.
 
 사용 예
-  python3 pipeline/build_public.py --mode slim            # dist_slim/
-  python3 pipeline/build_public.py --mode full            # dist_full/
-  python3 pipeline/build_public.py --mode slim --excerpt-chars 300 --kw 16 --out /tmp/x
+  python3 pipeline/build_public.py --corpus /tmp/new/corpus.json --out /tmp/x
 """
-import argparse, collections, hashlib, html, json, math, os, re, shutil, subprocess, sys
+import argparse, collections, hashlib, json, math, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +22,7 @@ BASE_URL = "https://kau.ac.kr/kaulife/"
 FACETS = ("when", "who", "how", "where", "contact", "benefit")
 SELECT_RR = int(os.environ.get("KAU_SELECT_RR", "1"))  # 질문 종류별로 먼저 담는 줄 수(순위). 기본 1
 ORG_RE = re.compile(r"(?:주최\s*[/·]\s*주관|주최|주관|주최기관|주관기관|시행)\s*[:：]\s*([^\n]{2,60})")
+UNTIL_FILLED_RE = re.compile(r"[~∼～]\s*((?:모집|충원|선발|채용)\s*(?:완료\s*)?시(?:\s*(?:까지|마감))?)")
 # 공개 저장소에는 개인이 쓰는 휴대전화·개인 메일을 싣지 않는다(학교 대표·부서 유선번호와 학교 메일은 그대로 둔다)
 MOBILE_RE = re.compile(r"(?<!\d)01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)")
 EMAIL_RE = re.compile(r"[A-Za-z0-9_.+-]+@([A-Za-z0-9_-]+\.)+[A-Za-z]{2,}")  # 한글이 아닌 ASCII만(자바스크립트 시험과 같은 기준)
@@ -47,25 +44,7 @@ def die(msg):
     sys.exit(2)
 
 
-# ───────── 공통: 정적 파일 복사 ─────────
-SITE_ITEMS = ("index.html", "admin.html", "css", "js", "assets", "config.js")
-
-
-def copy_static(src, out):
-    """사이트 파일만 복사한다(tests, data, README 등은 제외). src 는 prototype/ 이거나 저장소 루트 배치 둘 다 가능."""
-    for name in SITE_ITEMS:
-        p = src / name
-        if p.is_dir():
-            for q in sorted(p.rglob("*")):
-                if q.is_file() and q.suffix not in (".bak", ".map") and not q.name.startswith(".") and "__pycache__" not in q.parts:
-                    dst = out / q.relative_to(src)
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(q, dst)
-        elif p.is_file():
-            shutil.copy2(p, out / name)
-
-
-# ───────── slim: 키워드·발췌·버킷 ─────────
+# ───────── 키워드·발췌·버킷 ─────────
 PARTICLES = sorted("에서는 에서의 에서도 으로는 으로도 으로의 에서 으로 에게 까지 부터 에는 에도 에의 이라 라는 라고 하는 하여 하고 하며 하면 합니다 입니다 됩니다 으며 이며 로서 로써 보다 처럼 마다 께서 의 을 를 은 는 이 가 에 도 로 와 과 만 및".split(), key=len, reverse=True)
 
 
@@ -182,8 +161,84 @@ def adjacent_in(fbody, a, b):
     return False
 
 
+# 학생이 꼭 찾는 줄: 어떻게 내는지, 무엇을 내는지, 어디에 묻는지, 언제 어디서 하는지, 누가 되는지. (이름, 줄의 꼴, 앞에 오는 소제목의 꼴)
+MUST = (
+    ("how", re.compile(r"(?:이메일|e-?mail|메일|방문|우편|온라인|인터넷|홈페이지|시스템|포털|포탈|링크|구글\s?폼|QR|큐알).{0,24}(?:제출|접수|신청|지원|등록)", re.I),
+     re.compile(r"(?:방법|절차|제출처|접수처)\s*[)\]>]?\s*[:：]?")),
+    ("docs", re.compile(r"(?:제출|구비|신청|지원|필요)\s?서류\s*[:：]\s*\S{2}"), re.compile(r"서류")),
+    ("ask", re.compile(r"문\s?의.{0,60}\d{3,4}\s?[-)]\s?\d{4}"), re.compile(r"문\s?의")),
+    ("time", re.compile(r"(?:시\s?간|일\s?시)\s*[:：]\s*\D{0,16}\d"), re.compile(r"시\s?간|일\s?시")),
+    ("where", re.compile(r"(?:장\s?소|위\s?치)\s*[:：]\s*\S{2}"), re.compile(r"장\s?소|위\s?치")),
+    ("who", re.compile(r"(?:대\s?상|자\s?격)\s*[:：]\s*\S{2}"), re.compile(r"대\s?상|자\s?격")),
+)
+MUST_LEN = 130  # 이보다 긴 줄은 담지 않는다
+WHEN_LINE = re.compile(r"(?:기\s?간|일\s?시|일\s?정|마\s?감)\s*[:：]|\d{1,2}\s*[.월/]\s*\d{1,2}.{0,24}[~∼～]")  # 기간 줄에 붙은 '이메일 접수'는 방법이 아니다
+DOCS_HEAD = re.compile(r"^[\s\-*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ<\[(【\d.)가-하]*(?:제출|구비|신청|지원|필요)\s?서류(?:\s?(?:목록|안내))?\s*[>\])】]?\s*[:：]?\s*$")
+DOCS_ITEM = re.compile(r"(?:서|본|표|증|부|류|자료|명부|이력|사진|양식|명단|안|통장|기획안)(?:\s*\d+\s*(?:부|매|통|장))?\s*(?:\([^)]{1,40}\))?\s*[.,]?$")
+
+
+def is_must(name, rx, t):
+    return bool(rx.search(t)) and not (name == "how" and WHEN_LINE.search(t) and "방법" not in t)
+
+
+def docs_list(rows):
+    """'제출서류' 소제목 바로 아래에 줄마다 하나씩 적힌 서류 이름들. 소제목과 함께 묶어 돌려준다"""
+    for i, (p, t) in enumerate(rows):
+        if not DOCS_HEAD.match(t):
+            continue
+        out = [(p, t)]
+        for q, x in rows[i + 1: i + 9]:
+            if len(x) > 60 or not DOCS_ITEM.search(x) or sum(len(y) for _, y in out) + len(x) > MUST_LEN:
+                break
+            out.append((q, x))
+        if len(out) > 1:
+            return out
+    return []
+
+
+def must_lines(body, have):
+    """발췌(have)에 빠진 꼭 찾는 줄(MUST)을 본문에서 하나씩 고른다. 바로 앞이 짧은 소제목이면 함께 담아 무엇에 대한 줄인지 남긴다.
+    돌려주는 값은 [(본문에서의 자리, 줄), …] 묶음들. '신청서류'처럼 짧은 말은 본문 여러 곳에 있어 자리를 함께 넘긴다."""
+    rows, at = [], 0
+    for x in body.split("\n"):
+        if x.strip():
+            rows.append((at, x.strip()))
+        at += len(x) + 1
+    out = []
+    for name, rx, head in MUST:
+        if any(is_must(name, rx, t) for t in have):
+            continue
+        best = None
+        for i, (p, t) in enumerate(rows):
+            if len(t) > MUST_LEN or not is_must(name, rx, t):
+                continue
+            before = [rows[i - 1]] if i and len(rows[i - 1][1]) <= 24 and head.search(rows[i - 1][1]) else []
+            rank = 0 if before or head.search(t) else 1
+            if best is None or rank < best[0]:
+                best = (rank, before + [(p, t)])
+        grp = best[1] if best else docs_list(rows) if name == "docs" else []
+        if grp:
+            out.append([(p, BULLET_HEAD.sub("", t)) for p, t in grp])  # 근거 문장과 같게 줄 앞 글머리표는 뗀다
+    return out
+
+
+FILL = bool(int(os.environ.get("KAU_FILL", "1")))
+FACT_RE = re.compile(r"\d\s*(?:명|원|점|학점|시간|시|분|매|부|회|개월|년|학년|학기|층|호|%|％|배|팀|건|주|일|위안|달러|엔|유로)(?![가-힣]{3})|\d:\d\d|(?:증명서|확인서|신청서|계획서|추천서|동의서|사본|등본|초본|조서|성적표|보고서|서약서)")
+
+
 def make_excerpt(d, cands, budget, values=None):
-    """공지 한 건의 발췌: ①주최 줄(교내·교외 판정에 필요) ②신청·행사 구간 원문 줄 ③근거로 자주 뽑히는 줄 순서로, 예산(글자 수) 안에서."""
+    """공지 한 건의 발췌. 먼저 평소 순서로 담아 보고, 꼭 찾는 줄(MUST)이 빠졌으면 그 줄을 앞세워 같은 글자 수 안에서 다시 담는다."""
+    got = pick_lines(d, cands, budget, values, [])
+    have = got[0].split("\n")
+    more = must_lines(mask_contacts(d["body"]), have)
+    if not more:
+        return got
+    keep = [[(None, t)] for t in have if any(is_must(name, rx, t) for name, rx, _ in MUST)]  # 이미 담긴 줄은 밀려나지 않게 함께 앞세운다
+    return pick_lines(d, cands, budget, values, keep + more)
+
+
+def pick_lines(d, cands, budget, values, first):
+    """①주최 줄(교내·교외 판정에 필요) ②신청·행사 구간 원문 줄 ③빠지면 안 되는 줄(first) ④근거로 자주 뽑히는 줄 순서로, 예산(글자 수) 안에서."""
     body = mask_contacts(d["body"])
     lines, used, seen = [], 0, set()
 
@@ -226,6 +281,10 @@ def make_excerpt(d, cands, budget, values=None):
                 add(t, pos=x["p"])
             vused += need
 
+    for grp in first:
+        if used + sum(len(t) + 1 for _, t in grp) <= budget:
+            for p, t in grp:
+                add(t, pos=p)
     add_values()  # 구간 줄 다음, 근거 줄보다 먼저(종류별 1위 줄 뒤에 담는 쪽보다 시험 문항에서 나았다)
     # 질문 종류(날짜·방법·대상·문의·장소·혜택)마다 1위 줄을 먼저 고르게 담고(rank0), 남는 예산은 여러 질문 조합에서 자주 뽑힌 줄 순서로 채운다
     order = ("when", "how", "who", "contact", "where", "benefit")
@@ -238,6 +297,11 @@ def make_excerpt(d, cands, budget, values=None):
                     add(mask_contacts(ev[rank]))  # 예산이 모자라면 건너뛰고 다음 줄을 시도
     for x in c["all"]:
         add(mask_contacts(x["t"]))
+    # 자리가 남으면 숫자나 서류 이름처럼 답이 되는 말이 적힌 줄을 본문 순서로 더 담는다
+    if FILL and budget - used > 12:
+        for t in (BULLET_HEAD.sub("", x).strip() for x in body.split("\n")):
+            if 5 < len(t) <= 110 and FACT_RE.search(t):
+                add(t)
     # 본문에서 떨어져 있던 줄 사이에는 빈 줄을 둔다. 읽는 쪽이 떨어진 줄을 한 항목으로 잇지 않게 하는 표시다.
     # 싣는 줄은 전과 같고(글자 수 예산은 줄의 글자로만 센다) 빈 줄만 더해진다
     fbody = re.sub(r"\s+", "", body)
@@ -267,6 +331,11 @@ def compact_per(p):
         if k == "label" and isinstance(v, str):
             v = mask_contacts(v)  # 구간 이름표가 서식 예시 줄(이름과 번호를 적어 보인 줄)에서 따온 경우에도 번호·메일은 싣지 않는다
         o[k] = v
+    # '12월 15일 ~ 모집 시 마감'처럼 끝나는 날 대신 조건을 적은 줄. 목록 파일에는 줄 글을 싣지 않으므로 그 말만 남겨, 첫 화면에서도 마감으로 잘못 보이지 않게 한다(js/agent.js의 untilFilled와 같은 규칙)
+    if p.get("form") == "single" and p.get("start") and p.get("start") == p.get("end"):
+        m = UNTIL_FILLED_RE.search(p.get("text") or "")
+        if m:
+            o["until"] = re.sub(r"\s+", " ", m.group(1)).strip()
     return o
 
 
@@ -381,74 +450,6 @@ def build_slim(corpus, alias, src, corpus_path, out, a):
     return meta["slim"]
 
 
-# ───────── 공개용 부가 파일 ─────────
-def notice_items(mode, slim, built):
-    n_slim = slim["excerpt_chars_max"] if slim else 0
-    items = [
-        ("출처", ["한국항공대학교 홈페이지(https://kau.ac.kr) 일반공지·학사공지(대회 예선 범위)와 장학/대출공지·행사공지 게시판의 공개 글. 본문을 읽은 글의 범위는 화면의 ‘수집 현황’에 나오고, 나머지 글은 제목만 색인했습니다.", "공지의 저작권은 한국항공대학교와 각 작성 부서에 있습니다. 이 사이트는 학교의 공식 서비스가 아니며, 학교가 내용을 보증하지 않습니다."]),
-        ("실린 내용", (["공지 본문 전체를 싣지 않았습니다. 제목, 게시일, 부서, 원문 링크, 첨부 파일 이름과 링크, 글에서 읽어 낸 신청기간, 답을 보여 줄 때 인용하는 짧은 발췌(공지당 최대 %d자), 검색에 쓰는 낱말 목록만 있습니다." % n_slim,
-                        "발췌는 수집한 글에서 뽑았습니다. 포스터나 첨부 첫 장에서 자동으로 읽은 글자와 날짜는 오인식할 수 있어 원문 확인이 필요합니다. 다만 표가 칸마다 줄로 풀려 있는 본문에서는 같은 행의 칸을 공백으로 이은 줄(예: 금상 1점 1,000,000원)이 들어 있을 수 있고, 이때도 원문에 있는 낱말만 같은 순서로 씁니다. 새로 쓴 문장은 없습니다(slim 빌드가 끝날 때 원문과 견주어 확인합니다).",
-                        "모든 카드에 원문 링크가 있습니다. 전체 내용은 원문에서 확인해 주세요."] if mode == "slim" else
-                       ["공지 본문(앞부분 최대 3,200자)이 데이터 파일에 그대로 들어 있습니다. 공개 저장소에 올리기 전에 slim 빌드로 줄이는 것을 권장합니다."])),
-        ("개인정보", ["개인정보를 따로 수집하거나 새로 싣지 않습니다. 학번·주민등록번호 형태, 휴대전화 번호, 학교 밖 개인 메일 주소는 가려서 실었습니다." +
-                      (" 학교 메일 주소도 가렸습니다." if MASK_ALL_MAIL else " 공지에 이미 공개된 담당 부서·담당자의 업무용 연락처(유선 전화번호, 학교 메일 주소)와 담당자 이름은 원문 그대로 남아 있을 수 있습니다."),
-                      "검색은 브라우저에서 실행됩니다. AI 문장 기능을 켜면 개인정보 형식을 가린 질문과 공지 발췌가 팀 서버를 거쳐 Moonshot AI로 전송될 수 있습니다. 영어로 인식된 질문은 이 기능을 사용하지 않습니다."]),
-        ("수집 방법", ["학교 홈페이지에는 일반공지·학사공지·장학/대출공지·행사공지 목록의 앞쪽 몇 쪽과 새 글·고쳐진 글의 상세 쪽만 요청합니다. 예전 글의 본문은 같은 방식으로 한 번 순서대로 읽어 두었습니다. 요청은 한 번에 1건씩, 요청 사이에 2초 이상 간격을 두고, 사용자 에이전트에 팀 이름과 목적을 밝힙니다.",
-                    "서버에서 30분마다(매일 07~24시) 자동으로 새 글을 확인하며, 바뀐 것이 있고 시험을 모두 통과했을 때만 이 저장소의 data 폴더가 갱신됩니다. 화면 위쪽에 마지막 확인 시각이 표시됩니다.",
-                    "팀 대표가 학교에 전화로 문의해 네 게시판의 공개 공지를 이 프로젝트에서 이용해도 된다는 구두 답변을 받았습니다. 서면 회신은 받지 못했고, 학교가 중단을 요청하면 바로 자동 갱신을 멈춥니다."]),
-        ("정확도와 오류", ["신청기간과 신청 상태는 공지 글에서 프로그램이 읽은 값이라 틀릴 수 있습니다. 중요한 일정은 반드시 카드의 원문 링크에서 확인해 주세요.",
-                          "마지막 수집 시각은 화면 위쪽에 표시됩니다. 그 뒤에 올라오거나 고쳐진 공지는 빠져 있을 수 있습니다."]),
-        ("삭제·정정 요청", ["이 저장소의 Issues(이슈)에 글을 남겨 주세요. 해당 공지와 요청 내용을 적어 주시면 확인한 뒤 데이터에서 빼거나 고칩니다. 개인 연락처는 적지 않아도 됩니다."]),
-        ("라이선스", ["코드는 MIT 라이선스입니다. 공지 내용(데이터)은 이 라이선스에 포함되지 않으며 원 저작권자에게 있습니다."]),
-        ("데이터 생성", ["데이터 생성 시각: %s" % built]),
-    ]
-    return items
-
-
-def write_notice(out, mode, slim, built):
-    items = notice_items(mode, slim, built)
-    md = ["# 데이터 안내 · KAU 공지 도우미", ""]
-    for h, ps in items:
-        md.append("## " + h)
-        md.append("")
-        for p in ps:
-            md.append("- " + p)
-        md.append("")
-    (out / "DATA_NOTICE.md").write_text("\n".join(md), encoding="utf-8")
-    body = "".join("<h2>%s</h2><ul>%s</ul>" % (html.escape(h), "".join("<li>%s</li>" % html.escape(p) for p in ps)) for h, ps in items)
-    (out / "notice.html").write_text(
-        '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>데이터 안내 · KAU 공지 도우미</title><link rel="stylesheet" href="css/app.css">'
-        '<style>main{max-width:780px;line-height:1.7}main h1{font-size:1.3rem}main h2{font-size:1.05rem;margin:1.4rem 0 .3rem}main li{margin:.3rem 0}</style></head>'
-        '<body><main><h1>데이터 안내</h1>%s<p><a href="index.html">도우미로 돌아가기</a></p></main></body></html>' % body, encoding="utf-8")
-
-
-def write_404(out, site_base):
-    base_js = json.dumps(site_base)
-    (out / "404.html").write_text(
-        '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<meta name="robots" content="noindex"><title>페이지를 찾을 수 없어요 · KAU 공지 도우미</title>'
-        '<style>body{margin:0;font:17px/1.7 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1c2430;background:#f6f8fb}'
-        'main{max-width:560px;margin:0 auto;padding:4rem 1.2rem;text-align:center}h1{font-size:1.4rem;margin:0 0 .6rem}p{margin:.4rem 0;color:#4a5565}'
-        'a.go{display:inline-block;margin-top:1.4rem;padding:.7rem 1.4rem;border-radius:12px;background:#12305a;color:#fff;text-decoration:none;font-weight:650}</style></head>'
-        '<body><main><h1>찾으시는 페이지가 없어요</h1><p>주소가 바뀌었거나 잘못 입력됐을 수 있어요.</p><p>공지 도우미 처음 화면에서 다시 물어봐 주세요.</p>'
-        '<a class="go" id="home" href="./">공지 도우미로 가기</a></main>'
-        '<script>(function(){var b=%s;if(!b){var s=location.pathname.split("/")[1];b=(/\\.github\\.io$/.test(location.hostname)&&s)?"/"+s+"/":"/";}'
-        'document.getElementById("home").setAttribute("href",b);})();</script></body></html>' % base_js, encoding="utf-8")
-
-
-def patch_index(out, mode):
-    p = out / "index.html"
-    s = p.read_text(encoding="utf-8")
-    foot = ('<p class="fine" id="srcnote">출처: 한국항공대학교 홈페이지(kau.ac.kr) 일반·학사·장학/대출·행사 공지. 학교 공식 서비스가 아니에요. '
-            '날짜는 글에서 자동으로 읽은 값이라 틀릴 수 있으니 카드의 원문 링크로 확인해 주세요. <a href="notice.html">데이터 안내</a></p>')
-    if 'id="srcnote"' not in s:
-        s = s.replace("</main>", foot + "\n</main>", 1)
-    if "js/data_loader.js" not in s:
-        die("prototype/index.html에 js/data_loader.js 스크립트가 없습니다")
-    p.write_text(s, encoding="utf-8")
-
-
 def verify_slim(src, out, cpath):
     r = subprocess.run(["node", str((src / "tests" / "roundtrip_slim.js")), str(out / "data"), str(cpath)], capture_output=True, text=True)
     print(r.stdout.strip())
@@ -458,19 +459,16 @@ def verify_slim(src, out, cpath):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="KAU 공지 도우미 공개용 빌드")
-    ap.add_argument("--mode", choices=("full", "slim"), required=True)
-    ap.add_argument("--src", default=str(ROOT / "prototype" if (ROOT / "prototype").is_dir() else ROOT), help="입력 사이트 폴더(prototype/ 또는 저장소 루트)")
+    ap = argparse.ArgumentParser(description="KAU 공지 도우미 공개용 데이터 만들기")
+    ap.add_argument("--src", default=str(ROOT / "prototype" if (ROOT / "prototype").is_dir() else ROOT), help="검색 코드(js/)가 있는 폴더. 기본은 저장소 루트")
     ap.add_argument("--corpus", default="", help="말뭉치 파일(기본: <src>/data/corpus.json)")
-    ap.add_argument("--out", default="", help="출력 폴더(기본: <루트>/dist_<mode>)")
-    ap.add_argument("--excerpt-chars", type=int, default=360, help="slim: 공지당 발췌 최대 글자 수(600 이하)")
-    ap.add_argument("--kw", type=int, default=16, help="slim: 공지당 검색용 키워드 수")
-    ap.add_argument("--max-ratio", type=float, default=0.0, help="slim: 발췌가 본문 길이에서 차지할 수 있는 비율 상한(0이면 끔). 짧은 공지를 통째로 싣지 않으려는 장치")
-    ap.add_argument("--min-chars", type=int, default=120, help="slim: 비율 상한을 쓸 때 발췌 최소 글자 수")
-    ap.add_argument("--site-base", default="", help="404 홈 링크용 사이트 경로(예: /kau-notice-helper/). 비우면 주소에서 계산")
-    ap.add_argument("--mask-all-mail", action="store_true", help="slim: 학교 메일(@kau.ac.kr)도 [메일]로 가린다(담당자 개인 메일 노출이 걱정될 때)")
+    ap.add_argument("--out", default="", help="출력 폴더(기본: <루트>/dist_slim). 이 아래 data/ 를 만든다")
+    ap.add_argument("--excerpt-chars", type=int, default=360, help="공지당 발췌 최대 글자 수(600 이하)")
+    ap.add_argument("--kw", type=int, default=16, help="공지당 검색용 키워드 수")
+    ap.add_argument("--max-ratio", type=float, default=0.0, help="발췌가 본문 길이에서 차지할 수 있는 비율 상한(0이면 끔). 짧은 공지를 통째로 싣지 않으려는 장치")
+    ap.add_argument("--min-chars", type=int, default=120, help="비율 상한을 쓸 때 발췌 최소 글자 수")
+    ap.add_argument("--mask-all-mail", action="store_true", help="학교 메일(@kau.ac.kr)도 [메일]로 가린다(담당자 개인 메일 노출이 걱정될 때)")
     ap.add_argument("--no-verify", action="store_true")
-    ap.add_argument("--data-only", action="store_true", help="화면 파일은 건드리지 않고 <out>/data 만 만든다(서버가 자기 화면용 데이터를 만들 때)")
     a = ap.parse_args()
     if a.mask_all_mail:
         global MASK_ALL_MAIL
@@ -480,50 +478,26 @@ def main():
         die("--excerpt-chars 는 600 이하로 두세요(재배포 부담을 줄이려는 상한)")
     src = Path(a.src).resolve()
     cpath = Path(a.corpus).resolve() if a.corpus else src / "data" / "corpus.json"
-    out = Path(a.out).resolve() if a.out else ROOT / ("dist_" + a.mode)
+    out = Path(a.out).resolve() if a.out else ROOT / "dist_slim"
     if not cpath.exists():
         die("말뭉치가 없습니다: %s (engine/build_corpus.py 로 먼저 만드세요)" % cpath)
-    for need in (("js",) if a.data_only else ("index.html", "admin.html", "css", "js", "assets", "config.js")):
-        if not (src / need).exists():
-            die("prototype에 %s 가 없습니다" % need)
+    if not (src / "js").is_dir():
+        die("검색 코드가 없습니다: %s" % (src / "js"))
     if out.exists():
         shutil.rmtree(out)
-    out.mkdir(parents=True)
-    if not a.data_only:
-        copy_static(src, out)
+    (out / "data").mkdir(parents=True)
     corpus = json.loads(cpath.read_text(encoding="utf-8"))
     # 별칭·메뉴·연락처 파일은 말뭉치와 같은 폴더에 있으면 그것을 쓴다(말뭉치를 다른 폴더에 만들었을 때)
     d = cpath.parent if (cpath.parent / "alias.json").exists() else src / "data"
     alias = json.loads((d / "alias.json").read_text(encoding="utf-8"))
-    (out / "data").mkdir(exist_ok=True)
     for f in ("alias.json", "menus.json", "contacts.json", "changes.json"):
         if (d / f).exists():
             shutil.copy2(d / f, out / "data" / f)
-    slim = None
-    if a.mode == "full":
-        shutil.copy2(cpath, out / "data" / "corpus.json")
-    else:
-        slim = build_slim(corpus, alias, src, cpath, out, a)
-    if a.data_only:
-        tot = sum(f.stat().st_size for f in (out / "data").rglob("*") if f.is_file())
-        print("데이터만 만듦: %s (%s) 파일 %d개, %.2f MB" % (out / "data", a.mode, sum(1 for f in (out / "data").rglob("*") if f.is_file()), tot / 1e6))
-        if slim:
-            print("slim:", json.dumps(slim, ensure_ascii=False))
-        if a.mode == "slim" and not a.no_verify:
-            verify_slim(src, out, cpath)
-        return
-    cfg = (src / "config.js").read_text(encoding="utf-8").split("// 빌드 스크립트")[0].rstrip() + "\n// 빌드 스크립트(pipeline/build_public.py)가 붙인 줄: 데이터 모양\nwindow.KAU_DATA_MODE = '%s';\n" % a.mode
-    (out / "config.js").write_text(cfg, encoding="utf-8")
-    patch_index(out, a.mode)
-    write_notice(out, a.mode, slim, corpus["meta"].get("built", ""))
-    write_404(out, a.site_base)
-    (out / "robots.txt").write_text("User-agent: *\nAllow: /\n", encoding="utf-8")
-    (out / ".nojekyll").write_text("", encoding="utf-8")
-    tot = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
-    print("빌드 완료: %s (%s) 파일 %d개, %.2f MB" % (out, a.mode, sum(1 for f in out.rglob("*") if f.is_file()), tot / 1e6))
-    if slim:
-        print("slim:", json.dumps(slim, ensure_ascii=False))
-    if a.mode == "slim" and not a.no_verify:
+    slim = build_slim(corpus, alias, src, cpath, out, a)
+    files = [f for f in (out / "data").rglob("*") if f.is_file()]
+    print("공개용 데이터: %s 파일 %d개, %.2f MB" % (out / "data", len(files), sum(f.stat().st_size for f in files) / 1e6))
+    print("slim:", json.dumps(slim, ensure_ascii=False))
+    if not a.no_verify:
         verify_slim(src, out, cpath)
 
 

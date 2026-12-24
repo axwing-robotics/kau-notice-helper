@@ -24,6 +24,6 @@
 2. `kau_llm_proxy.py`를 `/opt/kau-proxy/`에, `deploy/env.example`을 `/etc/kau-proxy.env`로 복사해 키를 넣고 권한 600.
 3. `deploy/kau-llm-proxy.service`를 `/etc/systemd/system/`에 두고 `systemctl enable --now kau-llm-proxy`.
 4. `deploy/Caddyfile.snippet`을 Caddyfile에 덧붙이고 `caddy validate` 후 `systemctl reload caddy`.
-5. `config.js`의 `KAU_LLM_ENDPOINT`에 위 주소가 들어 있는지 확인.
+5. 지금 화면은 이 프록시를 부르지 않는다. 다시 붙일 때 `js/llm_adapter.js`의 `makeClient({ endpoint })`에 위 주소를 넣는다.
 
 시험: `python3 worker/kau_llm_proxy_test.py` (가짜 상류 서버로 12개 점검, 실제 API 호출 없음).

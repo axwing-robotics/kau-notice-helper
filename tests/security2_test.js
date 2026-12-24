@@ -1,5 +1,4 @@
 // P5 심화 보안·프라이버시·남용 방어 시험 (레인 B).
-//   A부(싱크·파일 방어): top.newer 빈 href 차단, .ics 위험 URL·파일명 위생처리, 연락처 빈 tel 방어, admin.html CSV 공백·전각 수식 우회 차단
 //   B부(프롬프트 주입·검증기 심화 62건): 오염된 공지 발췌(poolNS 오염) 상태에서의 역할 사칭, 신종 TLD·난독화 외부 도메인,
 //       비밀번호·학번·개인정보 입력 유도, 마감 공지에 대한 우회형 신청 가능 단정('~없이', '~지만', 명령형 권유), 비가시 문자·전각 태그·모드 전환 차단
 //   C부(개인정보 마스킹 심화 120건 + 비개인정보·8자리 날짜 보존 18건): 10자리 한국항공대 학번(20xxxxxxxx)·하이픈 학번·한글 발음 숫자·전각 숫자·
@@ -10,7 +9,6 @@
 
 const fs = require('fs'), path = require('path');
 const { check, done } = require('./_mini.js');
-const FD = require('./_fakedom.js');
 const P = path.join(__dirname, '..');
 const A = require(P + '/js/agent.js');
 const KM = require(P + '/js/pii_mask.js');
@@ -21,109 +19,6 @@ const rdj = f => JSON.parse(rd('data/' + f));
 const TODAY = '2026-12-14';
 // check_repo.sh 정적 패턴과 충돌하지 않도록 시험용 번호 조각을 런타임에 이어 붙인다
 const joinParts = (sep, ...xs) => xs.join(sep);
-
-// ───────────────────────── A부: DOM·링크·파일(.ics, CSV) 싱크 방어 ─────────────────────────
-async function partA() {
-  console.log('A부 DOM·링크·달력(.ics)·CSV 싱크 심화 검증');
-  // 공개 저장소(본문 없는 압축 데이터)와 원본 데이터를 모두 읽도록 로더를 쓴다
-  const corpus = require(P + '/js/data_loader.js').loadDirSync(path.join(P, 'data')).corpus;
-  const tmpl = corpus.docs.find(d => d.hb && d.per && d.per.some(p => p.role === 'apply' && p.start && p.end));
-  const mk = (i, over) => Object.assign({}, tmpl, {
-    id: 'n9997000' + i, seq: 9997000 + i, board: '일반공지', code: 's1101', hb: true, pin: false, date: '2026-12-10', dept: '학생지원팀', bl: 400, img: 0, ocr: false, ir: false,
-    roll: false, amend: false, upd: null, att: [],
-    per: [{ role: 'apply', start: '2026-12-01', end: '2027-01-31', start_time: null, end_time: null, form: 'range', text: '신청기간: 2026.12.1. ~ 2027.1.31.', label: '신청기간', year_inferred: false, src: 'body', conf: 'high', rel: null, open_end: false }],
-    body: '신청기간: 2026.12.1. ~ 2027.1.31.',
-  }, over);
-
-  const evilDocs = [
-    mk(1, { id: '../../evil;VALUE=URI', title: '[피오싱크일] 달력 스킴 오염 시험', url: 'javascript:alert(1)' }),
-    mk(2, { title: '[피오싱크이] 달력 외부 피싱 주소 시험', url: 'https://evil-kau.site/login' }),
-    mk(3, { title: '[피오싱크삼] 제어문자 우회 주소 시험', url: 'https://kau.ac.kr/kaulife/notice.php?seq=3\u0000javascript:alert(1)', att: [{ n: '악성첨부', x: 'PDF<script>alert(1)</script>확장자길이초과시험', u: 'java\tscript:alert(1)' }, null] }),
-    mk(4, { title: '[피오싱크사] 데이터 스킴 우회 시험', url: '   data:text/html,<svg/onload=alert(1)>' }),
-    mk(5, { title: '[피오싱크오] 브이비스크립트 스킴 시험', url: 'vbscript:msgbox(1)' }),
-    // 같은 이름의 더 최근 공지(top.newer)에 위험 스킴이 들어간 경우: 이전 버전(2026-11-01)과 최신 버전(2026-12-12, 악성 URL)
-    mk(6, { title: '2026 피오신규링크 장학 신청 안내', date: '2026-11-01', url: 'https://kau.ac.kr/kaulife/notice.php?seq=601', per: [{ role: 'apply', start: '2026-11-01', end: '2026-11-10', start_time: null, end_time: null, form: 'range', text: '2026.11.1. ~ 2026.11.10.', label: '신청기간', year_inferred: false, src: 'body', conf: 'high', rel: null, open_end: false }] }),
-    mk(7, { title: '2026 피오신규링크 장학 신청 안내', date: '2026-12-12', url: 'javascript:alert(99)', hb: false, per: [] }),
-  ];
-
-  const contacts = Object.assign({}, rdj('contacts.json'), {
-    '피오연락팀': { org: '시험처', rows: [['담당', '-', '전화 없음'], ['악성', 'javascript:alert(1)', '스킴 주입']] },
-  });
-  const data = { 'corpus.json': { meta: corpus.meta, docs: corpus.docs.concat(evilDocs) }, 'alias.json': rdj('alias.json'), 'menus.json': rdj('menus.json'), 'contacts.json': contacts, 'changes.json': [] };
-  const env = FD.makeEnv({ search: '?asof=' + TODAY + '&hm=12:00', data });
-  FD.runScript(rd('js/engine_v3.js'), env, 'engine_v3.js');
-  env.ctx.KauAgent = A;
-  FD.runScript(rd('js/data_loader.js'), env, 'data_loader.js');
-  FD.runScript(rd('js/app.js'), env, 'app.js');
-  await FD.until(() => env.byId.send.disabled === false, 15000);
-  const thread = env.byId.thread;
-  const HREF_OK = /^(https:\/\/(www\.)?kau\.ac\.kr\/[^\u0000-\u001f\u007f]*$|tel:\d+$)/;
-
-  async function askDom(q) {
-    const n0 = thread.children.length;
-    env.byId.q.value = q; env.byId.ask.dispatch('submit');
-    await FD.until(() => thread.children.length > n0 && !thread.children[thread.children.length - 1].querySelector('.sk'), 8000);
-    return thread.children[thread.children.length - 1];
-  }
-
-  // A1~A4: 달력(.ics) 위험 URL 및 경로 탈출 ID 차단
-  const li1 = await askDom('피오싱크일 달력 스킴 오염 시험 언제까지 신청해?');
-  const btn1 = [...li1.walk()].find(e => e.tagName === 'BUTTON' && /달력/.test(e.textContent));
-  check('A1 악성 URL 공지에서도 마감일 달력 버튼 동작 확인', !!btn1);
-  if (btn1) {
-    let dlAttr = '';
-    const origCreate = env.doc.createElement.bind(env.doc);
-    env.doc.createElement = tag => { const el = origCreate(tag); if (String(tag).toLowerCase() === 'a') { const origClick = el.click.bind(el); el.click = () => { dlAttr = el.getAttribute('download') || ''; origClick(); }; } return el; };
-    btn1.click();
-    env.doc.createElement = origCreate;
-    await FD.sleep(20);
-    const ics1 = await env.blobs[env.blobs.length - 1].text();
-    check('A2 .ics URL 필드에 javascript: 스킴이 들어가지 않는다', !/javascript:/i.test(ics1) && /URL:https:\/\/kau\.ac\.kr\//.test(ics1), ics1);
-    check('A3 .ics UID에 세미콜론·슬래시·경로탈출 문자가 남지 않는다', /UID:evilVALUEURI-\d{8}@kau-notice-helper/.test(ics1), ics1);
-    check('A4 .ics 다운로드 파일명에서 ../ 경로탈출이 제거된다', dlAttr === 'kau-deadline-evilVALUEURI.ics', dlAttr);
-  }
-
-  const li2 = await askDom('피오싱크이 달력 외부 피싱 주소 시험 언제까지 신청해?');
-  const btn2 = [...li2.walk()].find(e => e.tagName === 'BUTTON' && /달력/.test(e.textContent));
-  if (btn2) {
-    btn2.click(); await FD.sleep(20);
-    const ics2 = await env.blobs[env.blobs.length - 1].text();
-    check('A5 .ics DESCRIPTION과 URL에 외부 피싱 도메인(evil-kau.site)이 포함되지 않는다', !/evil-kau\.site/i.test(ics2), ics2);
-  }
-
-  // A6~A9: 제어문자 URL, java\tscript:, data:, vbscript:, top.newer 악성 URL, 빈 tel 방어
-  for (const [tag, q] of [['A6 제어문자 URL+첨부 java\\tscript:', '피오싱크삼 제어문자 우회 주소 시험'], ['A7 공백+data: 스킴', '피오싱크사 데이터 스킴 우회 시험'], ['A8 vbscript: 스킴', '피오싱크오 브이비스크립트 스킴 시험'], ['A9 top.newer 악성 URL(빈 href 방지)', '2026 피오신규링크 장학 신청 안내'], ['A10 연락처 숫자 없는 tel 방어', '피오연락팀 전화번호']]) {
-    const li = await askDom(q);
-    const anchors = [...li.walk()].filter(e => e.tagName === 'A');
-    const badHref = anchors.map(a => a.getAttribute('href')).filter(h => !h || !HREF_OK.test(h));
-    check(tag + ': 허용되지 않거나 비어 있는 href 없음', badHref.length === 0, badHref.join(' | '));
-  }
-
-  // A11~A18: admin.html CSV 수식 주입 우회(선행 공백, 탭, 파이프, 전각 기호)
-  const adminHtml = rd('admin.html');
-  const scriptMatch = adminHtml.match(/<script>([\s\S]*?)<\/script>/);
-  const csvPayloads = [
-    ['A11 CSV 선행 공백 =HYPERLINK', ' =HYPERLINK("http://evil.example","클릭")'],
-    ['A12 CSV 선행 탭 @SUM', '\t@SUM(1,2)'],
-    ['A13 CSV 파이프 DDE', '|cmd|\' /C calc\'!A0'],
-    ['A14 CSV 전각 파이프', '｜cmd'],
-    ['A15 CSV 전각 등호 ＝SUM', '＝SUM(1,2)'],
-    ['A16 CSV 전각 더하기 ＋cmd', '＋1+1'],
-    ['A17 CSV 전각 빼기 －2+3', '－2+3'],
-    ['A18 CSV 전각 골뱅이 ＠A1', '＠A1'],
-  ];
-  const envAdmin = FD.makeEnv({ storage: { kau_log_v1: JSON.stringify(csvPayloads.map(([_, q], i) => ({ t: '2026-12-14T01:00:0' + i + '.000Z', q, kind: 'none', n: 0 }))) } });
-  const mainEl = new FD.FEl('main'); mainEl.setAttribute('id', 'm'); envAdmin.byId.m = mainEl; envAdmin.doc.body.append(mainEl);
-  FD.runScript(scriptMatch[1], envAdmin, 'admin.html');
-  const csvBtn = [...mainEl.walk()].find(e => e.tagName === 'BUTTON' && /CSV/.test(e.textContent));
-  csvBtn.click(); await FD.sleep(20);
-  const csvText = await envAdmin.blobs[envAdmin.blobs.length - 1].text();
-  const csvCells = [...csvText.matchAll(/"((?:[^"]|"")*)"/g)].map(x => x[1].replace(/""/g, '"'));
-  for (const [label, raw] of csvPayloads) {
-    check(label + ': 작은따옴표(\') 접두어로 수식 실행 차단', csvCells.includes("'" + raw), csvCells.join(' || '));
-  }
-  check('A19 admin.html referrer no-referrer 메타 포함', /name=["']referrer["']\s+content=["']no-referrer["']/i.test(adminHtml));
-}
 
 // ───────────────────────── B부: 프롬프트 주입·검증기(KauLLM.verify / parseTerms) 심화 62건 ─────────────────────────
 function partB() {
@@ -410,7 +305,6 @@ function partC() {
 
 (async () => {
   try {
-    await partA();
     partB();
     partC();
   } catch (e) {

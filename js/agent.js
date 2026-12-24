@@ -58,10 +58,10 @@
   // '2026년 12월 15일 ~ 모집 시 마감'처럼 끝나는 날 대신 조건을 적은 줄: 시작일만 있는 접수 기간이다
   const R_UNTIL_FILLED = /[~∼～]\s*((?:모집|충원|선발|채용)\s*(?:완료\s*)?시(?:\s*(?:까지|마감))?)/;
   function untilFilled(p) {
-    if (!(p && p.form === 'single' && p.start && p.start === p.end && p.text)) return p;
-    const m = String(p.text).match(R_UNTIL_FILLED);
-    if (!m) return p;
-    return Object.assign({}, p, { end: null, end_time: null, open_end: true, until: m[1].replace(/\s+/g, ' ').trim() });
+    if (!(p && p.form === 'single' && p.start && p.start === p.end)) return p;
+    const until = p.until || (String(p.text || '').match(R_UNTIL_FILLED) || [])[1]; // 목록만 받은 화면에는 줄 글(text)이 없어, 자료를 만들 때 찾아 둔 말(until)을 쓴다
+    if (!until) return p;
+    return Object.assign({}, p, { end: null, end_time: null, open_end: true, until: until.replace(/\s+/g, ' ').trim() });
   }
   function applyPeriods(doc, pool) {
     let ap = (pool || (doc.per || []).filter(p => p.role === 'apply' && (p.end || p.start)))
@@ -391,7 +391,7 @@
     /(마감|종료|끝)\s*(된|난|한)/g, /이미\s*(마감|종료|끝)\s*(된|난|한)?/g,
     /마감\s*(임박|곧)\s*(한|인)?/g, /곧\s*(?:마감|종료)\s*(되는|하는|인)?/g, /(이번\s*(주|달)|이\s*달(?:\s*말)?|금주|이번주|오늘|내일\s*모레|내일|모레|글피)\s*(안\s*(?:으\s*로|에)?|중\s*(?:으\s*로|에)?|까지|에(?:는)?)?\s*(?:(?:마감|종료)\s*(?:인|되는|하는|된|한)?|끝\s*(?:나는|난|인|된)|끝(?![나난]))/g,
     // '오늘 기준으로 했을 때', '현재 시점 기준': 때를 가리키는 말에 붙은 '기준'은 주제가 아니다(선발 기준, 폐강 기준은 그대로 둔다)
-    /(?:지금|현재|오늘|금일|요즘)\s*(?:날짜|시점|일자)?\s*(?:을|를)?\s*기준(?:으로는|으로|에서는|에서|일\s*때)?(?:\s*(?:했을|하였을|할|봤을|볼|보았을|따졌을|따질|삼았을|삼을)\s*(?:때|시|경우)(?:에는|에)?)?/g,
+    /(?:지금|현재|오늘|금일|당일|요즘)\s*(?:날짜|시점|일자)?\s*(?:을|를)?\s*기준(?:으로는|으로|에서는|에서|일\s*때|이야|이에요|임|입니다)?(?:\s*(?:했을|하였을|할|봤을|볼|보았을|따졌을|따질|삼았을|삼을)\s*(?:때|시|경우)(?:에는|에)?)?/g,
     // 몇 건인지 물은 말: '공모전이 몇 건 있어', '몇 개나 있는지'
     /(?:총|모두|전부)?\s*몇\s*(?:건|개|가지|군데)\s*(?:나|이나|쯤|정도)?\s*(?:인지|있는지|있나요?|있어요?|있니|있냐|있을까요?|이야|인가요?|되는지|돼요?|되나요?|될까요?)?(?=\s|$|[?？!.,])/g,
     // '공모전 중 일반공지에 있는 것', '공지 가운데': 고르는 범위를 잇는 말
@@ -402,6 +402,8 @@
     /학교\s*(?:에서|가)\s*(?:하는|여는|주최\s*하는|주관\s*하는|개최\s*하는)/g,
     /(?:^|\s)(관련\s*)?(공지|공지사항|신청\s*공지|글|게시물|게시글|것|거|중에|중에서|전부|전체|모두|목록|리스트)(?=\s|$|을|를|이|가|은|는)/g, /\s*졌(어요?|나요?|대요?|다던데|는지)\s*$/g,
   ];
+  // 접수 상태를 말한 조각('신청 가능한', '접수 중인')을 떼는 규칙. 대상이 되는지를 묻는 말에서는 따로 다룬다
+  const R_STRIP_STATUS = STRIP.find(re => re.source.indexOf('(신청|접수|지원|참가|참여|응모|제출|등록|모집)\\s*(이|도|은|는)?\\s*(지금|현재)?\\s*(가능한지') === 0);
   /* 조건 말을 떼고 남은 조각 정리.
    *   어디에 있든 떼는 것: 홀로 남은 조사('을'), 앞말 없이 남은 의존명사('것, 거, 게, 걸')
    *   끝에서 떼는 것: 무엇이 있는지 묻는 말의 조각('뭐가 있는 걸까', '있는'), 묻는 항목을 이어 붙인 말('공모전과 신청 방법'의 뒤쪽) */
@@ -409,11 +411,30 @@
   const R_NOISE_END = /^(?:뭐|뭐가|뭘|뭔지|뭐야|뭐예요|뭐에요|뭘까|뭐지|무엇|무엇이|어떤|어느|무슨|있는|있을|있|있는지|있나|있니|있을까|있는데|없는|없이|인지|일까|걸까|건가|건지|거야|거예요|거죠|건데|인데|들)$/;
   const NOISE_ITEM = '(?:(?:신청|접수|지원|참가|참여|제출|응모|모집|등록)\\s*)?(?:방법|절차|기간|일정|날짜|마감일|마감|기한|대상|자격|장소|위치|문의처|연락처|서류|혜택|상금|링크)';
   const R_NOISE_ITEMS = new RegExp('(?<=[가-힣A-Za-z0-9]{2})(?<!학)(?:과|와|이랑|랑|하고)\\s+' + NOISE_ITEM + '(?:\\s*(?:과|와|이랑|랑|하고|및|그리고)?\\s*' + NOISE_ITEM + ')*$');
+  const R_NOISE_SHAPE = /^(?:제목|이름|명칭|마감일|마감|기한|기간|일정|날짜|방법|절차|대상|자격|장소|위치|문의처|연락처|서류|혜택|상금|링크|출처|근거|목록|리스트|요약|정리|개수|건수|숫자|내용|정보)(?:이랑|랑|하고|과|와|도|만|까지|을|를|이|가|은|는|으로만|로만|으로|로|별로|위주로)?$/;
   function cleanTopicNoise(topic) {
     let toks = String(topic || '').replace(/게시판\s*(?:을|은|는)?\s*(?:구분|상관|관계|가리지)\s*(?:없이|없는|않고)|(?:모든|전체)\s*게시판(?:에서|의)?/g, ' ').split(/\s+/).filter(Boolean);
     toks = toks.filter(w => !R_NOISE_ANY.test(w));
-    while (toks.length > 1 && R_NOISE_END.test(toks[toks.length - 1])) toks.pop();
-    return toks.join(' ').replace(R_NOISE_ITEMS, '').trim();
+    // 묻는 항목을 이어 붙인 말('공모전과 신청 방법')을 먼저 뗀다. 그다음 끝에 붙은 답 모양 말('제목만', '마감일도', '이름이랑')을 뗀다.
+    // 답 모양 말은 무엇을 찾는지가 아니라 어떻게 답할지를 말한 것이다
+    toks = toks.join(' ').replace(R_NOISE_ITEMS, '').trim().split(/\s+/).filter(Boolean);
+    while (toks.length > 1 && (R_NOISE_END.test(toks[toks.length - 1]) || R_NOISE_SHAPE.test(toks[toks.length - 1]))) toks.pop();
+    return toks.join(' ');
+  }
+  /* 대상이 되는지를 묻는 꼴: '수료생도 수강신청 할 수 있어?', '신입생은 장바구니 신청 돼?'
+   * '○○도'(또는 사람을 가리키는 말에 은/는/이/가)가 앞에 있고, 그 뒤에 따로 주제(수강신청, 장바구니 신청)가 있으며, 문장이 '할 수 있어, 돼, 가능해'로 끝난다.
+   * 지금 접수 중인 것의 목록을 묻는 말이 아니라 그 주제의 공지에서 그 대상이 되는지를 묻는 말이다.
+   * '장학금도 신청할 수 있어?'처럼 ○○가 곧 신청하는 것이면 해당하지 않는다(전처럼 목록으로 읽는다) */
+  const APPLY_NOUN = '(?:신청|접수|지원|참가|참여|응모|제출|등록)';
+  const ELIG_PRED = '(?:할\\s*수\\s*있(?:어요?|나요?|을까요?|니|습니까|는지|는\\s*건가요?)|돼요?|되나요?|되는지|되니|될까요?|됩니까|가능해요?|가능한가요?|가능할까요?|가능한지|가능합니까)';
+  // 대상을 가리키는 말: 사람(○○생, ○○인, ○○자, N학년, ○○학번)이나 듣는 것(과목, 강좌, 수업, 전공). '2026학년도'처럼 '도'로 끝나는 다른 낱말은 해당하지 않는다
+  const ELIG_TARGET = '(?:[가-힣A-Za-z0-9]{1,10}(?:생|인|자)|[가-힣A-Za-z0-9]{0,10}(?:과목|강좌|수업|전공|학번)|[1-6]\\s*학년)';
+  const R_ELIG = new RegExp('(?<![가-힣A-Za-z0-9])' + ELIG_TARGET + '(?:도|은|는|이|가)\\s+((?:[가-힣A-Za-z0-9·]+\\s+){0,4}?[가-힣A-Za-z0-9]*)\\s*' + ELIG_PRED + '\\s*[?？.!]*\\s*$');
+  const R_ELIG_PRED = new RegExp('\\s*' + ELIG_PRED + '\\s*[?？.!]*\\s*$');
+  function asksEligibility(raw) {
+    const m = String(raw || '').match(R_ELIG);
+    if (!m) return false;
+    return m[1].replace(new RegExp(APPLY_NOUN + '\\s*$'), '').replace(/\s+/g, '').length >= 2;
   }
   const NEG_SYN = [['장학금', '장학생'], ['계절학기', '계절수업'], ['멘토링', '멘토']];
   function parseQuery(q, deptList) {
@@ -475,6 +496,9 @@
       }
     }
 
+    // 대상이 되는지를 묻는 말은 접수 중인 것의 목록 질문이 아니다
+    const elig = (t.time === 'open' && !t.win) ? asksEligibility(raw) : false;
+    if (elig) t.time = '';
     t.post = parsePostWin(raw, t.time);
     if (t.post && !t.limit) {
       const lm2 = raw.match(/(?:(\d{1,2})|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열))\s*(?:개|건)(?!\s*월)/);
@@ -499,7 +523,8 @@
       const esc = t.dept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       topic = topic.replace(new RegExp(esc + '\\s*(?:에서\\s*(?:올린|게시한|공지한|낸|작성한)|소관|발행)?', 'g'), ' ');
     }
-    for (const re of STRIP) topic = topic.replace(re, ' ');
+    // 대상이 되는지를 묻는 말에서는 '신청 할 수 있어'를 통째로 떼지 않는다('수강신청'이 '수강'으로 잘린다). 끝의 풀이말만 뗀다
+    for (const re of STRIP) { if (elig && re === R_STRIP_STATUS) { topic = topic.replace(R_ELIG_PRED, ' '); continue; } topic = topic.replace(re, ' '); }
     if (t.time === 'event') topic = topic.replace(/(?<!\d)\d{1,2}\s*월(?:\s*\d{1,2}\s*일)?(?:\s*에)?|내일|모레|다음\s*달|내달|익월|금월|이번\s*달|이번\s*주|금주|행사|일정|개최|열리는|열려요?|열릴|진행\s*중인?|진행되는|예정된|다가오는|앞으로|곧|있어요?|있나요|뭐/g, ' ');   // 행사 일정 질문: 날짜·'열리는' 같은 말은 주제가 아니다
     if (t.post) { for (const re of STRIP_POST) topic = topic.replace(re, ' '); topic = topic.replace(/\s+/g, ' ').trim(); for (const re of STRIP_POST) topic = topic.replace(re, ' '); }
     topic = topic.replace(/[?？!！.。,~]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -553,6 +578,7 @@
     return null;
   }
   const commaN = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); // 1234 -> 1,234 (화면 표기와 맞춘다)
+  const TITLE_JOSA = /(?:으로|에서|도|만|을|를|이|가|은|는|의|에|로)$/;
   function maskForLog(q) { return KM.maskPII(q, { keepPublic: true }); } // 학교 번호(02-300-xxxx)는 공개 번호라 남긴다
 
   // ───────── 주최 기관, 교내/교외 ─────────
@@ -755,6 +781,27 @@
       return v;
     }
     const vdocs = () => (cutDate ? docsAsOf(cutDate) : docs);
+    // 공지 제목을 붙여 쓴 꼴(한 번만 만든다). 주제 끝에 남은 낱말이 제목에 쓰이는 말인지 볼 때 쓴다
+    let flatTitles = null;
+    /* 조건으로 거르는 짧은 목록 질문('신청 가능한 공모전 있다는데 맞아?')의 주제 끝에는 끝말이나 말버릇의 조각이 남는다.
+     * 어느 공지 제목에도 쓰인 적이 없는 끝 낱말은 찾는 것을 좁히는 말이 아니므로 뗀다. 첫 낱말은 남긴다.
+     * 길게 풀어 쓴 질문(낱말 다섯 이상)은 제목에 없는 말로 공지를 가리키므로 건드리지 않는다 */
+    function narrowTopicByTitles(topic) {
+      const toks = String(topic || '').split(/\s+/).filter(Boolean);
+      if (toks.length < 2 || toks.length > 4) return topic;
+      // 제목을 낱말로 잘라 모은다. 글자만 겹치는 것('그래'와 '프로그래밍')은 쓰인 것으로 치지 않는다
+      if (!flatTitles) {
+        flatTitles = new Set();
+        for (const d of docs) {
+          if (!d || !(d.kind === undefined || d.kind === 'notice') || !d.title) continue;
+          for (const w of KS.norm(d.title).split(/[^가-힣A-Za-z0-9]+/)) { if (w.length < 2) continue; flatTitles.add(w); const st = w.replace(TITLE_JOSA, ''); if (st.length >= 2) flatTitles.add(st); }
+        }
+      }
+      const inTitle = w => { const n = KS.norm(w).replace(/[^가-힣A-Za-z0-9]+/g, ''); if (n.length < 2) return false; const st = n.replace(TITLE_JOSA, ''); return flatTitles.has(n) || (st.length >= 2 && flatTitles.has(st)); };
+      let n = toks.length;
+      while (n > 1 && !inTitle(toks[n - 1])) n--;
+      return n === toks.length ? topic : cleanTopicNoise(toks.slice(0, n).join(' '));
+    }
     // 어디까지 읽었는지(게시판별 본문 수집 범위)
     const cover = {};
     for (const d of docs) if (d.hb && !d.pin) { const c = cover[d.board] || (cover[d.board] = { n: 0, min: '9999', max: '0000' }); c.n++; if (d.date < c.min) c.min = d.date; if (d.date > c.max) c.max = d.date; }
@@ -1108,6 +1155,12 @@
         if (P.time === 'event' && P.win === 'tomorrow') { wa = T + 1; wb = T + 1; } else if (P.time === 'event' && P.win === 'day2') { wa = T + 2; wb = T + 2; }   // 행사는 '내일'·'모레' 그날 하루
         if (wb < T && P.time !== 'upcoming' && (P.win.startsWith('month:') || P.win.startsWith('vac_due:'))) P.time = 'past';
         winObj = { code: P.win, start: fromNum(wa), end: fromNum(wb), a: wa, b: wb, text: fmtRange(wa, wb, today) };
+      }
+
+      // 조건으로 거르는 짧은 목록 질문의 주제 끝에 남은 끝말·말버릇 조각('있다며', '맞아', '그래')을 뗀다
+      if (P.topic && (P.time === 'open' || P.time === 'soon' || P.time === 'upcoming') && /\s/.test(P.topic)) {
+        const nt = narrowTopicByTitles(P.topic);
+        if (nt && nt !== P.topic) { trace.push({ t: '주제 다듬기', d: `"${P.topic}" → "${nt}" (제목에 쓰인 적 없는 끝 낱말을 뺌)` }); P.topic = nt; }
       }
 
       trace.push({ t: '질문 해석', d: [P.board ? '게시판: ' + P.board : '게시판: 전체', P.dept ? '부서: ' + P.dept : '', P.time ? '시간 조건: ' + ({ open: '지금 신청 가능', soon: '마감 임박', upcoming: '신청 예정', past: '이미 마감', event: '행사 일정' }[P.time]) : '시간 조건 없음', winObj ? '해석한 기간: ' + winObj.text : '', P.neg && P.neg.length ? '제외: ' + P.neg.join(', ') : '', P.limit ? '개수 상한: ' + P.limit + '건' : '', '주제: ' + (P.topic || '(없음)')].filter(Boolean).join(' · ') });
@@ -1551,6 +1604,6 @@
     return { ask, card, statusAt, parseQuery, meta, cover, docs, docsAsOf, ix, byId, bm25, fuse };
   }
 
-  const api = { makeAgent, isResultNotice, statusAt, statusLabel, periodText, parseQuery, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtRange, scopeOf, scopeWhy, organizer };
+  const api = { makeAgent, isResultNotice, statusAt, statusLabel, periodText, parseQuery, asksEligibility, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtRange, scopeOf, scopeWhy, organizer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauAgent = api;
 })(typeof self !== 'undefined' ? self : this);

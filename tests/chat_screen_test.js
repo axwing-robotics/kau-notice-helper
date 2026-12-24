@@ -1,0 +1,171 @@
+// 대화 화면(chat/) 시험. 외부 패키지와 브라우저 없이 화면 스크립트를 그대로 돌린다(_screen.js).
+//   C1 정적 검사: CSP, 바깥 주소, 위험한 API, 판 번호   C2 자료 읽기와 첫 화면   C3 나쁜 공지와 질문이 글자로만 나오는지
+//   C4 달력 파일(.ics)에 줄이 끼어들지 않는지   C5 긴 질문   C6 자료를 못 읽었을 때와 다시 읽기   C7 글 나누기   C8 새 자료로 바꾸기
+// 실행: node tests/chat_screen_test.js   (KAU_DATA_SLIM=<공개 자료 폴더>로 다른 자료를 쓸 수 있다. VERBOSE=1이면 항목별 출력)
+'use strict';
+const fs = require('fs'), path = require('path');
+const { check, done } = require('./_mini.js');
+const { openScreen, P, SCREEN } = require('./_screen.js');
+const N = require('../chat/notice-text.js');
+const rd = f => fs.readFileSync(path.join(P, f), 'utf8');
+const bare = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
+const NOW = '?asof=2026-12-24&hm=20:00';
+
+// ───────── C1 정적 검사 ─────────
+function c1() {
+  const html = rd('chat/index.html'), css = rd('chat/chat.css'), font = rd('chat/assets/font/pretendard.css');
+  const csp = (html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/) || [])[1] || '';
+  const dir = n => (csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1).join(' ');
+  const scripts = [...html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map(m => m[1]), v = (html.match(/data-v="(\d+)"/) || [])[1];
+  check('C1 CSP가 첫 스크립트보다 앞에 있고 기본값은 모두 막음', html.indexOf('Content-Security-Policy') < html.indexOf('<script') && dir('default-src') === "'none'", csp);
+  check('C1 CSP: 스크립트, 모양, 글꼴, 작업자는 이 주소 것만', ['script-src', 'style-src', 'font-src', 'worker-src'].every(n => dir(n) === "'self'"), csp);
+  check('C1 CSP: 연결은 이 주소와 우리 공지 서버뿐', dir('connect-src') === "'self' https://kau.13-209-92-75.sslip.io", dir('connect-src'));
+  check('C1 CSP: 주소 기준과 양식 보내기를 막음', dir('base-uri') === "'none'" && dir('form-action') === "'none'", csp);
+  check('C1 인라인 스크립트, 이벤트 속성, 모양 속성이 없다', !/<script(?![^>]*\bsrc=)/.test(html) && !/\son[a-z]+=/i.test(html) && !/<style|\sstyle=/.test(html));
+  check('C1 바깥 주소에서 스크립트, 모양, 그림을 불러오지 않는다', !/<(?:script|link|img)[^>]*(?:src|href)="(?:https?:)?\/\//.test(html) && !/url\(\s*["']?(?:https?:)?\/\//.test(css + font) && !/@import/.test(css));
+  check('C1 원문으로 나갈 때 이 화면 주소를 넘기지 않는다', /name="referrer"\s+content="no-referrer"/.test(html));
+  check('C1 화면 스크립트가 차례대로 모두 있다', scripts.map(s => s.split('?')[0]).join() === SCREEN.join() && scripts.every(s => fs.existsSync(path.join(P, 'chat', s.split('?')[0]))), scripts.join(' '));
+  check('C1 판 번호가 모두 같다', !!v && [...html.matchAll(/\?v=(\d+)"/g)].every(m => m[1] === v) && (html.match(/\?v=/g) || []).length === SCREEN.length + 1, v);
+  check('C1 화면이 돌지 못할 때 보이는 안내가 있다', /class="fallback"/.test(html) && /https:\/\/www\.kau\.ac\.kr/.test(html));
+  const BAD = [/insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new\s+Function\s*\(/, /set(?:Timeout|Interval)\s*\(\s*['"`]/, /document\.cookie/, /sendBeacon/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /srcdoc/];
+  for (const f of SCREEN.concat('worker.js')) {
+    const s = bare(rd('chat/' + f)), hit = BAD.filter(re => re.test(s));
+    check('C1 ' + f + ': 위험한 API가 없다', !hit.length, hit.join(' '));
+    if (f !== 'store.js' && f !== 'worker.js') check('C1 ' + f + ': 네트워크를 부르지 않는다', !/\bfetch\s*\(/.test(s));
+  }
+  check('C1 화면이 부르는 주소는 갱신 상태 하나뿐', (bare(rd('chat/store.js')).match(/\bfetch\s*\(([^,)]*)/g) || []).join() === 'fetch(STATUS_URL');
+  check('C1 새 창 링크마다 noopener noreferrer', SCREEN.flatMap(f => rd('chat/' + f).match(/<a [^>]*target="_blank"[^>]*>/g) || []).every(t => /noopener/.test(t) && /noreferrer/.test(t)));
+  check('C1 옛 주소의 검색 코드가 지금 것과 같다', rd('chat/kau-bridge.js') === rd('mahachat/kau-bridge.js'));
+  const all = SCREEN.map(f => rd('chat/' + f)).join('\n');
+  check('C1 공지 번호나 평가 예시 문장을 코드에 적어 두지 않았다', !/\bn1\d{4}\b|seq\s*[=:]\s*1\d{4}\b/.test(bare(all)) && !/공모전\s*알려|몇\s*학점까지\s*가능/.test(bare(all)));
+}
+
+// 화면 HTML에 우리가 만들지 않은 태그, 이벤트 속성, 바깥 주소가 있는지 본다
+const TAGS = new Set('section,header,div,p,h1,h2,h3,span,b,small,strong,em,mark,button,svg,path,img,a,form,input,label,select,option,details,summary,ul,li,ol,dl,dt,dd,table,thead,tbody,tr,th,td,article,nav,aside,time,br,hr,i,progress,main,footer'.split(','));
+function leaks(html) {
+  const out = [];
+  for (const m of html.matchAll(/<\/?([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g)) {
+    const tag = m[1].toLowerCase(), attr = m[2];
+    if (!TAGS.has(tag)) out.push('<' + tag + '>');
+    if (/\son[a-z]+\s*=/i.test(attr.replace(/"[^"]*"/g, '""'))) out.push('이벤트 속성 ' + attr.slice(0, 80));
+    for (const [, k, u] of attr.matchAll(/\s(href|src)="([^"]*)"/g)) {
+      const ok = k === 'src' ? /^(?:\.\.\/)?assets\/[\w./-]+$/.test(u) : /^https?:\/\/(?:[\w-]+\.)*kau\.ac\.kr\//i.test(u) || /^tel:\d+$/.test(u);
+      if (!ok) out.push(k + '=' + u.slice(0, 80));
+    }
+    if (tag === 'img' && !/\ssrc="(?:\.\.\/)?assets\//.test(attr)) out.push('그림 ' + attr.slice(0, 80));
+  }
+  return out;
+}
+
+// ───────── C2, C3, C4 ─────────
+async function screen() {
+  const s = await openScreen({ search: NOW });
+  check('C2 자료를 읽는다', s.run('loaded') === true && s.run('archive.length') > 5000, s.run('archive.length'));
+  check('C2 자료는 data/ 아래 파일과 갱신 상태만 읽는다', s.fetched.every(u => /^\.\.\/(?:data\/[\w/-]+\.json|refresh-status)(?:\?|$)/.test(u)), s.fetched.join(' '));
+  check('C2 첫 화면에 공지 건수가 보인다', new RegExp(s.run('archive.length').toLocaleString('ko-KR') + '건').test(s.text()), s.text().slice(0, 80));
+  for (const a of ['agenda', 'find', 'saved', 'counsel', 'menu', 'about']) { const h = await s.open(a); check('C2 화면이 열린다: ' + a, s.text(h).length > 20 && !/undefined|NaN|\[object/.test(s.text(h)), s.text(h).slice(0, 120)); }
+  const before = s.fetched.length;
+  await s.ask('휴학 신청은 언제까지 하면 돼?');
+  check('C2 질문에 답하고 근거 공지를 단다', s.run('liveState.ids.length') > 0 && /근거/.test(s.text()), s.text().slice(0, 160));
+  check('C2 질문이 주소에 실려 나가지 않는다', s.fetched.slice(before).every(u => /^\.\.\/data\/bodies\/[\w-]+\.json/.test(u)), s.fetched.slice(before).join(' '));
+
+  const X = '<img src=x onerror=alert(1)>', SC = '<script>alert(1)</script>';
+  const evil = [
+    { url: 'javascript:alert(1)', at: [{ n: X + '신청서.hwp', u: 'javascript:alert(2)' }] },
+    { url: 'https://evil.example/login', at: [{ n: '신청서.hwp', u: 'https://kau.ac.kr.evil.example/a' }] },
+    { url: 'https://kau.ac.kr/kaulife/notice.php?seq=1"onmouseover="alert(1)', at: [{ n: '"><svg onload=alert(1)>양식.pdf', u: 'https://kau.ac.kr/a"b' }] },
+    { url: ' data:text/html,' + SC, at: [] },
+  ];
+  const keys = evil.map((e, i) => {
+    s.run(`(() => { const k = docs.length, d = ${JSON.stringify({
+      id: 'n999900' + i, title: `나쁜시험${i} ${X} 신청 안내`, name: `나쁜시험${i} ${X} 신청 안내`, board: '일반공지', date: '2026-12-20', dept: SC + '팀', url: e.url, state: 'open', start: '2026-12-20', end: '2026-12-31', tm: '18:00', beg: '09:00',
+      periods: [[`1차 ${X} 신청`, '2026-12-20', '2026-12-25', null, null], ['2차 신청', '2026-12-26', '2026-12-31', null, null]], label: X, pic: 1, body: 1, stage: '신청 마감', norm: '나쁜시험' + i, at: e.at,
+      quote: `신청기간: 2026.12.20. ~ 2026.12.31. ${X}\n신청방법: ${SC} 홈페이지에서 신청\n제출서류\n1) ${X} 신청서 1부\n2) 성적증명서 1부\n문의: ${X} 학생지원팀 02-300-0114`,
+    })}; docs.push(d); byDoc.set(d.id, k); archive.unshift(k); saved.add(k); })()`);
+    return s.run('docs.length') - 1;
+  });
+  const seen = [];
+  for (const [i, k] of keys.entries()) for (const a of ['detail', 'context', 'prep', 'src', 'files', 'event', 'start', 'end']) { try { const h = await s.open(a + ':' + k); seen.push([a + ' 나쁜 공지 ' + i, h + s.run('head()')]); } catch (e) { /* 그런 화면이 없는 이름은 지나간다 */ } }
+  for (const a of ['saved', 'compare', 'agenda', 'find']) { await s.open('home'); seen.push(['목록 ' + a, await s.open(a)]); }
+  s.run("board='전체'; upper='list'; siteWord='나쁜시험'"); seen.push(['게시판 목록', s.run('campus()')]);
+  s.run(`upper='read'; chosen=${keys[0]}`); seen.push(['게시판 글', s.run('campus()')]);
+  for (const q of [X, SC + ' 휴학 신청 언제까지야', '"><svg onload=alert(1)> 장학금', "' onfocus=alert(1) autofocus='"]) { await s.ask(q); seen.push(['질문 ' + q, s.html() + s.run('head() + entry()')]); }
+  for (const [n, h] of seen) { const l = leaks(h); check('C3 글자로만 나온다: ' + n, !l.length, l.slice(0, 4).join(' | ')); }
+  check('C3 나쁜 공지가 실제로 화면에 나왔다(시험이 비지 않았다)', seen.filter(([, h]) => /&lt;img src=x/.test(h)).length >= 12, seen.filter(([, h]) => /&lt;img src=x/.test(h)).length);
+  await s.open('detail:' + keys[1]);
+  check('C3 학교가 아닌 주소로는 원문 단추를 만들지 않는다', !/evil\.example/.test(s.html()), '');
+
+  const LF = '\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nEND:VALARM';
+  for (const [i, over] of [{ name: '달력시험' + LF }, { name: '달력시험\u2028BEGIN:VALARM\u0085ACTION:AUDIO\u2029' }, { url: 'https://kau.ac.kr/kaulife/notice.php?seq=4' + LF }, { url: 'javascript:alert(1)', id: '../../evil;VALUE=URI' }].entries()) {
+    s.run(`Object.assign(docs[${keys[0]}], ${JSON.stringify(Object.assign({ name: '달력시험', url: 'https://kau.ac.kr/kaulife/notice.php?seq=1', id: 'n9999000' }, over))}); calendarFile(${keys[0]})`);
+    const ics = await s.blobs.at(-1).text(), lines = ics.split('\r\n');
+    check('C4 달력 파일은 정해진 11줄뿐 #' + i, lines.length === 12 && !/[\r\n\u0085\u2028\u2029]/.test(ics.replace(/\r\n/g, '')) && lines.slice(0, -1).every(l => /^(?:BEGIN|VERSION|PRODID|UID|DTSTAMP|DTSTART|SUMMARY|URL|END)[:;]/.test(l)) && !lines.includes('BEGIN:VALARM'), ics);
+    check('C4 달력 파일의 주소와 이름이 안전하다 #' + i, /\r\nURL:https:\/\/(?:www\.)?kau\.ac\.kr[^\r\n]*\r\n/.test(ics) && /\r\nUID:\w+-(?:end|start)-\d{8}@/.test(ics) && !/[\\/:*?"<>|\r\n]/.test(s.files.at(-1).name), ics + s.files.at(-1).name);
+  }
+}
+
+// ───────── C5 긴 질문, C6 자료를 못 읽었을 때 ─────────
+async function edges() {
+  const t0 = Date.now();
+  const s = await openScreen({ search: NOW + '&q=' + encodeURIComponent('가'.repeat(100000)) });
+  await s.until('!pending && liveState', 15000);
+  check('C5 주소의 10만 자 질문은 350자까지만 쓰고 5초 안에 끝난다', s.run('liveState.q.length') <= 350 && Date.now() - t0 < 5000, s.run('liveState.q.length') + '자 ' + (Date.now() - t0) + 'ms');
+
+  let down = true;
+  const f = await openScreen({ search: NOW, grab: u => (down && /\/data\//.test(u) ? { ok: false, status: 503, body: '{}' } : null) });
+  check('C6 자료를 못 읽으면 알려 주고 다시 읽는 단추를 준다', f.run('loadError') === true && /다시 불러오기/.test(f.html()), f.text().slice(0, 160));
+  f.run("ask('휴학 신청은 언제까지 하면 돼?')");
+  await f.until('!pending', 5000);
+  check('C6 못 읽은 동안의 질문에는 못 읽었다고 답한다', /불러오지 못했어요/.test(f.text()), f.text().slice(0, 160));
+  down = false;
+  f.run("actionFor('reload')");
+  check('C6 자료가 돌아오면 새로고침 없이 다시 읽는다', await f.until('loaded && !loadError', 15000), '');
+  await f.ask('휴학 신청은 언제까지 하면 돼?');
+  check('C6 다시 읽은 뒤에는 답한다', f.run('liveState.ids.length') > 0, f.text().slice(0, 160));
+
+  // 갱신 시각이 바뀌면 새 자료를 읽고, 읽던 화면과 저장은 그대로 둔다
+  let stamp = '2026-12-24T13:55:00+09:00';
+  const n = await openScreen({ grab: u => (/refresh-status$/.test(u) ? { ok: true, status: 200, body: JSON.stringify({ last_ok: stamp, last_publish: stamp }) } : null) });
+  await n.until('serverStatus');
+  const id = n.run('docs[archive[3]].id');
+  await n.open('detail:' + n.run('archive[3]'));
+  n.run('saved.add(archive[3])');
+  const at = n.fetched.filter(u => /corpus_index/.test(u)).length;
+  await n.run('checkFresh()');
+  check('C8 새 자료가 없으면 목록을 다시 받지 않는다', n.fetched.filter(u => /corpus_index/.test(u)).length === at, '');
+  stamp = '2026-12-24T14:25:00+09:00';
+  await n.run('checkFresh()');
+  check('C8 새 자료가 나오면 목록을 다시 받고, 읽던 공지와 저장을 지킨다', n.fetched.filter(u => /corpus_index/.test(u)).length === at + 1 && n.run('docAt(notice).id') === id && n.run('saved.has(notice)') === true && n.run('phase') === 'detail', '');
+}
+
+// ───────── C7 글 나누기(공지 글을 항목으로) ─────────
+function c7() {
+  const rows = t => Object.fromEntries(N.noticeRows(t, { max: 14 }).rows.map(r => [r.k, r.v]));
+  let r = rows('1. 신청기간 : 2027. 1. 4.(월) ~ 1. 8.(금) 17:00\n2. 신청대상 : 재학생\n3. 문의 : 가나다팀 02-300-0000');
+  check('C7 이름표가 붙은 줄을 항목으로 나눈다', /1\. 4\./.test(r['기간']) && r['대상'] === '재학생' && /02-300-0000/.test(r['문의']), JSON.stringify(r));
+  r = rows('3. 신청방법\n□ 제출서류\n1) 참가 신청서 1부\n2) 성적증명서 1부\n□ 신청방법\n1) 이메일로 제출(test@kau.ac.kr)');
+  check('C7 소제목 아래 줄을 그 항목으로 묶는다', r['서류'] === '참가 신청서 1부\n성적증명서 1부' && /이메일로 제출/.test(r['방법']), JSON.stringify(r));
+  r = rows('제출서류\n\n창업센터 212호에서 진행');
+  check('C7 떨어진 줄은 소제목에 묶지 않는다', !r['서류'], JSON.stringify(r));
+  const ans = (q, t, quote = '') => N.answerRows(q, N.splitAnswer(t), true, quote);
+  let a = ans('몇 학점까지 들을 수 있어?', '‘가나다 안내’ 공지에서 확인한 내용이에요. [최대] 12학점 [그 밖의 내용] 신청기간: 1. 4.(월) ~ 1. 8.(금)', '최대 12학점\n\n단, 신입생 및 편입생,\n성적우수자는 15학점까지 신청 가능');
+  check('C7 물은 값이 맨 앞에, 예외가 바로 뒤에 온다', a.rows[0].k === '학점' && /^최대 12학점\n단, 신입생 및 편입생, 성적우수자는 15학점까지 신청 가능$/.test(a.rows[0].v), JSON.stringify(a.rows));
+  a = ans('서류는 뭐 내야 해?', '[신청기간] 1월 4일(월) ~ 1월 8일(금) [신청방법] 제출서류 / 참가 신청서 1부 / 성적증명서 1부');
+  check('C7 답 조각 안의 소제목도 항목이 된다', a.rows[0].k === '서류' && a.rows[0].v === '참가 신청서 1부\n성적증명서 1부' && !/신청서/.test(a.rows.find(x => x.k === '기간').v), JSON.stringify(a.rows));
+  a = ans('서류는 뭐 내야 해?', '[신청기간] 1월 4일(월) ~ 1월 8일(금)', '신청기간 : 2027. 1. 4. ~ 1. 8.');
+  check('C7 물은 항목이 없으면 없다고 알린다', a.missing === '서류', JSON.stringify(a));
+  const p = N.roundPeriods([['1차 신청', '2027-01-04', '2027-01-08', null, null], ['2차 신청', '2027-02-01', '2027-02-05', null, null]]);
+  check('C7 회차별 기간을 한 묶음으로', p && p.list.map(x => x.n).join() === '1,2', JSON.stringify(p));
+  check('C7 회차가 하나면 묶지 않는다', N.roundPeriods([['1차 신청', '2027-01-04', '2027-01-08', null, null]]) === null);
+  const A = require('../js/agent.js');
+  const doc = (per, body) => ({ id: 'n1', title: '근로학생 모집', date: '2026-12-15', hb: true, body, per: [Object.assign({ role: 'apply', start: '2026-12-15', end: '2026-12-15', start_time: null, end_time: null, form: 'single', label: '', src: 'body', conf: 'high' }, per)] });
+  const pick = d => { const x = A.statusAt(d, '2026-12-24', '12:00'); return x.state; };
+  const listOnly = pick(doc({ until: '모집 시 마감' })), withBody = pick(doc({ text: '- 2026년 12월 15일 ~ 모집 시 마감' }, '- 2026년 12월 15일 ~ 모집 시 마감'));
+  check("C7 '모집 시 마감'은 발췌를 받기 전과 뒤 모두 마감으로 보지 않는다", listOnly === withBody && listOnly === 'rolling', listOnly + ' ' + withBody);
+}
+
+(async () => {
+  try { c1(); c7(); await screen(); await edges(); } catch (e) { check('시험 실행 중 예외 없음', false, e && e.stack); }
+  done('chat_screen_test');
+  process.exit(process.exitCode || 0);
+})();

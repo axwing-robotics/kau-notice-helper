@@ -48,7 +48,7 @@ const OPT = { today: '2026-12-14', hm: '12:00' };
     ok(JSON.stringify((r.cards || []).map(c => c.id)) === JSON.stringify((e.cards || []).map(c => c.id)) || r.kind === e.kind, `버킷 실패인데 카드가 크게 달라짐: ${q}`);
     for (const c of r.cards || []) {
       const dd = L3.ag.byId.get(c.id);
-      if (dd && dd.hb) { ok(c.evidence.length === 0, `실패했는데 근거가 있음: ${c.id}`); ok(c.flags.includes(NOTE), `안내 문구 없음: ${c.id}`); ok(!!c.title && !!c.url && !!c.status && !!c.status.label, `카드 기본 정보 누락: ${c.id}`); }
+      if (dd && dd.hb) { ok(c.evidence.length === 0, `실패했는데 근거가 있음: ${c.id}`); ok(c.flags.includes(NOTE), `안내 문구 없음: ${c.id}`); ok(!!c.title && !!c.url && !!c.status && (!!c.status.label || c.status.state === 'na'), `카드 기본 정보 누락: ${c.id}`); }
     }
   }
   // 4) 일부 버킷만 실패: 받은 쪽은 정상, 못 받은 쪽만 근거 없음

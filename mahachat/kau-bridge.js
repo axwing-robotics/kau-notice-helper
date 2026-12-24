@@ -2404,7 +2404,10 @@
         /(지금|현재|오늘|금일|내일|익일|모레|글피|이번\s*주말|주말|[월화수목금토일](?:요일|욜)|(?:동계|겨울|하계|여름)?\s*방학|\d{1,2}\s*일|이번\s*주|금주|일주일|다음\s*주|차주|이번\s*달|이달|다음\s*달|내달|\d{1,2}\s*(?:월|\/)\s*\d{1,2}).*(신청|접수|제출|지원|마감|열려|열리는|개최|진행|참여|프로그램|행사|가능|해야)/.test(normQ) &&
         /(공지|일반공지|학사공지|장학|행사공지|프로그램|행사|활동|것|거|전체|전부|다|모두|뭐|있어|있나)/.test(normQ)
       );
-      if (!subjectTokens.length && !asksOpenAll && !/(전화|번호|연락처|직통)/.test(normQ)) {
+      // 글이 올라온 때로 물은 질문('어제 등록된 일반공지 목록')은 주제 낱말이 없어도 무엇을 묻는지 분명하다
+      let asksPostedDay = false;
+      try { const pq = root.KauAgent && root.KauAgent.parseQuery ? root.KauAgent.parseQuery(normQ) : null; asksPostedDay = !!(pq && pq.post && !pq.time); } catch (_) { asksPostedDay = false; }
+      if (!subjectTokens.length && !asksOpenAll && !asksPostedDay && !/(전화|번호|연락처|직통)/.test(normQ)) {
         return {
           kind: 'clarify',
           q: rawQ,
@@ -3137,6 +3140,11 @@
       // 엔진이 공지 밖 정보(식단, 날씨, 시세 등)라고 본 질문은 낱말이 겹치는 공지로 채우지 않는다
       if (r.kind === 'none' && r.noneWhy === 'scope') {
         return Object.assign({}, r, { q: rawQ, asOf: asOf, asOfTime: asOfTime, cards: [], near: [], unknown: [], external: [], trace: Array.isArray(r.trace) ? r.trace : [], contacts: [], rows: [], advisorContacts: [], portalMenus: [] });
+      }
+
+      // 글이 올라온 때로 물은 질문에 그 기간 글이 없으면 '없어요'가 답이다. 낱말이 겹치는 다른 날의 공지로 채우지 않는다
+      if (r.kind === 'list0' && r.intent && r.intent.post && !r.intent.time && r.window) {
+        return Object.assign({}, r, { q: rawQ, kind: 'none', asOf: asOf, asOfTime: asOfTime, cards: [], near: [], unknown: [], external: [], trace: Array.isArray(r.trace) ? r.trace : [], contacts: [], rows: [], advisorContacts: [], portalMenus: [] });
       }
 
       // Contact query: label roles clearly by task domain, separate faculty-HR rows when >5, and eliminate duplicate display

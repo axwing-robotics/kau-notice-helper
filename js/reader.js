@@ -395,7 +395,9 @@
     const tterms = temporalTerms(q).map(flat).filter(w => w.length >= 3);
     // 상태 질문(지금 신청할 수 있어?). '나도 지원할 수 있어? 조건이 뭐야?'처럼 다른 것을 함께 물으면 '지금' 같은 말이 있을 때만 상태 질문으로 본다
     const factF = facets.filter(f => f.key !== 'when' && f.key !== 'how' && f.key !== 'limit' && f.key !== 'result');
-    const statusQ = (P.time === 'open' || R_STATUS_Q.test(q)) && (/지금|현재|아직|오늘|요즘|이제|당장/.test(q) || !factF.length);
+    // 대상이 되는지를 물은 말('수료생도 수강신청 할 수 있어?')은 지금 되는지를 묻는 상태 질문이 아니다. 그 대상이 적힌 줄이 답이다
+    const eligQ = !!(env.A && typeof env.A.asksEligibility === 'function' && env.A.asksEligibility(env.normQ || q));
+    const statusQ = !eligQ && (P.time === 'open' || R_STATUS_Q.test(q)) && (/지금|현재|아직|오늘|요즘|이제|당장/.test(q) || !factF.length);
     // 상 이름으로 쓴 '대상'(대상 상금, 대상은 얼마): 본문에서 찾을 낱말이다
     if (/대상\s*(?:상금|수상|팀|작품)|대상(?:은|이)\s*(?:얼마|몇)/.test(q)) extraAsk.push('대상');
     // 묶음마다 질문에서 그 묶음을 만든 낱말(엔진이 동의어로 묶은 것)
@@ -1448,6 +1450,11 @@
   function sourcePart(d) {
     return { tag: '출처', text: '한국항공대 ' + d.board + (d.dept ? ', ' + d.dept : '') + ', ' + d.date + ' 게시' };
   }
+  // '지금 신청할 수 있는 ‘…’ 공지는 찾지 못했어요'에 넣을 주제 이름. 낱말이 아니라 긴 문장이거나 물음말로 끝나면 넣지 않는다
+  function topicName(raw) {
+    const t = raw.replace(/^(?:게시판\s*)?기준(?:으로)?\s+/, '').trim();
+    return t.length > 20 || /(?:언제|어디|얼마|며칠|어떻게|누가|뭐|무엇|몇\s*[가-힣]{1,2})(?:까지|부터|서|에|야|로)?$/.test(t) ? '' : t;
+  }
   function joinParts(parts) {
     return parts.map(p => (p.tag ? '[' + p.tag + '] ' : '') + p.text).join(' ');
   }
@@ -1777,7 +1784,7 @@
     const dept = an.P && an.P.dept;
     if (dept && !lead.includes(dept)) lead = lead.replace('에 올라온', '에 ' + dept + '에서 올린');
     if (!lead) lead = '찾은 공지는 ' + total + '건이에요.';
-    lead += total > show.length ? ' 최신순으로 먼저 ' + show.length + '건을 보여 드려요.' : /최신순/.test(lead) ? '' : ' 최신순이에요.';
+    lead += total > show.length ? ' 최신순으로 먼저 ' + show.length + '건을 보여 드려요.' : (/최신순/.test(lead) || total < 2) ? '' : ' 최신순이에요.';
     const parts = [{ tag: '', text: lead }];
     const ids = [];
     show.forEach((c, i) => {
@@ -1934,16 +1941,17 @@
           return Object.assign({}, res, { kind: 'found', answer: joinParts(out.parts), answerParts: out.parts, sourceIds: out.ids, cards, near: [], reader: Object.assign({ mode: 'list' }, dbg || {}) });
         }
       } else if (docs.length === 1) only = docs;
-      else env.listZero = { topic: String((raw.intent && raw.intent.topic) || an.P.topic || '').replace(/(?:\s*(?:신청|접수|지원|참가|참여|등록|제출|모집)?\s*(?:돼|되나요?|되니|되는지|됩니까|가능해|가능한가요?|가능한지|가능|할\s*수\s*있[가-힣]*|해도\s*돼|받아|받나요?|하나요?|해요?|중이야|중인가요?|중|가운데서|가운데))+\s*$/, '').trim() };
+      else env.listZero = { topic: topicName(String((raw.intent && raw.intent.topic) || an.P.topic || '').replace(/(?:\s*(?:신청|접수|지원|참가|참여|등록|제출|모집)?\s*(?:돼|되나요?|되니|되는지|됩니까|가능해|가능한가요?|가능한지|가능|할\s*수\s*있[가-힣]*|해도\s*돼|받아|받나요?|하나요?|해요?|중이야|중인가요?|중|가운데서|가운데))+\s*$/, '')) };
     } else if (raw && raw.kind === 'list' && an.P.time && an.P.time !== 'open' && !emptyRange) return keep('목록(다른 시간 조건)');
     // 글이 올라온 때로 좁힌 목록('이번 달에 올라온 장학금 공지', '교무팀에서 지난주에 올린 공지')도 목록이 답이다. 항목(기간, 방법 등)을 함께 물었으면 공지 하나를 읽는다
     else if (raw && raw.kind === 'list' && an.P.post && !an.P.time && !an.facets.length && Array.isArray(raw.cards) && raw.cards.length >= 1 && !emptyRange) {
       let rawL = raw;
       if (raw.more > 0) { try { const r2 = await env.agent.askLazy(env.normQ, { today: env.today, hm: env.hm, listMax: LIST_MAX }); if (r2 && r2.kind === 'list' && Array.isArray(r2.cards) && r2.cards.length >= raw.cards.length) rawL = r2; } catch (_) { rawL = raw; } }
       const docs = rawL.cards.map(c => env.agent.byId.get(c && c.id)).filter(Boolean);
-      if (docs.length >= 2) {
+      // 기간을 정해 물었으면(어제, 12월 4일, 이번 주) 한 건이어도 '그때 올라온 글은 1건'이라고 답한다. 기간 없이 가장 새 글을 물은 것은 전처럼 공지 하나를 읽는다
+      if (docs.length >= 2 || (docs.length === 1 && rawL.window)) {
         const cards = await env.buildCards(docs.slice(0, LIST_MAX), env.normQ);
-        if (cards.length >= 2) {
+        if (cards.length >= Math.min(2, docs.length)) {
           const out = composePosted(env, an, rawL, cards, docs.length + (rawL.more || 0));
           return Object.assign({}, res, { kind: 'found', answer: joinParts(out.parts), answerParts: out.parts, sourceIds: out.ids, cards, near: [], reader: Object.assign({ mode: 'posted' }, dbg || {}) });
         }
@@ -1952,6 +1960,8 @@
     // 0건인 날짜 범위 목록: 날짜 말고 다른 것(방법, 장소, 서류 등)을 물었을 때만 공지 하나를 찾아 답한다
     const factAsked = an.facets.some(f => f.key !== 'when' && f.key !== 'limit');
     if (emptyRange && !factAsked && !/방학/.test(env.rawQ)) return keep('날짜 범위 목록 0건');
+    // 글이 올라온 때로 물은 질문에 그 기간 글이 없으면 '없어요'가 답이다. 남은 낱말('등록된'의 '등록')로 다른 날의 공지를 골라 답하지 않는다
+    if (raw && raw.kind === 'list0' && an.P.post && !an.P.time && raw.window && !factAsked) return keep('게시일 목록 0건');
 
     // 2) 공지 하나를 골라 읽는다
     if (!an.groups.length && !only) return keep('주제 낱말 없음');

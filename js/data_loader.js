@@ -24,7 +24,7 @@
   const kwLine = kw => {
     if (!kw || !kw.length) return '';
     let s = kw.map(t => Array.from(t).join(FEFF)).join('|');
-    while (s.length < 12) s += '|';
+    while (s.length < 14) s += '|'; // 근거를 만들 때 짧은 줄(12자까지)을 앞뒤 줄과 잇는 규칙에 걸리지 않게 채운다
     return s;
   };
 
