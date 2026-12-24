@@ -103,6 +103,7 @@
     { re: /조기\s*졸업/g, norm: '조기졸업' },
     { re: /창업\s*동아리/g, norm: '창업동아리' },
     { re: /중복\s*지원/g, norm: '중복지원' },
+    { re: /(?<![가-힣])학식(?![가-힣]*(?:과\s*덕망|자))|(?:구내|학내|학교)\s*식당/g, norm: '교내 식당' },
   ];
 
   /* Fine-grained synonym groups so distinct academic systems (e.g. 조기졸업 vs 졸업인증, 재수강 vs 재입학, 마일리지 vs 일반장학) never cannibalize each other */
@@ -209,7 +210,7 @@
     { re: /전과/, terms: ['전과신청', '다전공 및 전과'] },
     { re: /복수전공|부전공|복전|부전|다전공/, terms: ['복수전공신청', '부전공신청', '다전공 및 전과'] },
     { re: /조기졸업/, terms: ['조기졸업'] },
-    { re: /졸업|졸업인증|졸업요건|졸업기준|space/i, terms: ['졸업 인증', '졸업 개요'] },
+    { re: /졸업(?!(?:\s*예정)?\s*증명)|space/i, terms: ['졸업 인증', '졸업 개요'] },
     { re: /장학|학자금|대출|국장|근로장학|국가근로|중복지원/, terms: ['교내장학금', '교외장학금', '장학/대출공지'] },
     { re: /어학연수|교환학생|국제교류/, terms: ['국제교류학부'] },
     { re: /증명서|발급|성적증명|재학증명/, terms: ['각종 증명서 발급'] },
@@ -3512,7 +3513,7 @@
       // '얼마나 들을 수 있어'는 학점 한도를 묻는 말로, '몇 건 있어'는 무엇이 있는지 묻는 말로 읽는다
       // 글이 올라온 날을 날짜로 적은 말('9월 1일 날짜로 올라온')은 조건이다. 바꾼 꼴로 넘겨 그 말이 묻는 항목(날짜)으로 읽히지 않게 한다
       const rawQ = contactAskForm(canonicalPostMonth(countAskForm(creditAmountForm(String(queryText == null ? '' : queryText).trim()))));
-      const out = await RD.refine(res, {
+      const env = {
         agent: loadedCtx.agent,
         A: root.KauAgent,
         KS: root.KauSearch,
@@ -3530,7 +3531,9 @@
         fullBody: !slimBucketHelper,                                   // 공개용 자료는 본문이 발췌뿐이라 '본문에 없다'는 판단을 하지 않는다
         kwOf: (slimBucketHelper && slimBucketHelper.kwOf) ? function (d) { return slimBucketHelper.kwOf.get(d.id) || ''; } : null,
         buildCards: function (docs, q) { return hydrateDocsAndBuildCards(docs, today, hm, q); },
-      });
+      };
+      const out = await RD.refine(res, Object.assign({}, env));
+      const readPinned = function (d, q) { return RD.refine(res, Object.assign({}, env, { rawQ: q, askQ: q, normQ: q, raw: null, via: '', pin: d.id })); };
       // 답 계층이 답을 다시 썼으면 담당 부서 연락처도 그 답이 보여 주는 공지에 맞춘다(처음 고른 공지의 부서가 남지 않게)
       if (out && out !== res && res.kind !== 'contact' && Array.isArray(out.cards)) {
         const nq = trace.normQ || normalizeColloquialQuery(rawQ);
@@ -3541,7 +3544,8 @@
           else if (Array.isArray(res.advisorContacts) && res.advisorContacts.length && idsOf(out.cards) !== idsOf(res.cards)) out.advisorContacts = matchAdvisorContacts({ q: nq, cards: out.cards });
         } catch (e2) { /* 처음 값을 둔다 */ }
       }
-      return calendarAnswer(out || res, rawQ, trace.normQ || normalizeColloquialQuery(rawQ), today, trace.via || '') || out || res;
+      const nq = trace.normQ || normalizeColloquialQuery(rawQ);
+      return calendarAnswer(out || res, rawQ, nq, today, trace.via || '') || (await standingAnswer(out || res, rawQ, nq, today, trace.via || '', readPinned)) || out || res;
     } catch (e) {
       return res;
     }
@@ -3567,6 +3571,113 @@
       unpostedTarget: null, allClosedOnly: false, clarifyChoices: undefined, noneWhy: undefined, groundMiss: undefined,
       advisorContacts: got.notices.length ? contactsForNotice(normQ, got.notices[0]) : [],
       reader: { mode: 'calendar', key: got.key },
+    });
+  }
+
+  /* 증명서 떼기, 시설 빌리기, 도서관 여닫는 시간처럼 늘 쓰는 안내는 공지가 아니라 홈페이지 메뉴에 있다.
+   * 물은 것을 제목에 단 요즘 공지로 이미 답했으면 null을 돌려준다. 다른 일을 다룬 글이나 오래된 글로 답하지 않고 그 메뉴를 알려 준다. */
+  const R_FACILITY = '(?:(?<!(?:온라인|사이버|인터넷|버추얼)\\s*)강의실|세미나실|대강당|비전홀|투데이아트홀|운동장|풋살장|농구장|테니스장|(?:교내|학교)\\s*시설)';
+  const R_DINING = '(?:(?<![가-힣])학식|(?:학생|교내|구내|학내|학교|교직원)\\s*식당|(?:스카이|[Ss][Kk][Yy])\\s*(?:클럽|[Cc][Ll][Uu][Bb])|분식\\s*코너)';
+  const DINING = { menu: '교내식단표', read: '교내 식당 운영시간', place: /식당/, title: /운영|휴무|휴업|미운영/, when: /방학|동계|하계|여름|겨울|연휴|추석|설날|명절|시험|개교기념일|\d\s*월|지난|작년|언제부터|다시/ };
+  const STANDING_ASKS = [
+    Object.assign({
+      ask: new RegExp(R_DINING + '[^.?!]{0,10}(?:메뉴|식단|반찬|가격|얼마|뭐\\s*(?:야|지|나|먹|있)|뭔|뭘)|식단표|(?:오늘|내일|이번\\s*주)\\s*(?:점심|저녁|아침|급식)?\\s*(?:식단|메뉴)|(?:오늘|내일)\\s*(?:점심|저녁|급식)\\s*(?:은|는)?\\s*(?:뭐|알려|$|[?？])'),
+      only: true,
+      tail: ['식단', '그날의 식단은 홈페이지 ‘교내식단표’에서 볼 수 있어요.'],
+      text: '그날의 식단은 홈페이지 ‘교내식단표’에서 볼 수 있어요.',
+    }, DINING),
+    Object.assign({
+      ask: new RegExp(R_DINING + '(?:은|는|이|가|도|을|를)?\\s*(?:(?:지금|오늘|내일|방학|주말|몇|언제|영업|운영|이용|문|시간|해|하나|하니|열|여나|닫|어디)|$|[?？!.])|(?:방학|주말|겨울|여름)[^.?!]{0,8}' + R_DINING),
+      tail: ['식단', '그날의 식단은 홈페이지 ‘교내식단표’에서 볼 수 있어요.'],
+      text: '지금 식당 운영 시간을 알린 공지는 없어요. 홈페이지 ‘교내식단표’에서 확인해 주세요.',
+    }, DINING),
+    {
+      ask: /(?:도서관|열람실|학술정보관)[^.?!]{0,8}(?:몇\s*시|(?:이용|운영|개관|개방)\s*시간|언제까지\s*(?:열|여|해|하)|언제\s*(?:열|여|닫)|문\s*(?:열|여|닫))/,
+      menu: '학술정보관(도서관)',
+      place: /도서관|열람실|학술정보관/,
+      when: /언제까지[^.?!]{0,8}닫|휴관|폐쇄|공사|방학|시험|연휴|추석|설날|\d\s*월|지난|다시/,
+      title: /(?:이용|운영|개관|개방)\s*시간|휴관|폐쇄|폐관|휴실/,
+      text: '지금 도서관 여닫는 시간을 알린 공지는 없어요. 홈페이지 ‘학술정보관(도서관)’에서 이용 시간을 확인해 주세요.',
+    },
+    {
+      ask: new RegExp(R_FACILITY + '(?:을|를|은|는|도)?\\s*(?:대여|대관|빌리|빌려|빌릴|예약|사용\\s*신청|이용\\s*신청)|시설\\s*(?:대여|대관|예약|사용\\s*신청|이용\\s*신청)'),
+      menu: '교내 시설 이용 신청',
+      title: new RegExp(R_FACILITY + '.*(?:대여|대관|예약|신청)'),
+      text: '강의실 같은 교내 시설을 빌리는 방법은 홈페이지 ‘교내 시설 이용 신청’ 메뉴에 안내돼 있어요.',
+    },
+    {
+      ask: /(?<!(?:가족\s*관계|소득|주민|봉사|자격|인감|사업자|혼인|납세|건강|장애인|수급자|보험|경력)[가-힣]*\s*)증명서(?:를|을|은|는)?\s*(?:발급|출력|떼|뽑|받|어디서|어떻게|$|[?？])/,
+      menu: '각종 증명서 발급',
+      title: /증명서/,
+      text: '증명서 떼는 방법은 홈페이지 ‘각종 증명서 발급’ 메뉴에 안내돼 있어요.',
+    },
+  ];
+  /* 식당 운영 공지에서 어디가 열고 어디가 쉬는지 적은 줄('학생회관 분식코너 : 미운영', 'Sky Club : 운영 (11:30 ~ 13:30)')을 한 항목으로 모아 앞에 둔다 */
+  function withOpenRows(r, d, tail) {
+    const parts = r && Array.isArray(r.answerParts) ? r.answerParts : [];
+    let items = [];
+    try { items = root.KauReader.parseBody(d, null).items; } catch (e) { items = []; }
+    const rows = items.filter(function (it) { return it.label && it.label.length <= 30 && /^(?:미운영|운영|정상\s*운영|휴무|휴업|폐쇄)(?![가-힣])/.test(it.value || ''); });
+    if (!parts.length || (!tail && rows.length < 2)) return r;
+    const labels = rows.length < 2 ? [] : rows.map(function (it) { return it.label; });
+    const rest = parts.slice(1).filter(function (p) { return labels.indexOf(p.tag) < 0; }).map(function (p) {
+      return !labels.length || p.tag !== '그 밖의 내용' ? p
+        : { tag: p.tag, text: p.text.split(' / ').filter(function (t) { return !/ \| /.test(t) && !labels.some(function (l) { return t.indexOf(l) === 0; }); }).join(' / ') };
+    }).filter(function (p) { return p.text; });
+    const out = [parts[0]].concat(tail ? [tail] : [], labels.length ? [{ tag: '운영 여부', text: rows.map(function (it) { return it.label + ': ' + it.value; }).join(' / ') }] : [], rest);
+    return Object.assign({}, r, { answerParts: out, answer: out.map(function (x) { return x.tag ? '[' + x.tag + '] ' + x.text : x.text; }).join(' ') });
+  }
+  async function standingAnswer(res, rawQ, normQ, today, via, readPinned) {
+    const menus = loadedCtx && loadedCtx.DATA && loadedCtx.DATA.menus;
+    if (!Array.isArray(menus) || via === 'followup' || res.kind === 'external_univ') return null;
+    const s = STANDING_ASKS.find(function (x) { return x.ask.test(rawQ); });
+    const m = s && menus.find(function (x) { return x && x.title === s.menu && SAFE_KAU_URL_RE.test(x.url || ''); });
+    if (!m) return null;
+    const flat = function (t) { return String(t || '').replace(/[^가-힣a-zA-Z0-9]/g, ''); };
+    const id = res.reader && res.reader.mode === 'single' && Array.isArray(res.sourceIds) ? res.sourceIds[0] : '';
+    const d = id && loadedCtx.agent.byId.get(id);
+    if (d && s.place && (/20\d{2}/.test(rawQ) || flat(rawQ).includes(flat(d.title)))) return null;   // 연도를 적었거나 공지 제목을 옮겨 물었으면 그 글이 답이다
+    // 지금 걸려 있거나 곧 시작할 휴관, 시간 변경 공지가 있으면 그것부터 알려 준다
+    const near = !s.place ? [] : loadedCtx.agent.docs.filter(function (x) {
+      return x && x.date && x.date <= today && (Date.parse(today) - Date.parse(x.date)) / 864e5 <= 400 && s.place.test(x.title || '') && s.title.test(x.title || '')
+        && (x.per || []).some(function (p) { return p && p.start && (p.end || p.start) >= today; });
+    }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    // 여닫는 곳의 안내는 그 기간이 지나면 쓰지 않는다('학식 운영시간'에 지난 방학의 운영 안내). 방학, 연휴처럼 때를 짚어 물은 말은 그 글을 그대로 둔다
+    const over = !!(d && s.place && (d.per || []).length && !(s.when && s.when.test(rawQ)) && d.per.every(function (p) { return p && (p.end || p.start) && (p.end || p.start) < today; }));
+    if (d && !s.only && !over && s.title.test(d.title || '') && (!s.place || s.place.test(d.title || ''))) {
+      const full = (rawQ.match(/[가-힣]{3,}증명서/) || [''])[0];                       // '교육비납입증명서'처럼 이름을 다 적어 물은 것은 그 이름을 단 글이 답이다
+      if ((Date.parse(today) - Date.parse(d.date)) / 864e5 <= 400 || (full && flat(d.title).includes(full))) return s.read ? withOpenRows(res, d) : null;
+    }
+    const contacts = matchAdvisorContacts({ q: normQ, cards: [] });
+    if (near.length && s.read && readPinned) {
+      const of = function (r) { return r && r.kind === 'found' && r.sourceIds && r.sourceIds[0] === near[0].id && r.reader && r.reader.mode === 'single' ? r : null; };
+      const r = (s.only ? null : of(await readPinned(near[0], normQ))) || of(await readPinned(near[0], s.read));   // 물은 말 그대로 읽고, 안 되면 정한 말로 읽는다
+      // 식단은 홈페이지에 있고, 지금 어디가 여는지는 공지에 있다
+      if (r) return Object.assign(withOpenRows(r, near[0], s.only ? { tag: s.tail[0], text: s.tail[1] + ' ' + m.url } : null), { advisorContacts: contacts }, s.only ? { cards: r.cards.slice(0, 1).concat(buildMenuCardObject(m)) } : {});
+    }
+    if (near.length) {
+      const c = (await hydrateDocsAndBuildCards(near.slice(0, 1), today, currentHm, normQ))[0];
+      const A = root.KauAgent;
+      const p = near[0].per.find(function (x) { return x && x.start && (x.end || x.start) >= today; });
+      if (c && A) {
+        const parts = [
+          { tag: '', text: A.fmt(today, today) + ' 기준, ‘' + c.title + '’ 공지가 있어요.' },
+          { tag: String(p.label || '기간').replace(/[\s:：]+$/, ''), text: A.periodText(p, today) },
+          s.tail ? { tag: s.tail[0], text: s.tail[1] + ' ' + m.url } : { tag: '이용 시간', text: '평소 이용 시간은 홈페이지 ‘' + m.title + '’에서 확인해 주세요. ' + m.url },
+        ];
+        return Object.assign({}, res, {
+          kind: 'found', answer: parts.map(function (x) { return x.tag ? '[' + x.tag + '] ' + x.text : x.text; }).join(' '), answerParts: parts, cards: [c, buildMenuCardObject(m)], sourceIds: [c.id],
+          near: [], unknown: [], external: [], unpostedTarget: null, allClosedOnly: false, clarifyChoices: undefined, noneWhy: undefined, groundMiss: undefined,
+          advisorContacts: contacts, reader: { mode: 'single', id: c.id },
+        });
+      }
+    }
+    const c0 = contacts[0], tel = c0 && c0.phone && c0.phone !== '02-300-0114' ? String(c0.displayDept || c0.dept).trim() + ' ' + c0.phone : '';
+    const told = [{ tag: '', text: s.text }].concat(tel ? [{ tag: '문의', text: tel }] : []);
+    return Object.assign({}, res, {
+      kind: 'found', answer: s.text + (tel ? ' [문의] ' + tel : ''), answerParts: told, page: { title: m.title, url: m.url, path: m.path || '' }, cards: [buildMenuCardObject(m)], sourceIds: [],
+      near: [], unknown: [], external: [], unpostedTarget: null, allClosedOnly: false, clarifyChoices: undefined, noneWhy: undefined, groundMiss: undefined,
+      advisorContacts: contacts, reader: { mode: 'menu', menu: m.title },
     });
   }
 

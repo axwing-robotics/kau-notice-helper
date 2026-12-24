@@ -687,8 +687,8 @@ function answerRows(q, parts, one, quote, title = '') {
       loose.push(...text.split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-))(?=\S)/));
       continue;
     }
-    if (tag === '확인 안 됨') {
-      head.unshift(text); // 못 찾았다는 말은 가까운 공지의 내용보다 먼저 보인다
+    if (/^(?:확인 안 됨|공지 아직 없음|다른 회차|오래된 공지)$/.test(tag)) {
+      head.unshift(text); // 못 찾았다거나 아직 올라오지 않았다는 말은 가까운 공지의 내용보다 먼저 보인다
       continue;
     }
     if (!tag) {

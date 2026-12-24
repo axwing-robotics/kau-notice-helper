@@ -571,6 +571,10 @@ def pick_lines(d, cands, budget, values, first, today=""):
         for t in (BULLET_HEAD.sub("", x).strip() for x in body.split("\n")):
             if 5 < len(t) <= 110 and FACT_RE.search(t):
                 add(t)
+        # 숫자가 없어도 '학생회관 학생식당 : 미운영'처럼 이름과 짧은 값으로 적은 줄은 답이 된다
+        for t in (BULLET_HEAD.sub("", x).strip() for x in body.split("\n")):
+            if PAIR_LINE.match(t) and not PAIR_SKIP.match(t):
+                add(t)
     rest, later = later, None
     for t, p in rest:
         add(t, pos=p)
@@ -584,6 +588,12 @@ def pick_lines(d, cands, budget, values, first, today=""):
             out.append("")
         out.append(row[1])
     return "\n".join(out), org
+
+
+PAIR_LINE = re.compile(r"^[가-힣A-Za-z][^:：|]{1,27}[:：]\s*[^\s:：][^:：|]{0,39}$")
+PAIR_SKIP = re.compile(r"^(?:목\s*적|취\s*지|배\s*경|붙\s*임|첨\s*부|별\s*첨|https?|참\s*고|비\s*고|기\s*타|(?:이\s*)?메\s*일|e-?mail|mail|연\s*락\s*처|전\s*화|휴\s*대|핸드폰|tel|담\s*당|성\s*명|이\s*름|pw|id|비밀\s*번호|아이디)|.*\[(?:메일|전화|휴대폰|번호)\]\s*$"
+                       r"|[^:：]*(?:id|pw|아이디|비밀\s*번호|암호|인증\s*키)\s*[:：]"
+                       r"|[^:：]+[:：]\s*(?:(?:총\s*)?\d+\s*(?:종|부|건|가지|매)|\[?\s*(?:붙임|첨부|별첨|별도|추후|하단|아래|상기|상세).*)$", re.I)   # 몇 종인지만 적었거나 다른 곳을 보라고만 한 줄은 답이 되지 않는다
 
 
 def quarter_key(d, board_code):

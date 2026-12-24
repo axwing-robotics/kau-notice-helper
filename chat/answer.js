@@ -211,7 +211,7 @@ const fieldParts = (d, n) =>
     .map(r => ({ tag: r.name, text: r.v }));
 
 /* ───────── 질문 가르기 ─────────
- * 회차, 계절학기, 학식, 학과 사무실, 제목 찾기처럼 답의 꼴이 정해진 질문은 자료에서 바로 찾는다. 나머지는 작업자의 검색 코드로 보낸다 */
+ * 회차, 계절학기, 학과 사무실, 제목 찾기처럼 답의 꼴이 정해진 질문은 자료에서 바로 찾는다. 나머지는 작업자의 검색 코드로 보낸다 */
 function roundSearch(q) {
   const text = alias(q),
     num = text.match(/([0-9]+)차/);
@@ -292,11 +292,6 @@ function routed(q) {
     .sort((a, b) => b.title.length - a.title.length)
     .find(m => term.includes(clean(m.title)));
   if (
-    /(?:^|오늘|내일|학교|내일은|오늘은|점심|저녁|아침|교내)(?:학식|학생식당|교내식단|학내식당|구내식당|식단표)/.test(term) &&
-    !/(장학|근로|아르바이트|신청|공사|공모전|운영시간|채용|천원|아침밥|방학|동계|하계|변경)/.test(term)
-  )
-    return { mode: 'food', ids: [], menu: directory.find(x => x.title.includes('식단')) };
-  if (
     /사무실|행정실|전화|연락처|전화번호|홈페이지|학과번호|학부번호/.test(term) &&
     (school || /학과|학부/.test(term)) &&
     !/제출|서류|과목|휴학|복학/.test(term)
@@ -327,7 +322,9 @@ function routed(q) {
     .trim();
   if (keyword.length < 2 || keyword.length > 36) return null;
   const ids = filtered(archive, keyword).sort(byActive);
-  return ids.length ? { mode: 'list', keyword, ids } : null;
+  // 두 해 넘게 지난 글뿐이면 목록으로 늘어놓지 않고 답 코드에 맡긴다(홈페이지 메뉴를 알려 주거나 오래된 글이라고 알린다)
+  const recent = ids.some(j => (Date.parse(today) - Date.parse(docAt(j).date)) / 864e5 <= 730);
+  return recent ? { mode: 'list', keyword, ids } : null;
 }
 
 /* ───────── 답 그리기 ───────── */
@@ -365,6 +362,12 @@ const NOW_ASKED = /지금|현재|아직|이미|오늘/;
 const CAN_ASKED = /(?:수\s?있|가능|돼|되나|되니|될까|열려|끝났|마감됐)[^?？]{0,6}[?？\s]*$/;
 const STATUS_LINE =
   /^\d+월 \d+일\(.\) 기준, ‘[^’]+’(?: 공지)?는 (?:지금 신청할 수 있어요|오늘이 마감일이고 아직 신청할 수 있어요|상시 접수 중이에요|아직 신청 기간 전이에요|신청이 마감됐어요)\.$/;
+/** 물은 말('성적')을 이름에 단 날짜 줄이 이미 있으면 회차별 기간을 앞에 세우지 않는다 */
+const namedDay = (q, rows, name) =>
+  (q.match(/[가-힣]{2,}/g) || [])
+    .map(w => w.replace(/(?:은|는|이|가|을|를|도|의)$/, ''))
+    .filter(w => w.length > 1 && !/^(?:신청|접수|모집|등록|기간|기한|일정|날짜|마감|언제|며칠|까지|알려)/.test(w) && !name.includes(w))
+    .some(w => rows.slice(0, 2).some(r => (r.k === '기간' || r.k === '일시') && (r.name || '').includes(w) && /\d/.test(r.v)));
 /** 물은 항목을 먼저 펼쳐 보여 주고 나머지는 접어 둔다. 상태는 기간 줄에 있으므로 같은 말을 문장으로 되풀이하지 않는다 */
 function answerHtml(q, parts, one, quote, d) {
   const got = answerRows(q, parts, one, quote, d?.title || '');
@@ -381,7 +384,7 @@ function answerHtml(q, parts, one, quote, d) {
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i].name && /회차|\d차/.test(rows[i].name)) rows.splice(i, 1);
       rows.unshift({ k: '기간', name: hit.n + hit.unit + ' ' + rounds.name, v: roundText(hit) + ' (' + s + ')' });
       asked++;
-    } else if (/언제|기간|기한|마감|날짜|일정|며칠|까지/.test(q)) {
+    } else if (/언제|기간|기한|마감|날짜|일정|며칠|까지/.test(q) && !namedDay(q, rows, rounds.name)) {
       const at = rows.findIndex(r => r.k === '기간') + 1;
       rows.splice(at, 0, { k: '기간', name: rounds.name, v: roundLines(rounds) });
       asked++;
@@ -467,16 +470,6 @@ function searchResult(r) {
       (ids.length ? results(ids, 8) : emptyBox('현재 신청할 수 있는 행사가 없어요.', r.later.length ? '예정된 행사는 아래에서 확인하세요.' : '')) +
         results(r.later, 4),
     );
-  if (r.mode === 'food')
-    return out(
-      title('교내 식단표') +
-        sub(
-          /몇\s?시|시간|가격|얼마|천\s?원|아침밥|조식|휴무/.test(r.q)
-            ? '운영 시간과 가격은 학교 식단표 페이지의 식당 안내에서 확인하세요.'
-            : '오늘 메뉴는 공지로 확인할 수 없어요. 학교 식단표에서 날짜를 확인하세요.',
-        ) +
-        aLink(r.menu?.url, '학교 식단표 열기' + ic('open'), 'primary'),
-    );
   if (r.mode === 'office') {
     const o = r.office,
       href = o?.url || r.school?.url;
@@ -524,7 +517,7 @@ function searchResult(r) {
         (rows.length ? '<div class="digest">' + facts(rows.map(p => [esc(p.tag), day(p.text)])) + '</div>' : '') +
         tips.map(p => sub(inlineText(p.text))).join('') +
         (one ? `<div class="roundref">${srcBtn(j, '같은 날짜가 적힌 공지')}</div>` : '') +
-        aLink(r.page.url, '학교 학사일정 열기' + ic('open', 17), 'primary'),
+        aLink(r.page.url, (r.page.title === '학사일정' ? '학교 학사일정 열기' : '홈페이지에서 보기') + ic('open', 17), 'primary'),
     );
   }
   let parts = r.parts?.length ? r.parts : splitAnswer(r.answer) || [];
