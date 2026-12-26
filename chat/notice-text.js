@@ -456,6 +456,11 @@ function splitAnswer(s) {
   push(s.length);
   return out.length > 1 || tag ? out : null;
 }
+const WHERE_DESK = /신청|접수|제출|지원|응모|등록|확인|조회|발급|문의|연락|납부|결제|입금|예약|다운|출력|들어|접속/;
+const WHERE_ORG = /(?:주최|주관|담당|부서|기관|소속|학과|학부|업체|회사|기업|단체|팀|센터|처)(?:하는|한)?\s*(?:곳|데)?(?:이|가|은|는)?\s*어디/;
+const MONEY_NOUN =
+  /금액|비용|요금|가격|수강료|참가비|응시료|등록비|등록금|회비|상금|지원금|장학금|혜택|돈|[가-힣]료(?![가-힣])|얼마(?:나|를|씩|쯤)?\s*(?:내|받|주|줘|들어|드는)/;
+const NOT_MONEY = /학점|평점|성적|점수|기간|기한|인원|정원|시간|며칠|동안|오래|걸리|걸려|지나|이상|이하|까지|부터|분량|횟수|몇/;
 // 질문이 묻는 항목
 const ASKED = [
   ['문의', /문의|전화|연락처|연락할|담당|메일/],
@@ -797,13 +802,15 @@ function answerRows(q, parts, one, quote, title = '') {
   const days = daysIn(q);
   if (!want.length && days.length) want.push('기간'); // '12월 9일에 나온다던데 그대로야?'
   if (want.includes('제출처') && !want.includes('방법')) want.push('방법');
-  // '어디서 신청해?'는 신청하는 곳을 물은 것이지 행사 장소를 물은 것이 아니다
-  if (
-    want.includes('장소') &&
-    (want.includes('제출처') || /어디(?:에서?|로|서)?[\s,]*(?:신청|접수|확인|조회|들어|접속|발급)/.test(q)) &&
-    !/장소|위치/.test(q)
-  )
+  // '어디서 신청해?', '신청은 어디서 해?'는 신청하는 곳을, '주최 기관이 어디야?'는 기관을 물은 것이지 행사 장소를 물은 것이 아니다.
+  // 무엇을 물었는지 확실하지 않으면 물은 항목으로 치지 않는다(맞는 답 위에 '장소는 찾지 못했어요'를 붙이지 않는다)
+  if (want.includes('장소') && !/장소|위치/.test(q) && (want.includes('제출처') || WHERE_DESK.test(q) || WHERE_ORG.test(q))) {
     want.splice(want.indexOf('장소'), 1);
+    if (WHERE_DESK.test(q) && !WHERE_ORG.test(q) && !want.includes('방법')) want.push('방법');
+  }
+  // '얼마나 걸려', '성적이 얼마 이상'의 '얼마'는 돈을 물은 것이 아니다
+  if (!MONEY_NOUN.test(q) && /얼마/.test(q) && NOT_MONEY.test(q))
+    for (const k of ['혜택', '비용']) if (want.includes(k)) want.splice(want.indexOf(k), 1);
   const asksTime = want.some(k => SAME[k] === '때');
   // '[최대] 18학점'처럼 이름만으로는 항목을 알 수 없는 조각은 값의 꼴로 알아본다. 물은 값이 맨 앞에 온다
   for (const [k, name, re] of VALUE_KIND)
