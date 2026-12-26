@@ -167,7 +167,7 @@ function s5() {
   check('S5 data_loader.js: 읽는 파일은 모두 .json 자료(고정 이름 또는 bodies/ 버킷)', dlCalls.length >= 5 && dlCalls.every(f => /^[a-z_]+\.json$|^bodies\/$/.test(f)), dlCalls.join(' | '));
   check('S5 data_loader.js: 외부 주소(http) 문자열 없음', !/https?:\/\//.test(dl), '');
   const agentFetch = /fetch\(/.test(files['agent.js']) || /fetch\(/.test(files['engine_v3.js']);
-  check('S5 agent.js·engine_v3.js: 네트워크 호출 없음(질문이 밖으로 나가지 않는다)', !agentFetch);
+  check('S5 agent.js·engine_v3.js: 네트워크 호출 없음(검색 코드는 스스로 밖으로 요청하지 않는다)', !agentFetch);
 }
 
 // ───────────────────────── S6 첫 주소 넘김 쪽지 ─────────────────────────

@@ -1,5 +1,5 @@
 /* 공지 자료와 검색을 맡는 작업자(웹 워커).
- * 화면이 멈추지 않도록 자료 읽기, 신청 상태 계산, 질문 답 찾기를 여기서 한다. 질문은 이 기기 밖으로 나가지 않는다.
+ * 화면이 멈추지 않도록 자료 읽기, 신청 상태 계산, 질문 답 찾기를 여기서 한다. 질문은 팀 서버에 먼저 묻고, 답을 못 받으면 이 기기에서 찾는다.
  *
  * 화면 → 작업자  { id, type, ... }      작업자 → 화면  { id, out } 또는 { id, error }
  *   open   자료를 처음 읽거나 새 자료로 바꾼다
@@ -129,7 +129,43 @@ async function docs({ ids }) {
   });
 }
 
-async function ask({ q, prev, date, hm }) {
+/* 팀 서버에 묻는다. 서버는 공지 본문 전체를 읽고 답하므로 화면이 가진 발췌에 없는 값(장소, 제출 방법, 단서)도 찾는다.
+ * 질문은 주소가 아니라 본문에 실어 보낸다. 답을 못 받으면 null을 돌려주고, 그때는 이 기기에서 발췌로 답한다. 한 번 실패하면 1분 동안은 묻지 않는다 */
+const SERVER_WAIT_MS = 6000,
+  SERVER_REST_MS = 60000;
+let serverRestUntil = 0;
+async function askServer({ q, prev, date, hm, api, fixed }) {
+  if (!api || Date.now() < serverRestUntil) return null;
+  const stop = typeof AbortController === 'function' ? new AbortController() : null,
+    timer = stop && setTimeout(() => stop.abort(), SERVER_WAIT_MS);
+  try {
+    const body = { question: q, screen: 1, ...(prev ? { prev } : {}), ...(fixed ? { as_of: date, time: hm } : {}) };
+    const r = await fetch(api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal: stop?.signal,
+    });
+    if (!r.ok) throw new Error('서버 응답 ' + r.status);
+    const s = (await r.json())?.screen;
+    if (!s || typeof s.answer !== 'string' || !Array.isArray(s.ids)) throw new Error('서버 응답 모양');
+    return s;
+  } catch {
+    serverRestUntil = Date.now() + SERVER_REST_MS;
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function ask({ q, prev, date, hm, api, fixed }) {
+  const s = await askServer({ q, prev, date, hm, api, fixed });
+  if (s) {
+    const ids = s.ids.filter(id => store.bucketOf.has(id));
+    previous = [];
+    return { ids, answer: s.answer, parts: s.parts, kind: s.kind, page: s.page, docs: await docs({ ids: ids.slice(0, 2) }), server: true };
+  }
   const agent = KauLab.getAgent();
   const opt = { today: date, hm };
   const before = prev && (previous.find(c => c.id === prev) || agent.byId.get(prev));

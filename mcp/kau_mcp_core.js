@@ -464,8 +464,16 @@ async function answerQuestion(args) {
     }
   }
   const st = await stateAsOf(st0, asOf.date);
-  const r = await st.KL.ask(q, { today: asOf.date, hm: asOf.hm });
+  const opt = { today: asOf.date, hm: asOf.hm };
+  // 대화 화면이 읽고 있던 공지 번호를 함께 보내면, 그 공지에 이어 묻는 말인지 화면과 같은 규칙으로 본다
+  const before = /^n\d{1,9}$/.test(String((args && args.prev) || '')) && st.agent && st.agent.byId ? st.agent.byId.get(String(args.prev)) : null;
+  if (before && st.KL.isFollowUp && st.KL.isFollowUp(q, before)) Object.assign(opt, { prev: { id: before.id }, prevCard: before, prevCards: [before] });
+  const r = await st.KL.ask(q, opt);
   let answer = stripFeff((r && r.answer) || '');
+  // 대화 화면에 그릴 것: 답 글, 답의 조각, 근거 공지 번호(메뉴 카드는 뺀다). 화면이 제 자료로 찾을 때 돌려받는 것과 같은 모양이다
+  let shown = ((r && r.cards) || []).filter(c => c && c.id && c.kind !== 'menu');
+  if (r && Array.isArray(r.sourceIds) && r.sourceIds.length) shown = shown.filter(c => r.sourceIds.includes(c.id));
+  const screen = { answer, parts: (r && r.answerParts) || null, ids: shown.slice(0, 12).map(c => c.id), kind: String((r && r.kind) || ''), page: (r && r.page) || null };
   const details = pickSources(r, answer, st.agent && st.agent.byId);
   // 화면은 '가까운 공지'를 카드로 따로 보여 주지만 API는 출처를 비운다. 출처 없이 가까운 공지를 보여 준다고 말하지 않게 한다
   if (!details.length && NO_SOURCE_KINDS.includes(String(r && r.kind))) answer = answer.replace('똑같은 공지는 못 찾았고, 가까운 공지를 보여 드려요.', NONE_TEXT);
@@ -477,6 +485,7 @@ async function answerQuestion(args) {
     source_details: details,                   // 제목과 종류가 붙은 목록(detail=1일 때만 내보낸다)
     kind: String((r && r.kind) || ''),
     as_of: asOf.date + ' ' + asOf.hm + ' KST',
+    screen,                                    // 대화 화면용(screen=1일 때만 내보낸다)
   };
 }
 

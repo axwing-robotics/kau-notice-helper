@@ -262,7 +262,7 @@ async function answerAsk(fields) {
   let out = null;
   for (let attempt = 0; attempt < 2 && !out; attempt++) {
     try {
-      out = await core.answerQuestion({ question, as_of: fields.as_of, time: fields.time });
+      out = await core.answerQuestion({ question, as_of: fields.as_of, time: fields.time, prev: fields.prev });
     } catch (e) {
       if (e && e.code === 'EMPTY_QUESTION') return { status: 400, body: { error: 'question이 비어 있습니다. ' + ASK_USAGE } };
     }
@@ -270,6 +270,7 @@ async function answerAsk(fields) {
   if (!out) return { status: 500, body: { error: '답을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.' } };
   const body = { answer: out.answer, sources: out.sources, gen_time: out.gen_time };
   if (askTruthy(fields.detail)) Object.assign(body, { source_details: out.source_details, kind: out.kind, as_of: out.as_of });
+  if (askTruthy(fields.screen)) body.screen = out.screen;   // 대화 화면이 그릴 조각
   return { status: 200, body };
 }
 

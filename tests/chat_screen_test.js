@@ -67,7 +67,10 @@ async function screen() {
   const before = s.fetched.length;
   await s.ask('휴학 신청은 언제까지 하면 돼?');
   check('C2 질문에 답하고 근거 공지를 단다', s.run('liveState.ids.length') > 0 && /근거/.test(s.text()), s.text().slice(0, 160));
-  check('C2 질문이 주소에 실려 나가지 않는다', s.fetched.slice(before).every(u => /^\.\.\/data\/bodies\/[\w-]+\.json/.test(u)), s.fetched.slice(before).join(' '));
+  check('C2 질문이 주소에 실려 나가지 않는다', s.fetched.slice(before).every(u => /^\.\.\/(?:data\/bodies\/[\w-]+\.json|api\/chat$)/.test(u)), s.fetched.slice(before).join(' '));
+  check('C2 질문은 팀 서버에만, 본문에 실어 보낸다', s.sent.length === 1 && s.sent[0].method === 'POST' && s.sent[0].url === '../api/chat' && JSON.parse(s.sent[0].body).question === '휴학 신청은 언제까지 하면 돼?', JSON.stringify(s.sent).slice(0, 200));
+  await s.ask('복학 신청은 언제까지 하면 돼?');
+  check('C2 서버가 답하지 못하면 이 기기에서 답하고, 한동안 서버에 다시 묻지 않는다', s.sent.length === 1 && s.run('liveState.ids.length') > 0, s.sent.length + ' ' + s.text().slice(0, 100));
 
   const X = '<img src=x onerror=alert(1)>', SC = '<script>alert(1)</script>';
   const evil = [
@@ -224,8 +227,31 @@ function c7() {
   check("C7 '모집 시 마감'은 발췌를 받기 전과 뒤 모두 마감으로 보지 않는다", listOnly === withBody && listOnly === 'rolling', listOnly + ' ' + withBody);
 }
 
+// ───────── C9 서버에 물어 답하기 ─────────
+async function served() {
+  const core = require(path.join(P, 'mcp', 'kau_mcp_core.js'));
+  const got = [];
+  const server = async b => { got.push(b); const r = await core.answerQuestion({ question: b.question, as_of: b.as_of, time: b.time, prev: b.prev }); return { answer: r.answer, sources: r.sources, gen_time: r.gen_time, screen: r.screen }; };
+  const s = await openScreen({ search: NOW, server });
+  await s.ask('휴학 신청은 언제까지 하면 돼?');
+  const ids = JSON.parse(s.run('JSON.stringify(liveState.ids.map(i => docs[i].id))'));
+  check('C9 서버 답을 화면에 그리고 근거 공지를 단다', ids.length > 0 && /근거/.test(s.text()) && !/undefined|NaN|\[object/.test(s.text()), s.text().slice(0, 160));
+  check('C9 멈춘 시계 화면은 그 시각을 함께 보낸다', got.length === 1 && got[0].as_of === '2026-12-24' && /^\d\d:\d\d$/.test(got[0].time) && got[0].screen === 1, JSON.stringify(got[0]));
+  // 답이 공지 하나였으면 그 공지를 읽는 중이다. 첫 화면으로 돌아가지 않고 이어 묻는다
+  const reading = s.run('linked() ? docAt(notice).id : ""');
+  // 발췌에서 바로 찾는 항목(기간, 방법)은 화면이 그 자리에서 답한다. 그 밖의 말만 서버로 간다
+  s.run("ask('주차는 어떻게 해?')"); await s.until('!pending', 20000);
+  check('C9 이어 묻는 말에는 읽던 공지 번호를 함께 보낸다', got.length === 2 && !!reading && got[1].prev === reading, reading + ' ' + JSON.stringify(got[1]));
+  const live = await openScreen({ server: async b => { got.push(b); return null; } });
+  await live.ask('휴학 신청은 언제까지 하면 돼?');
+  check('C9 보통 화면은 기준 시각을 보내지 않는다(서버 시계를 쓴다)', got.length === 3 && !('as_of' in got[2]) && !('time' in got[2]), JSON.stringify(got[2]));
+  const bad = await openScreen({ search: NOW, server: async () => ({ answer: '모양이 다른 답' }) });
+  await bad.ask('휴학 신청은 언제까지 하면 돼?');
+  check('C9 서버 답의 모양이 다르면 이 기기에서 답한다', bad.run('liveState.ids.length') > 0 && !/모양이 다른 답/.test(bad.text()), bad.text().slice(0, 120));
+}
+
 (async () => {
-  try { c1(); c7(); await screen(); await drawn(); await edges(); } catch (e) { check('시험 실행 중 예외 없음', false, e && e.stack); }
+  try { c1(); c7(); await screen(); await served(); await drawn(); await edges(); } catch (e) { check('시험 실행 중 예외 없음', false, e && e.stack); }
   done('chat_screen_test');
   process.exit(process.exitCode || 0);
 })();

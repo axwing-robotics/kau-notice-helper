@@ -442,12 +442,23 @@ function answerHtml(q, parts, one, quote, d) {
     open
       ? '<p>' + (r.name ? '<b>' + esc(r.name) + '</b>' : '') + tableText(r.v) + '</p>'
       : '<details><summary>' + esc(r.name || '공지 내용') + '</summary><p>' + rowText(r.v) + '</p></details>';
+  // 답 코드가 '그 밖의 내용'으로 준 공지의 나머지 줄은 맨 아래에 접어 둔다. 위에 이미 보인 줄은 뺀다
+  const seen = squash(head.concat(rows.map(r => r.name + r.v)).join(' '));
+  const others = one
+    ? (parts || [])
+        .filter(p => p.tag === '그 밖의 내용')
+        .flatMap(p => String(p.text).split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-))(?=\S)/))
+        .map(x => x.trim())
+        .filter((x, i, all) => x.length > 1 && all.indexOf(x) === i && !seen.includes(squash(x)))
+    : [];
+  const rest = others.length ? '<details><summary>공지의 다른 내용</summary><p>' + rowText(others.join('\n')) + '</p></details>' : '';
   // 학교가 해를 잘못 적은 날짜는 바로 그 줄 아래에서 알린다
   const slip = notes.find(x => /공지에는 연도가/.test(x)) || '',
     slipAt = slip ? rows.slice(0, show).findIndex(r => daysIn(slip).some(x => daysIn(r.v).includes(x))) : -1;
   return (
     lead.map(x => '<p>' + inlineText(x) + '</p>').join('') +
     rows.map((r, i) => line(r, i < show) + (i === slipAt ? sub(inlineText(slip)) : '')).join('') +
+    rest +
     absent +
     notes
       .filter(x => !missed.includes(x) && !(slipAt >= 0 && x === slip))

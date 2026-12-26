@@ -334,7 +334,7 @@ async function ask(q) {
   if (lines) return finish({ parts: lines, quote: true, ids: [at] });
   render();
   try {
-    const r = await call('ask', { q, prev: at >= 0 ? docAt(at).id : '' });
+    const r = await call('ask', { q, prev: at >= 0 ? docAt(at).id : '', api: ASK_URL, fixed: !!fixedClock });
     if (rid !== runId) return;
     fill(r.docs);
     const ids = r.ids.map(id => byDoc.get(id)).filter(k => k !== undefined);

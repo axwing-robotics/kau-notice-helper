@@ -5,6 +5,8 @@ const SERVER = 'https://kau.13-209-92-75.sslip.io';
 const atHome = location.origin === SERVER || /^(?:localhost|127\.0\.0\.1)$/.test(location.hostname);
 const DATA_BASES = atHome ? ['../data/'] : [SERVER + '/data/', '../data/'];
 const STATUS_URL = atHome ? '../refresh-status' : SERVER + '/refresh-status';
+// 질문은 공지 본문 전체를 가진 팀 서버에 먼저 묻는다. 서버가 답하지 못하면 이 기기에서 발췌로 답한다
+const ASK_URL = atHome ? '../api/chat' : SERVER + '/api/chat';
 
 const docs = []; // 화면이 아는 공지. 자리 번호로 가리킨다
 const byDoc = new Map(); // 공지 번호(n11645) → 자리

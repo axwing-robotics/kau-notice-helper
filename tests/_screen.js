@@ -8,7 +8,7 @@ const P = path.join(__dirname, '..');
 const SCREEN = ['ui.js', 'notice-text.js', 'offices.js', 'store.js', 'answer.js', 'views.js', 'app.js'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const copy = x => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
-const basics = () => ({ console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, setImmediate, queueMicrotask, URL, URLSearchParams, TextEncoder, TextDecoder, performance, Blob });
+const basics = () => ({ console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, setImmediate, queueMicrotask, URL, URLSearchParams, TextEncoder, TextDecoder, performance, Blob, AbortController });
 
 function element(name) {
   return {
@@ -23,12 +23,18 @@ function element(name) {
   };
 }
 
-/** grab(주소) → { ok, status, body } 로 자료 읽기를 바꿔 끼울 수 있다 */
-async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'data'), search = '', grab, wait = true } = {}) {
-  const fetched = [], files = [], els = new Map(), store = new Map();
-  const get = async url => {
+/** grab(주소) → { ok, status, body } 로 자료 읽기를 바꿔 끼울 수 있다. server(보낸 본문) → 답 객체를 주면 질문 API 노릇을 한다(없으면 404라 화면이 제 자료로 답한다) */
+async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'data'), search = '', grab, server, wait = true } = {}) {
+  const fetched = [], files = [], els = new Map(), store = new Map(), sent = [];
+  const get = async (url, opt) => {
     fetched.push(String(url));
     const u = String(url).split('?')[0];
+    if (/\/api\/chat$/.test(u)) {
+      sent.push({ url: String(url), method: (opt && opt.method) || 'GET', body: (opt && opt.body) || '' });
+      const out = server ? await server(JSON.parse((opt && opt.body) || '{}')) : null;
+      if (!out) return { ok: false, status: 404, json: async () => { throw new Error('404'); } };
+      return { ok: true, status: 200, json: async () => copy(out) };
+    }
     if (grab) { const g = await grab(u); if (g) return { ok: g.ok, status: g.status, json: async () => JSON.parse(g.body), text: async () => g.body }; }
     if (/refresh-status$/.test(u)) return { ok: true, status: 200, json: async () => ({ last_ok: '2026-12-24T19:24:13+09:00', last_publish: '2026-12-24T13:55:00+09:00' }) };
     const f = path.join(data, u.replace(/^(?:https?:\/\/[^/]+)?(?:\.\.)?\/data\//, ''));
@@ -68,7 +74,7 @@ async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'da
   const run = code => vm.runInContext(code, ctx);
   const until = async (code, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (run(code)) return true; await sleep(15); } return false; };
   const s = {
-    run, until, els, store, fetched, files, blobs,
+    run, until, els, store, fetched, files, blobs, sent,
     /** 지금 도우미 창에 그려지는 HTML */
     html: () => run('contentView()'),
     all: () => run('head() + contentView() + entry() + bottomNav()'),
