@@ -3560,7 +3560,8 @@
     // 거절한 답이면 읽기 단계가 꼽은 다른 후보도 본다. 이미 답한 글이면 그 글 안에서만 찾는다(제목이 같은 다른 글로 넘어가면 원래 답의 값을 잃는다)
     // 질문이 이름을 댄 공지: 제목 낱말이 둘 넘게 맞았거나, 물은 학년도나 학기의 글이면서 제목이 맞은 글
     const termOf = id => env.info.ys.get(id) || {}, asked = an.ys || {};
-    const named = c => !!c && (c.titleHit >= 2 || (c.titleHit >= 1 && !!(asked.y || asked.sem) && (!asked.y || termOf(c.id).y === asked.y) && (!asked.sem || termOf(c.id).sem === asked.sem)));
+    const byTerm = c => !!c && c.titleHit >= 1 && !!(asked.y || asked.sem) && (!asked.y || termOf(c.id).y === asked.y) && (!asked.sem || termOf(c.id).sem === asked.sem);
+    const named = c => !!c && (c.titleHit >= 2 || byTerm(c));
     const more = kind === 'none' ? cands.filter(c => c.id !== baseId) : [];
     const docs = [baseId].concat(more.map(c => c.id)).slice(0, 4).map(id => env.agent.byId.get(id)).filter(d => d && d.hb);
     if (!docs.length) return out;
@@ -3568,6 +3569,10 @@
     const hit = looseItem(env, an, ask, docs);
     const told = kind === 'none' ? { got: 0, inTag: false } : toldLoose(env, ask, out);
     if (!hit) return out;
+    // 질문이 이름을 대지 않은 글의 줄로는 답을 바꾸지 않는다. 거절을 뒤집는 것은 학년도나 학기까지 짚어 부른 글일 때만 한다(낱말 몇 개가 겹친 줄로 없는 답을 지어내지 않는다)
+    { const hc = cands.find(c => c.id === hit.d.id); if (kind === 'none' ? !byTerm(hc) : !named(hc)) return out; }
+    // 여러 가지를 한 번에 물은 답은 한 줄에 맞춰 다시 짜면 나머지 항목이 빠진다
+    if (kind !== 'none' && an.facets.filter(f => f.key !== 'limit').length >= 2) return out;
     const said = t => !t || env.flat(String(out.answer || '')).includes(env.flat(t).slice(0, 24));
     if (kind !== 'none' && said(hit.text) && said(hit.value)) return out;      // 그 줄이(값을 위 줄에서 읽었으면 그 값도) 이미 답에 있다
     if (!(hit.got > told.got + 1e-9)) return out;
