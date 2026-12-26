@@ -42,12 +42,16 @@ const FIELD = doc(92015, '[2031학년도 2학기] 나래 야외 실습 안내', 
 // 제목이 거의 같은 글. 같은 항목의 이름표를 띄어 썼다
 const FIELD_NEW = doc(92016, '[2031학년도 2학기] 나래 야외 실습 안내 (신입생 및 편입생)', '교무팀', '2031-08-20', ['2031학년도 2학기 신입생 및 편입생 나래 야외 실습을 아래와 같이 안내합니다.', '1. 실습 신청 : 2031. 8. 27.(수) 10:00 ~ 8. 28.(목) 17:00', '2. 실습 신청 가능학점 : 최대 4학점', '3. 신청 방법 : 종합정보시스템에서 신청'],
   [per('apply', '실습 신청', '2031-08-27', '2031-08-28', '실습 신청 : 2031. 8. 27.(수) 10:00 ~ 8. 28.(목) 17:00')], '학사공지');
+// 철마다 다시 올라오는 글. 한 해 전 글의 제목이 질문과 가장 닮았다
+const TERM = (seq, y, season, tail, date, a, b) => doc(seq, y + '학년도 ' + season + ' 나래 집중학기 ' + tail, '교무팀', date, [y + '학년도 ' + season + ' 나래 집중학기를 아래와 같이 안내합니다.', '1. 수강신청 기간 : ' + a.replace(/-/g, '. ') + '. ~ ' + b.replace(/-/g, '. ') + '.', '2. 신청 방법 : 종합정보시스템에서 신청', '3. 수강료 : 학점당 90,000원'],
+  [per('apply', '수강신청 기간', a, b, '수강신청 기간 : ' + a.replace(/-/g, '. ') + '. ~ ' + b.replace(/-/g, '. ') + '.')], '학사공지');
+const TERM_OLD = TERM(92017, 2030, '하계', '수강신청 안내', '2030-05-15', '2030-05-27', '2030-05-29'), TERM_SUM = TERM(92018, 2031, '하계', '신청 안내', '2031-04-30', '2031-05-26', '2031-05-28'), TERM_WIN = TERM(92019, 2031, '동계', '신청 안내', '2031-10-29', '2031-11-24', '2031-11-26');
 const FILL = Array.from({ length: 1200 }, (_, i) => doc(93000 + i, '20' + (20 + (i % 11)) + '년 ' + ['봉사 활동', '특강 수강', '설문 참여', '주차 이용', '동아리 행사', '교재 배부'][i % 6] + ' ' + (i + 1) + '번 안내', '총무팀', '20' + (20 + (i % 11)) + '-03-0' + (1 + (i % 9)), ['알려 드립니다.', i % 40 === 0 ? '참가비 : 3,000원 / 장소 : 본관 건물 2층' : '문의 : 총무팀'], []));
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kau-ground-'));
   const put = (f, x) => fs.writeFileSync(path.join(dir, f), JSON.stringify(x));
-  const docs = [GYM, ENROL, SPLIT_A, SPLIT_B, DORM, CUP, SING, RENT_OLD, RENT_NEW, TALK, GOWN, CLIN_A, CLIN_B, CLIN_C, FIELD, FIELD_NEW, ...FILL];
+  const docs = [GYM, ENROL, SPLIT_A, SPLIT_B, DORM, CUP, SING, RENT_OLD, RENT_NEW, TALK, GOWN, CLIN_A, CLIN_B, CLIN_C, FIELD, FIELD_NEW, TERM_OLD, TERM_SUM, TERM_WIN, ...FILL];
   put('corpus.json', { meta: { built: '2031-12-25T09:00:00+09:00', docs: docs.length, with_body: docs.length }, docs });
   put('alias.json', {}); put('menus.json', []); put('contacts.json', {});
   process.env.KAU_DATA = dir; process.env.KAU_ASOF_SNAPSHOT = '0';
@@ -99,6 +103,17 @@ const FILL = Array.from({ length: 1200 }, (_, i) => doc(93000 + i, '20' + (20 + 
       { const r = await st.KL.ask(T + '실습 신청 날짜, 인정 기관, 취소 기한 세 가지 알려줘', { today: '2031-12-25', hm: '10:00' }), a = String(r.answer || '').replace(/\s+/g, ' ');
         check('여러 가지를 물은 답은 한 줄에 맞춰 다시 짜지 않는다', a.includes('8월 6일(수)') || a.includes('8. 6.(수)'), a.slice(0, 160)); }
       await has('표에 없는 낱말도 본문에 있으면 그 줄', T + '삼실습하면 최고 등급이 뭐야', FIELD.id, ['삼실습시 B+'], ['찾지 못했어요']); }
+    // 줄 머리 번호 뒤의 이름표로 물어도, 같은 뜻의 다른 이름으로 물어도 못 찾았다는 말을 붙이지 않는다. 공지에 없는 것을 물으면 붙인다
+    { const T = '제1회 나래 드론 경진대회 ';
+      await has('번호 뒤 이름표를 그대로 물음', T + '신청기간이 언제야', CUP.id, ['(화)', '(금)'], ['찾지 못했어요']);
+      await has('번호 뒤 이름표를 그대로 물음', T + '참가대상이 누구야', CUP.id, ['학부 재학생'], ['찾지 못했어요']);
+      await has('같은 뜻의 다른 이름으로 물음', T + '접수기간이 언제야', CUP.id, ['(화)', '(금)'], ['찾지 못했어요']);
+      await has('같은 뜻의 다른 이름으로 물음', T + '참가자격이 뭐야', CUP.id, ['학부 재학생'], ['찾지 못했어요']);
+      await has('공지에 없는 것을 물으면 그렇다고 말한다', T + '숙소가 어디야', CUP.id, ['찾지 못했어요'], []); }
+    // 학기를 짚지 않고 물으면 철만 다른 글 가운데 가장 새 글, 철을 짚으면 그 철의 글
+    await has('철을 안 짚으면 가장 새 철의 글', '나래 집중학기 수강신청 기간 알려줘', TERM_WIN.id, ['11. 24.'], []);
+    await has('철을 안 짚으면 가장 새 철의 글', '나래 집중학기 수강신청 기간 알려줘', TERM_SUM.id, ['5. 26.'], [], '2031-08-15');
+    await has('철을 짚으면 그 철의 글', '2031학년도 하계 나래 집중학기 수강신청 기간 알려줘', TERM_SUM.id, ['5. 26.'], []);
     // 질문에 적은 날짜: 지난 일로 물었으면 지난 날짜, 석 달보다 먼 앞날로 읽히면 지난 해
     {
       const core = require(path.join(__dirname, '..', 'mcp', 'kau_mcp_core.js')), bd = (q, t) => (core.basisDateOf(q, t) || {}).date || null;
