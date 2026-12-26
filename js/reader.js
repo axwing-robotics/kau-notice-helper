@@ -2024,6 +2024,7 @@
     };
     return { said, allSaid, exact, part, word };
   }
+  const R_ASK_APPLY_END = /마감|(?:언제까지|까지)\s*(?:신청|접수|지원|응모|제출|해야)|(?:신청|접수|지원|응모|모집)\S{0,2}\s*언제까지/;
   function stageSelfRow(env, d, parsed, curLabel) {
     const flat = env.flat;
     const W = stageWords(env);
@@ -2044,6 +2045,14 @@
     if (!hits.length || new Set(hits.map(it => flat(it.label))).size !== 1) return null;
     const it = hits[0];
     if (curLabel && flat(curLabel) === flat(it.label)) return null;
+    // 원래 고른 구간의 이름표가 질문에 글자 그대로 있고 새로 뽑으려는 줄의 이름표는 없으면, 제목 낱말이 닮았을 뿐이니 원래 구간을 둔다
+    const qAll = flat(String(env.askQ || env.rawQ || '')), cf = curLabel ? flat(curLabel) : '';
+    if (cf.length >= 4 && qAll.includes(cf) && !qAll.includes(flat(it.label))) return null;
+    // 신청이 끝나는 때를 물었는데 뽑으려는 줄이 제목에 든 낱말로만 닮았으면('○○ 견학 신청 마감 언제야'의 견학일정) 신청 구간을 둔다
+    if (cf && ACT_SYN[0].some(a => cf.includes(a)) && R_ASK_APPLY_END.test(String(env.askQ || env.rawQ || '')) && !/마감|종료/.test(it.label)) {
+      const core = String(it.label).split(/\s+/).map(flat).filter(t => t && !R_WHEN_WORD.test(t)).join('').replace(/(?:일정|기간|일시|날짜|일자)$/, '');
+      if (core.length >= 2 && flat(env.info.tAll.get(d.id) || d.title || '').includes(core)) return null;
+    }
     const vf = flat(it.value);
     const per = (d.per || []).find(x => x && (x.start || x.end) && x.text && x.form !== 'month' && (flat(x.text) === vf || (vf.length >= 6 && flat(x.text).endsWith(vf)))) || null;
     return { it, label: collapseSpaced(String(it.label).trim()), per };
@@ -3340,7 +3349,11 @@
         if (fs.some(f => f.label.test(t))) return true;
         if (t.replace(a, '').length <= 2 && fs.some(f => f.line && f.line.test(text))) return true;          // 이름표가 행위말뿐이면('사전신청') 값의 꼴을 본다
       }
-      return text.split(/\s\/\s|\n/).some(seg => { const m = /^\s*([가-힣A-Za-z ]{2,14}?)\s*[:：]/.exec(seg), l = m ? env.flat(m[1]) : ''; return !!l && cls.some(x => l.includes(x)) && fs.some(f => f.label.test(l)) && inBody(l); });
+      return text.split(/\s\/\s|\n/).some(seg => { const m = /^\s*([가-힣A-Za-z ]{2,14}?)\s*[:：]/.exec(seg), l = m ? env.flat(m[1]) : ''; const a2 = l ? cls.find(x => l.includes(x)) : '';
+        if (!a2 || !inBody(l)) return false;
+        if (fs.some(f => f.label.test(l))) return true;
+        return l.replace(a2, '').length <= 2 && fs.some(f => f.line && f.line.test(seg.slice(m[0].length)));          // 줄 안 이름도 행위말뿐이면 값의 꼴을 본다
+      });
     });
   }
   function askedThing(env, an) {

@@ -2713,9 +2713,40 @@
       const asksBreakProgram = Boolean(breakMatch && /(?:열리는|개최|진행|운영|하는|할\s*만한|참여|신청|프로그램|특강|캠프|연수|활동|인턴|현장실습|있어|있나|뭐|알려)/.test(rawQ));
       // 신청·접수가 끝나는 때를 물은 말('접수가 끝나는 특강', '신청 마감인 행사')은 행사가 열리는 날이 아니라 마감일을 묻는다
       const saysApplyEnd = /마감|마지막\s*날|데드라인|(?:신청|접수|모집|지원|응모|등록|제출)\s*(?:이|가|은|는|도)?\s*(?:끝나|끝내|종료|닫히|닫는|만료)|(?:까지|안에|이내에)\s*(?:만\s*)?(?:신청|접수|제출|지원|해야|받)/.test(rawQ);
+      // 공지 이름에 든 날짜 낱말은 날짜로 읽지 않는다. 날짜 낱말이 든 토막이 이웃 토막과 이어진 채 어떤 공지 제목에 그대로 있으면 이름이다.
+      // 바로 뒤가 마감을 가리키는 말이면('○○ 마감되는', '○○까지') 제목에 그런 말이 있어도 날짜로 둔다
+      const dayQ = (function () {
+        const R_DAYW = /오늘|금일|당일|내일|익일|모레|주말/;
+        if (!R_DAYW.test(rawQ)) return rawQ;
+        const docs = loadedCtx && loadedCtx.agent && loadedCtx.agent.docs;
+        if (!docs || !docs.length) return rawQ;
+        const fl = function (s) { return String(s || '').toLowerCase().replace(/[^0-9a-z가-힣]+/g, ''); };
+        if (!loadedCtx.dayTitles || loadedCtx.dayTitles.n !== docs.length) {
+          loadedCtx.dayTitles = { n: docs.length, text: docs.map(function (d) { return R_DAYW.test(d.title || '') ? fl(d.title) : ''; }).filter(Boolean).join('\n') };
+        }
+        const T = loadedCtx.dayTitles.text;
+        const R_ENDS = /^(?:마감|종료|끝|닫|까지|데드라인|만료)/;
+        const toks = rawQ.split(/\s+/).filter(Boolean);
+        let changed = false;
+        for (let i = 0; i < toks.length; i++) {
+          const m = R_DAYW.exec(toks[i]);
+          if (!m) continue;
+          const rest = fl(toks[i].slice(m.index + m[0].length));
+          if (R_ENDS.test(rest) || (!rest && i + 1 < toks.length && R_ENDS.test(fl(toks[i + 1])))) continue;
+          let named = false;
+          for (let a = Math.max(0, i - 3); a <= i && !named; a++) {
+            for (let b = Math.max(i, a + 1); b <= Math.min(toks.length - 1, a + 3); b++) {
+              const w = fl(toks.slice(a, b + 1).join(''));
+              if (w.length - m[0].length >= 4 && T.indexOf(w) >= 0) { named = true; break; }
+            }
+          }
+          if (named) { toks[i] = toks[i].slice(0, m.index) + toks[i].slice(m.index + m[0].length); changed = true; }
+        }
+        return changed ? toks.join(' ') : rawQ;
+      })();
       const asksHeldEventInWindow = (!saysApplyEnd && (
         /(?:열리는|개최(?:되는|하는)?|진행(?:되는|하는)?)\s*(?:행사|특강|세미나|공연|설명회|캠프|프로그램|활동)/.test(rawQ) ||
-        (/(?:오늘|금일|내일|모레|이번\s*주말|주말|[월화수목금토일](?:요일|욜)|이번\s*주|금주|다음\s*주|차주|이번\s*달|이달|다음\s*달|내달)/.test(rawQ) && /(?:행사|특강|세미나|공연|설명회|프로그램)\s*(?:있어|있나|뭐|알려)/.test(rawQ))
+        (/(?:오늘|금일|내일|모레|이번\s*주말|주말|[월화수목금토일](?:요일|욜)|이번\s*주|금주|다음\s*주|차주|이번\s*달|이달|다음\s*달|내달)/.test(dayQ) && /(?:행사|특강|세미나|공연|설명회|프로그램)\s*(?:있어|있나|뭐|알려)/.test(rawQ))
       )) || (asksBreakProgram && !saysApplyEnd);
       const hasDeadlinePredicate = /마감|종료|끝나|끝내|닫히|닫는|닫힘|마지막\s*날|데드라인|만료|(?:까지|안에|이내에)\s*(?:만\s*)?(?:신청|접수|제출|지원|해야|받)|기한\s*(?:이|은|는)?\s*(?:20\d{2}\s*년\s*)?\d{1,2}\s*(?:월|\/)/.test(rawQ) || asksHeldEventInWindow || asksBreakProgram;
       // 날짜를 찍어 물은 마감일의 꼴. 날짜가 앞에 오는 꼴과 마감을 가리키는 말이 앞에 오는 꼴이 있다
@@ -2810,18 +2841,18 @@
           const nWithin = relWithinDays(relWithinMatch);
           const withinIso = A.fromNum(todayNum + nWithin);
           deadlineWin = { startNum: todayNum, endNum: todayNum + nWithin, label: nWithin + '일 이내(' + fmtMd(today) + '~' + fmtMd(withinIso) + ')', singleDay: false };
-        } else if (/(?:오늘|금일)\s*(?:이나|과|하고|이랑|또는|부터|,|\/|·)?\s*내일(?!\s*배움)/.test(rawQ)) {
+        } else if (/(?:오늘|금일)\s*(?:이나|과|하고|이랑|또는|부터|,|\/|·)?\s*내일(?!\s*배움)/.test(dayQ)) {
           deadlineWin = { startNum: todayNum, endNum: todayNum + 1, label: '오늘과 내일(' + fmtMd(today) + '~' + fmtMd(A.fromNum(todayNum + 1)) + ')', singleDay: false };
-        } else if (/내일\s*(?:이나|과|하고|이랑|또는|부터|,|\/|·)\s*모레/.test(rawQ)) {
+        } else if (/내일\s*(?:이나|과|하고|이랑|또는|부터|,|\/|·)\s*모레/.test(dayQ)) {
           deadlineWin = { startNum: todayNum + 1, endNum: todayNum + 2, label: '내일과 모레(' + fmtMd(A.fromNum(todayNum + 1)) + '~' + fmtMd(A.fromNum(todayNum + 2)) + ')', singleDay: false };
-        } else if (/내일\s*모레/.test(rawQ)) {
+        } else if (/내일\s*모레/.test(dayQ)) {
           deadlineWin = { startNum: todayNum + 2, endNum: todayNum + 2, label: '모레(' + fmtMd(A.fromNum(todayNum + 2)) + ')', singleDay: true };
-        } else if (/(오늘|금일|당일)(?!\s*(?:기준|현재|날짜로))/.test(rawQ)) {
+        } else if (/(오늘|금일|당일)(?!\s*(?:기준|현재|날짜로))/.test(dayQ)) {
           deadlineWin = { startNum: todayNum, endNum: todayNum, label: '오늘(' + fmtMd(today) + ')', singleDay: true };
-        } else if (/(내일(?!\s*배움)|익일)/.test(rawQ)) {
+        } else if (/(내일(?!\s*배움)|익일)/.test(dayQ)) {
           const tmrIso = A.fromNum(todayNum + 1);
           deadlineWin = { startNum: todayNum + 1, endNum: todayNum + 1, label: '내일(' + fmtMd(tmrIso) + ')', singleDay: true };
-        } else if (/모레/.test(rawQ)) {
+        } else if (/모레/.test(dayQ)) {
           const d2Iso = A.fromNum(todayNum + 2);
           deadlineWin = { startNum: todayNum + 2, endNum: todayNum + 2, label: '모레(' + fmtMd(d2Iso) + ')', singleDay: true };
         } else if (/글피/.test(rawQ)) {
@@ -2863,7 +2894,7 @@
               singleDay: true,
             };
           }
-        } else if (/(?:이번\s*)?주말(?!이나|에도|마다|이라도)/.test(rawQ)) {   // '주말이나 다른 날', '주말에도'는 이번 주말을 가리키지 않는다
+        } else if (/(?:이번\s*)?주말(?!이나|에도|마다|이라도)/.test(dayQ)) {   // '주말이나 다른 날', '주말에도'는 이번 주말을 가리키지 않는다
           const wStart = isCumulativeUntil ? todayNum : (todayNum + daysToSat);
           const wEnd = todayNum + daysToSun;
           const lblPrefix = isCumulativeUntil ? '이번 주말까지' : '이번 주말';

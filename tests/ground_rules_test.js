@@ -46,12 +46,20 @@ const FIELD_NEW = doc(92016, '[2031학년도 2학기] 나래 야외 실습 안�
 const TERM = (seq, y, season, tail, date, a, b) => doc(seq, y + '학년도 ' + season + ' 나래 집중학기 ' + tail, '교무팀', date, [y + '학년도 ' + season + ' 나래 집중학기를 아래와 같이 안내합니다.', '1. 수강신청 기간 : ' + a.replace(/-/g, '. ') + '. ~ ' + b.replace(/-/g, '. ') + '.', '2. 신청 방법 : 종합정보시스템에서 신청', '3. 수강료 : 학점당 90,000원'],
   [per('apply', '수강신청 기간', a, b, '수강신청 기간 : ' + a.replace(/-/g, '. ') + '. ~ ' + b.replace(/-/g, '. ') + '.')], '학사공지');
 const TERM_OLD = TERM(92017, 2030, '하계', '수강신청 안내', '2030-05-15', '2030-05-27', '2030-05-29'), TERM_SUM = TERM(92018, 2031, '하계', '신청 안내', '2031-04-30', '2031-05-26', '2031-05-28'), TERM_WIN = TERM(92019, 2031, '동계', '신청 안내', '2031-10-29', '2031-11-24', '2031-11-26');
+// 이름에 날짜 낱말이 든 프로그램. 신청기간과 행사 날짜가 따로 적혀 있다
+const TOUR = doc(92020, '[나래성장센터] “내일 그려 봄” 나래 항공우주관 탐방', '나래성장센터', '2031-12-20', ['1. 신청기간 : 2031. 12. 22.(월) ~ 2031. 12. 31.(수)', '2. 탐방일정 : 2032. 1. 9.(금) 13:00 ~ 16:30', '3. 신청방법 : 역량관리시스템 온라인 접수', '4. 신청대상 : 학부 재학생'],
+  [per('apply', '신청기간', '2031-12-22', '2031-12-31', '신청기간 : 2031. 12. 22.(월) ~ 2031. 12. 31.(수)'), per('event', '탐방일정', '2032-01-09', '2032-01-09', '탐방일정 : 2032. 1. 9.(금) 13:00 ~ 16:30')]);
+// 내일이 마감인 글
+const DUE = doc(92021, '나래 비행 수기 공모 안내', '홍보팀', '2031-12-15', ['1. 접수기간 : 2031. 12. 16.(화) ~ 12. 26.(금)', '2. 접수방법 : 전자우편 제출'], [per('apply', '접수기간', '2031-12-16', '2031-12-26', '접수기간 : 2031. 12. 16.(화) ~ 12. 26.(금)')]);
+// 신청하는 길이 행위말뿐인 이름으로 적힌 글
+const VISIT = doc(92022, '[나래사업단] 나래 조선소 기업견학 참가자 모집', '나래사업단', '2031-12-18', ['나래 조선소 기업견학 참가자를 모집합니다.', '■ 모집 기간: 2032. 1. 5.(월)까지', '■ 참가 신청: 역량관리시스템에서 신청', '■ 견학 일시: 2032. 1. 12.(월) 10:00'],
+  [per('apply', '모집 기간', '', '2032-01-05', '모집 기간: 2032. 1. 5.(월)까지')]);
 const FILL = Array.from({ length: 1200 }, (_, i) => doc(93000 + i, '20' + (20 + (i % 11)) + '년 ' + ['봉사 활동', '특강 수강', '설문 참여', '주차 이용', '동아리 행사', '교재 배부'][i % 6] + ' ' + (i + 1) + '번 안내', '총무팀', '20' + (20 + (i % 11)) + '-03-0' + (1 + (i % 9)), ['알려 드립니다.', i % 40 === 0 ? '참가비 : 3,000원 / 장소 : 본관 건물 2층' : '문의 : 총무팀'], []));
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kau-ground-'));
   const put = (f, x) => fs.writeFileSync(path.join(dir, f), JSON.stringify(x));
-  const docs = [GYM, ENROL, SPLIT_A, SPLIT_B, DORM, CUP, SING, RENT_OLD, RENT_NEW, TALK, GOWN, CLIN_A, CLIN_B, CLIN_C, FIELD, FIELD_NEW, TERM_OLD, TERM_SUM, TERM_WIN, ...FILL];
+  const docs = [GYM, ENROL, SPLIT_A, SPLIT_B, DORM, CUP, SING, RENT_OLD, RENT_NEW, TALK, GOWN, CLIN_A, CLIN_B, CLIN_C, FIELD, FIELD_NEW, TERM_OLD, TERM_SUM, TERM_WIN, TOUR, DUE, VISIT, ...FILL];
   put('corpus.json', { meta: { built: '2031-12-25T09:00:00+09:00', docs: docs.length, with_body: docs.length }, docs });
   put('alias.json', {}); put('menus.json', []); put('contacts.json', {});
   process.env.KAU_DATA = dir; process.env.KAU_ASOF_SNAPSHOT = '0';
@@ -118,6 +126,15 @@ const FILL = Array.from({ length: 1200 }, (_, i) => doc(93000 + i, '20' + (20 + 
     await has('철을 안 짚으면 가장 새 철의 글', '나래 집중학기 수강신청 기간 알려줘', TERM_WIN.id, ['11. 24.'], []);
     await has('철을 안 짚으면 가장 새 철의 글', '나래 집중학기 수강신청 기간 알려줘', TERM_SUM.id, ['5. 26.'], [], '2031-08-15');
     await has('철을 짚으면 그 철의 글', '2031학년도 하계 나래 집중학기 수강신청 기간 알려줘', TERM_SUM.id, ['5. 26.'], []);
+    // 공지 이름에 든 날짜 낱말은 날짜로 읽지 않는다. 이름이 아닌 날짜 낱말은 그대로 날짜다
+    { const T = '내일 그려 봄 나래 항공우주관 탐방 ';
+      await has('이름에 든 날짜 낱말', T + '신청 마감 언제야', TOUR.id, ['31일'], ['0건', '공지에 적힌 탐방일정']);
+      await has('이름에 든 날짜 낱말', T + '마감일 알려줘', TOUR.id, ['31일'], ['0건']);
+      await has('신청기간을 그대로 물으면 첫 문장도 신청 구간', '[나래성장센터] “내일 그려 봄” 나래 항공우주관 탐방에서 신청기간 알려줘', TOUR.id, ['12. 31.'], ['공지에 적힌 탐방일정']);
+      await has('행사 날짜를 물으면 그 줄', T + '언제야', TOUR.id, ['공지에 적힌 탐방일정'], []);
+      { const r = await st.KL.ask('내일 마감되는 공지 알려줘', { today: '2031-12-25', hm: '10:00' }), a = String(r.answer || '');
+        check('이름이 아닌 날짜 낱말은 날짜로 읽는다', a.includes('내일(12/26)') && (r.sourceIds || []).includes(DUE.id), a.slice(0, 120)); } }
+    await has('줄 안 이름이 행위말뿐이어도 값이 있으면 찾은 것', '[나래사업단] 나래 조선소 기업견학 참가자 모집 접수방법이 뭐야', VISIT.id, ['역량관리시스템'], ['찾지 못했어요']);
     // 질문에 적은 날짜: 지난 일로 물었으면 지난 날짜, 석 달보다 먼 앞날로 읽히면 지난 해
     {
       const core = require(path.join(__dirname, '..', 'mcp', 'kau_mcp_core.js')), bd = (q, t) => (core.basisDateOf(q, t) || {}).date || null;
