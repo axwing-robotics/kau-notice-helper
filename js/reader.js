@@ -72,6 +72,11 @@
     return { y, sem, all, acad, half, ym, mon };
   }
   const semType = x => (x === '1' || x === '2') ? 'term' : 'break';
+  /* 제목 낱말 가운데 철 이름과 고침 표시. 질문이 학기를 말하지 않았을 때의 철 이름과, 고침 표시는 질문에 없으면 제목을 옮겼는지 볼 때 세지 않는다(1학기·2학기는 처음부터 세지 않는다) */
+  const R_SEASON_TOK = /^(?:동계|하계|여름|겨울|(?:동계|하계|여름|겨울)?계절학기|여름학기|겨울학기)$/;
+  const R_SEASON_TERM = /계절\s*(?:학기|수업)|동계|하계|(?:여름|겨울)\s*학기/;   // 철 이름을 학기로 부른 말
+  const R_NOTE_TOK = /^(?:update|updated|업데이트)$/;
+  const namedWords = (tl, sem, ...qs) => tl.filter(w => !(((!sem && R_SEASON_TOK.test(w)) || R_NOTE_TOK.test(w)) && !qs.some(q => q && q.includes(w))));
   /* 공지의 학기가 물은 학기와 같은가 */
   const sameTerm = (dys, a) => !!dys && ((dys.y === a.y && dys.sem === a.sem) || (!!dys.tm && dys.tm === a.y + '-' + a.sem));
 
@@ -163,6 +168,15 @@
       tokIdf: w => Math.log(1 + N / (1 + (tokDf.get(w) || 0))),
       aFlat: new Map(),
       aliasFlat(d) { let v = this.aFlat.get(d.id); if (v == null) { v = flat(AL['n' + d.seq] || AL[d.id] || ''); this.aFlat.set(d.id, v); } return v; },
+      /* 별칭 한 벌을 같은 갈래의 여러 글이 나눠 가진다. 같은 별칭을 가진 다른 글들의 제목을 모아 두고, 별칭에 섞인 형제 글의 이름을 가리는 데 쓴다 */
+      aFam: null, aKin: new Map(),
+      aliasKin(d) {
+        const own = x => AL['n' + x.seq] || AL[x.id] || '';
+        if (!this.aFam) { this.aFam = new Map(); for (const x of docs) { if (!x || !x.id) continue; const a = own(x); if (!a) continue; const k = String(a); let L = this.aFam.get(k); if (!L) this.aFam.set(k, L = []); L.push(x.id); } }
+        let v = this.aKin.get(d.id);
+        if (v == null) { const a = own(d); v = (a ? this.aFam.get(String(a)) || [] : []).filter(id => id !== d.id).map(id => tAll.get(id) || '').join(' '); this.aKin.set(d.id, v); }
+        return v;
+      },
       topicMap: null,
       topicKey(d) { return (tToks.get(d.id) || []).filter(x => x[1] >= 1).map(x => x[0]).join('').replace(/kau|한국항공대학교|한국항공대|항공대/g, ''); },
       sameTopic(d, min) {
@@ -513,7 +527,11 @@
       for (const [t, w] of g.terms) { if (w > best && tm.includes(t)) { best = w; inTitle = true; } }
       if (best < 0.8) for (const [t, w] of g.terms) { if (0.8 * w > best && ta.includes(t)) { best = 0.8 * w; inTitle = true; } }
       if (inTitle) { titleHit++; for (const [t] of g.terms) matched.push(t); }
-      if (best < 0.6) { if (af == null) af = info.aliasFlat(d); if (af) for (const [t, w] of g.terms) if (0.6 * w > best && af.includes(t)) best = 0.6 * w; }
+      if (best < 0.6) {
+        if (af == null) af = info.aliasFlat(d);
+        // 형제 글의 제목에만 있고 이 글 제목에는 없는 말은 이 글의 별칭이 아니다
+        if (af) { const kinT = info.aliasKin(d); for (const [t, w] of g.terms) if (0.6 * w > best && af.includes(t) && !(kinT.includes(t) && !ta.includes(t))) best = 0.6 * w; }
+      }
       per.push(best);
       if (g.said && !g.aux && g.known) { tsTot += g.w; if (inTitle) tsGot += g.w; }
     }
@@ -542,6 +560,8 @@
     if (an.ys.mon && dys.mon && !(an.ys.ym && an.ys.ym.length && dys.ym && dys.ym.length)) adj += (an.ys.mon === dys.mon ? 0.12 : -0.2);
     if (an.ys.sem) {
       if (dys.sem && semType(an.ys.sem) === semType(dys.sem)) adj += (an.ys.sem === dys.sem ? 0.10 : -0.30);
+      // 정규학기를 물었는데 계절학기 글이거나 그 반대. 질문이나 제목이 둘 다 말했으면 깎지 않는다. '겨울에 다녀오는'처럼 철을 때로만 말한 질문은 학기를 짚은 것이 아니다
+      else if (dys.sem && (/[12]/.test(an.ys.sem) || R_SEASON_TERM.test(env.rawQ)) && ![an.qFlat, d.title || ''].some(t => /[12]\s*학기/.test(t) && /동계|하계|여름|겨울|계절/.test(t))) adj -= 0.30;
       else if (!dys.sem && semType(an.ys.sem) === 'term') adj += (monthSem(d.date) === an.ys.sem ? 0.04 : -0.04);   // 제목에 학기가 없으면 올라온 달로 짐작한다
     }
     const age = env.T - dnumOf(d.date);
@@ -556,7 +576,7 @@
     if (!an.board) adj += (d.board === '일반공지' || d.board === '학사공지') ? 0.02 : -0.08;   // 게시판을 말하지 않은 질문은 일반공지·학사공지를 먼저 본다
     adj += prior || 0;
     // 질문이 제목의 낱말을 빠짐없이 옮겼으면(공지 이름으로 묻기) 그 글이다: '참가팀 1차 선발 안내'와 '참가팀 모집 안내'처럼 주제 낱말이 같은 글을 가른다
-    const tl = info.tLit.get(d.id) || [];
+    const tl = namedWords(info.tLit.get(d.id) || [], an.ys.sem, an.qFlat);
     const lit = (tl.length >= 3 && tl.every(w => an.qFlat.includes(w))) ? 1 : 0;
     if (lit) adj += 0.05;
     const sc = { d, per, extra, adj, rb, age, titleHit, lit, titleShare: tsTot ? tsGot / tsTot : 0, st: null };
@@ -765,7 +785,7 @@
       const whole = g => g.terms.filter(([, w]) => w >= 0.85).map(([t]) => t);
       const names = (d, ts) => ts.some(t => (env.info.tAll.get(d.id) || '').includes(t)) || (b => ts.some(t => b.includes(t)))(env.flat(d.body || ''));
       const faint = top.titleHit === 0 && env.T - dnumOf(top.d.date) > 400;   // 제목에는 없고 지난 글의 본문에 한 번 스친 이름은 그 글의 이야기가 아니다
-      const at = an.groups.map((g, i) => (g.known && g.said && !g.aux && g.w >= 6 && top.per[i] < 0.7 && (faint || !names(top.d, whole(g))) ? i : -1)).filter(i => i >= 0);
+      const at = an.groups.map((g, i) => (g.known && g.said && !g.aux && g.w >= 6 && !R_NOTE_TOK.test(g.label) && top.per[i] < 0.7 && (faint || !names(top.d, whole(g))) ? i : -1)).filter(i => i >= 0);
       const old = x => env.T - dnumOf(x.d.date) > 1095;
       // 3년 넘게 지난 글은 질문이 그 제목을 옮겼거나, 그 이름을 다룬 요즘 글이 하나도 없을 때만 쓴다(여럿이면 가장 나중 글)
       const raw = env.flat(env.rawQ);
@@ -783,9 +803,9 @@
     // 질문이 공지 제목을 통째로 옮겼으면 그 글이 물은 글이다(같은 일의 다른 회차 글이나 더 새 글로 바꾸지 않는다). 그런 글이 여럿이면 제목이 가장 긴 글, 그다음은 가장 나중 글
     if (!(only && only.length) && !byName) {
       const rawF = env.flat(env.rawQ), lit = x => env.info.tLit.get(x.d.id) || [];
-      const term = x => { const y = env.info.ys.get(x.d.id) || {}; return !an.ys.y || (y.y === an.ys.y && (!an.ys.sem || !y.sem || y.sem === an.ys.sem)); };   // 질문이 말한 학년도와 학기의 글만
+      const term = x => { const y = env.info.ys.get(x.d.id) || {}; return (!an.ys.y || y.y === an.ys.y) && (!an.ys.sem || !y.sem || y.sem === an.ys.sem); };   // 질문이 말한 학년도와 학기의 글만(해 없이 학기만 말해도 본다)
       // '안내', '공고' 같은 꼬리말은 어느 제목에나 붙으니 옮겼는지 볼 때 세지 않는다. 제목 낱말은 질문 안에서 차례대로 이어진 한 덩어리여야 한다(뒤에 따로 나온 '신청'까지 끌어다 맞추지 않는다)
-      const core = x => lit(x).filter(w => !R_TITLE_TAIL.test(w));
+      const core = x => namedWords(lit(x), an.ys.sem, an.qFlat, rawF).filter(w => !R_TITLE_TAIL.test(w));
       // 낱말의 차례는 보지 않는다(제목의 괄호 속 낱말은 낱말 표에서 맨 뒤에 놓인다). 모두가 질문의 한 자리에 모여 있는지만 본다
       const inRow = (s, tl) => { let lo = Infinity, hi = -1; for (const w of tl) { const k = s.indexOf(w); if (k < 0) return false; lo = Math.min(lo, k); hi = Math.max(hi, k + w.length); } return hi - lo <= tl.join('').length + 2 * tl.length; };
       // 질문이 몇 월인지 적었으면 제목의 월이 다른 글은 물은 글이 아니다('9월 클리닉'을 물었는데 '8월 클리닉')
@@ -795,7 +815,8 @@
       const round = x => !an.rounds.length || roundsOf(x.d.title).some(r => an.rounds.includes(r));
       const whole = x => { const tl = core(x); return tl.length >= 3 && tl.join('').length >= 10 && x.d.date <= env.today && term(x) && month(x) && fresh(x) && round(x) && (inRow(an.qFlat, tl) || inRow(rawF, tl)); };
       const same = scored.filter(whole).sort((a, b) => (core(b).join('').length - core(a).join('').length) || String(b.d.date).localeCompare(String(a.d.date)));
-      if (same.length) { top = same[0]; byName = true; }
+      // 철 이름을 빼고서야 제목이 다 옮겨진 글은 갈래를 부른 것이지 그 글을 부른 것이 아니다. 아래에서 같은 갈래의 더 새 글로 바꿀 수 있게 둔다
+      if (same.length) { top = same[0]; byName = !lit(top).some(w => R_SEASON_TOK.test(w) && !an.qFlat.includes(w) && !rawF.includes(w)); }
     }
     // 회차를 짚은 질문('국가장학금 2차 신청'): 그 회차의 글을 다른 회차의 글로 바꾸지 않는다. 더 뒤 학기의 앞 회차 글로 바꾸는 것(지난 학기 2차 → 새 학기 1차)만 지금의 일이라 두고, 물은 회차는 아직이라고 알린다
     const askR = (only && only.length) ? [] : an.rounds;
@@ -815,11 +836,15 @@
     if (!(only && only.length) && !an.ys.y && !settled) {
       const laterStep = d => R_LATER_STEP.test(cleanTitle(d.title)) && !R_LATER_STEP.test(cleanTitle(top.d.title)) && !R_LATER_STEP.test(env.rawQ);
       const sk = env.KS.seriesKey ? env.KS.seriesKey(top.d.title || '') : '';
+      // 질문이 학기를 말하지 않았으면 철 이름만 다른 글, 제목 낱말의 차례만 다른 글도 같은 갈래다
+      const skFree = d => (env.KS.seriesKey ? env.KS.seriesKey(String(d.title || '').replace(/계절\s*학기|여름|겨울/g, ' ')) : '');
+      const bagOf = d => (env.info.tLit.get(d.id) || []).filter(w => !R_SEASON_TOK.test(w) && !R_NOTE_TOK.test(w)).slice().sort();
+      const kin = x => !an.ys.sem && !laterStep(x.d) && ((skFree(top.d).length >= 6 && skFree(x.d) === skFree(top.d)) || (bagOf(top.d).length >= 3 && bagOf(x.d).join(' ') === bagOf(top.d).join(' ')));
       const newer = scored.filter(x => {
         if (x === top || installment(env, an, x.d) || !(x.d.date > top.d.date) || x.titleHit < 1 || x.titleHit < top.titleHit || x.titleShare < top.titleShare - 0.05 || x.lit < top.lit) return false;
         if (an.ys.sem && (env.info.ys.get(x.d.id) || {}).sem !== an.ys.sem) return false;
         const gap = dnumOf(x.d.date) - dnumOf(top.d.date);
-        const same = (!!sk && sk.length >= 6 && env.KS.seriesKey(x.d.title || '') === sk) || (env.info.topicKey(top.d).length >= 3 && env.info.topicKey(x.d) === env.info.topicKey(top.d) && !laterStep(x.d));
+        const same = (!!sk && sk.length >= 6 && env.KS.seriesKey(x.d.title || '') === sk) || (env.info.topicKey(top.d).length >= 3 && env.info.topicKey(x.d) === env.info.topicKey(top.d) && !laterStep(x.d)) || kin(x);
         return gapTo(x) <= (gap >= 90 ? 0.18 : same ? 0.06 : 0) && fitsRound(x);
       }).sort((a, b) => String(b.d.date).localeCompare(String(a.d.date)))[0];
       if (newer) top = newer;
@@ -3153,6 +3178,7 @@
       if (!d || !d.hb || !d.date || d.date > env.today || (an.board && d.board !== an.board)) continue;
       const dy = env.info.ys.get(d.id) || {};
       if (ys.y && ys.sem ? !sameTerm(dy, ys) : ys.y ? !(dy.y === ys.y || (!dy.y && d.date.startsWith(String(ys.y)))) : env.T - dnumOf(d.date) > 400) continue;
+      if (!ys.y && ys.sem && dy.sem && dy.sem !== ys.sem) continue;   // 해 없이 학기만 말한 질문: 제목의 학기가 다른 글은 뺀다
       if (R_AUDIENCE.test(d.title || '') && !/재학생|학부/.test(d.title || '') && !R_AUDIENCE.test(env.rawQ)) continue;
       if (awayNotice(env, d)) continue;
       const T = env.info.tAll.get(d.id) || '', B = flatBody(env, d);
