@@ -361,7 +361,10 @@ const BD_IF = '(?:(?:만약|만일|혹시|가령|예를\\s*들어|예컨대)\\s*
 // '오늘이 ○월 ○일'에 이어지는 말: 이라면, 이라고 하면, 이야
 const BD_SUPPOSE = '\\s*(?:(?:이라고|라고|이라|라|으로|로)\\s*(?:하면|하고|치면|치고|가정하면|가정하고|가정할\\s*때|한다면|친다면|했을\\s*때|할\\s*때|보면|보고|생각하면|생각하고)|이라면|라면|이면|일\\s*때|인\\s*경우(?:에는|에)?|인데|이고|이야|야|입니다|이에요|예요|이다|임)(?![가-힣])';
 // 지난 일로 물은 꼴: '12월 18일에 신청 가능했던 공모전'. 그날을 기준일로 읽는다
-const BD_PAST = '(?:가능했던|가능했었던|할\\s*수\\s*있었던|할\\s*수\\s*있던|받던|받고\\s*있던|중이던|중이었던|열려\\s*있던|진행\\s*중이던|진행되던)';
+// '모집하던', '접수했던'처럼 받는 쪽의 일을 지난 일로 말한 꼴. '내가 신청했던'은 학생이 한 일이라 여기 들지 않는다
+const BD_ACT_STEM = '(?:모집|접수|선발|공모)';
+const BD_ACT_PAST = BD_ACT_STEM + '\\s*(?:을|를)?\\s*(?:하던|했던)';
+const BD_PAST = '(?:가능했던|가능했었던|할\\s*수\\s*있었던|할\\s*수\\s*있던|받던|받았던|받고\\s*있던|중이던|중이었던|열려\\s*있던|열렸던|진행\\s*중이던|진행되던|진행하던|진행했던|' + BD_ACT_PAST + ')';
 const BD_FORMS = [];
 const BD_STOP = '\\s*(?:[.,!;，。)）\\]]|$)\\s*';                      // 문장이 끊기는 자리
 for (const d of BD_DATES) {
@@ -393,9 +396,12 @@ for (const d of BD_DATES) {
   BD_WEAK.push(new RegExp('(?<=[.!?？。,，]\\s*)' + d + BD_TIME + '\\s*[.!]?\\s*$'));
 }
 for (const d of BD_DATES_TIGHT) BD_FORMS.push(new RegExp(BD_YEAR_WORD + d + BD_TIGHT + BD_AFTER + '(?:\\s*' + BD_VIEW + '(?![가-힣]))?\\s*,?\\s*'));
-const BD_PAST_FORMS = BD_DATES.slice(0, 2).map(d => new RegExp(d + '\\s*(?:에는|에|엔)?(?=[^?？]{0,40}?' + BD_PAST + ')\\s*'));
-const BD_PAST_FIX = [[/가능했었?던/g, '가능한'], [/할\s*수\s*있(?:었)?던/g, '할 수 있는'], [/받고\s*있던|받던/g, '받는'], [/중이(?:었)?던/g, '중인'], [/열려\s*있던/g, '열려 있는'], [/진행\s*중이던|진행되던/g, '진행 중인']];
+// 해를 적은 꼴과 'M월 D일' 꼴만(BD_DATES의 차례가 바뀌어도 맞게 이름으로 고른다)
+const BD_PAST_FORMS = BD_DATES.filter(d => /년\|/.test(d) || /월\\s\*\(\?<d>/.test(d)).map(d => new RegExp(BD_YEAR_WORD + d + '\\s*(?:에는|에|엔)?(?=[^?？]{0,40}?' + BD_PAST + ')\\s*'));
+const BD_PAST_FIX = [[/가능했었?던/g, '가능한'], [/할\s*수\s*있(?:었)?던/g, '할 수 있는'], [/받고\s*있던|받았?던/g, '받는'], [/중이(?:었)?던/g, '중인'], [/열려\s*있던|열렸던/g, '열려 있는'], [/진행\s*중이던|진행되던|진행(?:하|했)던/g, '진행 중인'], [new RegExp('(' + BD_ACT_STEM + ')\\s*(?:을|를)?\\s*(?:하|했)던', 'g'), '$1 중인']];
 // 지난 일로 묻는 말끝: '뭐였어', '있었어', '가능했나요', '받았어'
+const R_BD_AGO = /지난\s*번|저번|예전|그때|그\s*당시|(?:했|였|었|았)던/;
+const BD_AHEAD_MS = 92 * 86400000;
 const R_BD_WAS = /(?:였|았|었|했|됐|웠|왔|갔)(?:어요?|니|나요?|지요?|죠|던|는지|습니까|을까요?|음|냐)\s*[?？!.~]*\s*$/;
 function basisDateOf(q, today) {
   q = String(q || '');
@@ -415,11 +421,13 @@ function basisDateOf(q, today) {
     else if (yw === '재작년') y = ty - 2;
     else if (yw === '올해' || yw === '금년') y = ty;
     else if (yw === '내년') y = ty + 1;
-    else if (!yw && (past || /당시/.test(m[0]) || R_BD_WAS.test(q))) y = Date.UTC(ty, mo - 1, da) <= t ? ty : ty - 1;
+    else if (!yw && (past || /당시/.test(m[0]) || R_BD_WAS.test(q) || R_BD_AGO.test(q))) y = Date.UTC(ty, mo - 1, da) <= t ? ty : ty - 1;
     else if (yw) { y = Date.UTC(ty, mo - 1, da) <= t ? ty : ty - 1; }         // '지난 12월 18일': 오늘보다 앞선 가장 가까운 그 날짜
     else {
       let best = Infinity;
       for (const c of [ty - 1, ty, ty + 1]) { const diff = Math.abs(Date.UTC(c, mo - 1, da) - t); if (diff < best) { best = diff; y = c; } }
+      // 앞날로 읽히는 날짜는 석 달 안일 때만 앞날로 본다. 그보다 먼 앞날의 공지는 아직 올라오지 않았으니 지난 그 날짜를 물은 것이다
+      if (Date.UTC(y, mo - 1, da) - t > BD_AHEAD_MS) y -= 1;
     }
   }
   // 시각을 적었으면 기준 시각으로 삼는다

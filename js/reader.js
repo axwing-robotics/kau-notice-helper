@@ -784,8 +784,14 @@
     if (!(only && only.length) && !byName) {
       const rawF = env.flat(env.rawQ), lit = x => env.info.tLit.get(x.d.id) || [];
       const term = x => { const y = env.info.ys.get(x.d.id) || {}; return !an.ys.y || (y.y === an.ys.y && (!an.ys.sem || !y.sem || y.sem === an.ys.sem)); };   // 질문이 말한 학년도와 학기의 글만
-      const whole = x => { const tl = lit(x); return tl.length >= 4 && tl.join('').length >= 10 && x.d.date <= env.today && term(x) && tl.every(w => an.qFlat.includes(w) || rawF.includes(w)); };
-      const same = scored.filter(whole).sort((a, b) => (lit(b).join('').length - lit(a).join('').length) || String(b.d.date).localeCompare(String(a.d.date)));
+      // '안내', '공고' 같은 꼬리말은 어느 제목에나 붙으니 옮겼는지 볼 때 세지 않는다. 제목 낱말은 질문 안에서 차례대로 이어진 한 덩어리여야 한다(뒤에 따로 나온 '신청'까지 끌어다 맞추지 않는다)
+      const core = x => lit(x).filter(w => !R_TITLE_TAIL.test(w));
+      const inRow = (s, tl) => { let at = 0, from = -1; for (const w of tl) { const k = s.indexOf(w, at); if (k < 0) return false; if (from < 0) from = k; at = k + w.length; } return at - from <= tl.join('').length + 2 * tl.length; };
+      // 연도를 말하지 않은 질문에서는 지금 고른 글보다 옛 글로 바꾸지 않는다(해마다 다시 올라오는 공지는 가장 새 글이 답이다). 회차를 짚었으면 그 회차의 글만
+      const fresh = x => !!an.ys.y || String(x.d.date) >= String(top.d.date);
+      const round = x => !an.rounds.length || roundsOf(x.d.title).some(r => an.rounds.includes(r));
+      const whole = x => { const tl = core(x); return tl.length >= 3 && tl.join('').length >= 10 && x.d.date <= env.today && term(x) && fresh(x) && round(x) && (inRow(an.qFlat, tl) || inRow(rawF, tl)); };
+      const same = scored.filter(whole).sort((a, b) => (core(b).join('').length - core(a).join('').length) || String(b.d.date).localeCompare(String(a.d.date)));
       if (same.length) { top = same[0]; byName = true; }
     }
     // 회차를 짚은 질문('국가장학금 2차 신청'): 그 회차의 글을 다른 회차의 글로 바꾸지 않는다. 더 뒤 학기의 앞 회차 글로 바꾸는 것(지난 학기 2차 → 새 학기 1차)만 지금의 일이라 두고, 물은 회차는 아직이라고 알린다
@@ -2175,6 +2181,8 @@
   const R_TEL_VALUE = /0\d{1,2}\s*[-.)]\s*\d{3,4}\s*[-~.]\s*\d{4}|(?<![\d-])1[5-9]\d{2}\s*-\s*\d{4}|(?<![\d.-])(?!20[0-3]\d)\d{3,4}\s*-\s*(?!20[0-3]\d)\d{4}(?![\d-])|내선\s*[:：]?\s*\d{3,4}/;
   const R_MAIL_VALUE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
   const R_CHAT_VALUE = /오픈\s*채팅|오픈\s*카톡|open\.kakao|카카오톡\s*(?:채널|문의)/;
+  const R_REACH_LABEL = /^\[?(?:문의|연락)\s*(?:처|사항|방법|안내)?\]?\s*[:：]\s*(?=\S)(?!없음|없습|해당\s*없)/;
+  const R_REACH_WAY = /인스타(?:그램)?|instagram|DM|디엠|카카오톡|카톡|플러스\s*친구|채널|페이스북|메신저|오픈\s*채팅/i;
   const R_TEL_OFF = /(?:유선|전화)[^.。\n]{0,16}(?:없으|없습|불가|받지\s*않|어렵|어려|지양|자제|삼가)/;
   const reachable = s => R_TEL_VALUE.test(s) || R_MAIL_VALUE.test(s) || R_CHAT_VALUE.test(s);
   const deptWords = (env, d) => {
@@ -2190,7 +2198,16 @@
     if (!tel && !mail && !R_CHAT_VALUE.test(said)) {
       const has = lines.filter(l => reachable(l) && l.length <= 220);
       const best = has.find(l => /문의|연락|상담/.test(l)) || has.find(l => /담당|제출|접수|신청/.test(l)) || has[0];
-      if (best) return { tag: '문의처', text: bare(best).replace(/^\[?문의\s*(?:처|사항)?\]?\s*[:：]?\s*/, '') };
+      // 바로 아래 괄호 줄이 연락할 길을 이어 적은 것이면 함께 보인다
+      const tail = k => { const n = lines[k + 1] || ''; return n.length <= 200 && /^[(（].*[)）]$/.test(n) && (reachable(n) || R_REACH_WAY.test(n) || /연락|문의/.test(n)) ? ' ' + n : ''; };
+      if (best) return { tag: '문의처', text: bare(best).replace(/^\[?문의\s*(?:처|사항)?\]?\s*[:：]?\s*/, '') + tail(lines.indexOf(best)) };
+      // 전화나 메일이 아니어도 '문의:', '연락처:' 이름표 줄에 적힌 것은 문의처다(인스타그램 DM, 방문, 부서 이름). '아래 ○○'라고만 적었으면 그 아랫줄까지 보인다
+      const k = lines.findIndex(l => l.length <= 220 && R_REACH_LABEL.test(bare(l)));
+      if (k >= 0) {
+        const v = bare(lines[k]).replace(R_REACH_LABEL, '').trim(), n = lines[k + 1] || '';
+        const below = /아래|하단|다음|하기/.test(v) && n.length <= 220 && R_REACH_WAY.test(n) ? ' / ' + bare(n) : tail(k);
+        return { tag: '문의처', text: v + below };
+      }
       const partial = (d.bl || 0) > String(d.body || '').length + 80;
       return { tag: '문의처', text: (partial ? '여기에 실린 공지 본문 일부에서는 문의처를 찾지 못했어요.' : '이 공지에는 문의처가 따로 안 적혀 있어요.') + deptWords(env, d), none: true };
     }
@@ -2216,9 +2233,21 @@
   const R_PAY_GIVEN = /(?:비용|요금|[가-힣]비|[가-힣]료)(?:도|은|는|을|를|이|가)?\s*(?:지원|지급|제공|보조|대\s*주|대\s*줘|내\s*주|내\s*줘|줘|주나|주는|주니|주시|받을|받나|나와|나오)/;   // '토큰 비용 지원해 줘', '교통비 줘'
   const R_MONEY_GIVEN = /얼마(?:나|를|씩|까지)?\s*(?:받|주(?![차중말간])|줘|나와|나오|지급|지원)|돈(?:을|도|은)?\s*(?:준|주는|주나|줘|받)/;
   const R_CLOCK_SPAN = /\d{1,2}\s*(?::\s*\d{2}|시)\s*[~∼～\-–]\s*(?:오전|오후)?\s*\d{1,2}\s*(?::\s*\d{2}|시)/;
+  /* 무엇을 물었는지 확실할 때만 '없다'를 말한다. 맞는 답 위에 틀린 '못 찾았다'가 붙는 것이 빠뜨리는 것보다 나쁘다.
+   * 장소: 장소, 위치, 건물, 몇 층을 물었거나 행사를 어디서 하는지 물었을 때. 신청·접수·확인을 어디서 하는지는 창구를, 주최·담당이 어디인지는 기관을 물은 것이다
+   * 비용: 돈을 뜻하는 이름말이 있거나 얼마를 내는지 물었을 때. '얼마'만 있으면 학점, 성적, 기간, 인원을 물은 것일 수 있다 */
+  const R_WHERE_PLACE = /장소|위치|몇\s*호|몇\s*층|(?:어느|무슨)\s*(?:건물|강의실|교실|방|홀|층|캠퍼스|관|곳|데)/;
+  const R_WHERE_ANY = /어디서|어디에서|어디(?:야|예요|에요|인가|인지|죠|지)|어디(?=\s*(?:[?？!.]|$))/;
+  const R_WHERE_DESK = /신청|접수|제출|지원|응모|등록|확인|조회|발급|문의|연락|납부|결제|입금|예약|다운|출력|참조/;
+  const R_WHERE_ORG = /(?:주최|주관|담당|부서|기관|소속|학과|학부|업체|회사|기업|단체|팀|센터|처)(?:하는|한)?\s*(?:곳|데)?(?:이|가|은|는)?\s*어디/;
+  const R_COST_NOUN = /비용|금액|요금|가격|대여료|사용료|이용료|입장료|관람료|수수료|참가비|수강료|응시료|등록비|회비|교육비|재료비|유료|무료|공짜|돈(?:을|은|도|이)?\s*(?:내|들|드|받)/;
+  const R_COST_PAY = /얼마(?:나|를|씩|쯤|\s*정도)?\s*(?:내야|내면|내나|내요|내는)/;   // 내는 돈을 물은 것이 분명하다
+  const R_COST_HOWMUCH = /얼마(?:야|예요|에요|인가|인지|죠|임|니|냐|일까|인데|입니까)|얼마\s*(?:[?？!.]|$)|얼마(?:나|를|씩|쯤|\s*정도)?\s*(?:들어|드는|들지|듭니|필요)/;
+  const R_NOT_MONEY = /학점|평점|성적|점수|기간|기한|인원|정원|시간|며칠|동안|오래|걸리|걸려|지나|이상|이하|까지|부터|분량|횟수|몇/;
+  const R_TITLE_TAIL = /^(?:안내|공고|알림|공지|안내문|실시)$/;
   const ABSENT = [
-    { key: 'where', name: '장소', q: /어디서|어디에서|어디(?:야|예요|에요|인가|인지|죠|지)|어디(?=\s*(?:[?？!.]|$))|장소|위치|몇\s*호|몇\s*층|(?:어느|무슨)\s*(?:건물|강의실|교실|방|홀|층|캠퍼스|관|곳|데)/, not: R_GO_WHERE, has: R_PLACE_WORD, told: /장소|위치|개최지|집결지|소재지/, off: /제출|접수|신청|문의|방법|서류/ },
-    { key: 'cost', name: '비용', q: /얼마(?!나?\s*(?:동안|오래|걸|남|전|뒤|길|많|자주|들을|할|신청))|비용|금액|요금|가격|대여료|사용료|이용료|입장료|관람료|수수료|참가비|수강료|응시료|등록비|회비|교육비|재료비|유료|무료|공짜|돈\s*(?:내|들|드|받)/, not: R_MONEY_GIVEN, has: FACET_VALUE.cost, told: /참가비|수강료|응시료|등록비|회비|교육비|재료비|대여료|사용료|이용료|입장료|관람료|수수료|비용|요금|가격|금액|자부담|무료|유료/ },
+    { key: 'where', name: '장소', q: { test: s => R_WHERE_PLACE.test(s) || (R_WHERE_ANY.test(s) && !R_WHERE_DESK.test(s) && !R_WHERE_ORG.test(s)) }, not: R_GO_WHERE, has: R_PLACE_WORD, told: /장소|위치|개최지|집결지|소재지/, off: /제출|접수|신청|문의|방법|서류/ },
+    { key: 'cost', name: '비용', q: { test: s => R_COST_NOUN.test(s) || R_COST_PAY.test(s) || (R_COST_HOWMUCH.test(s) && !R_NOT_MONEY.test(s)) }, not: R_MONEY_GIVEN, has: FACET_VALUE.cost, told: /참가비|수강료|응시료|등록비|회비|교육비|재료비|대여료|사용료|이용료|입장료|관람료|수수료|비용|요금|가격|금액|자부담|무료|유료/ },
     { key: 'clock', name: '시각', q: /몇\s*시(?!간)|시각|시작\s*시간|끝나는\s*시간/, has: R_CLOCK_ANY, told: /\d{1,2}\s*[.\/월]\s*\d{1,2}|일시|시간/ },
     { key: 'count', name: '인원', q: /몇\s*(?:명|팀|인(?![가-힣]))|인원|정원/, has: FACET_VALUE.count, told: /인원|정원|모집|선발|팀당|규모/ },
   ];
