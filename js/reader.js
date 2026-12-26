@@ -3530,19 +3530,21 @@
   /* 지금 답의 조각 가운데 물은 말을 가장 많이 담은 것(값을 물었으면 그 값이 든 조각만) */
   function toldLoose(env, ask, out) {
     const KS = env.KS, wOf = g => (g.rare ? 1 : 0.5), has = new Set();
+    // 이름표는 붙여 쓴 말 속에 든 것도 맞은 것으로 본다('신청가능학점'의 '가능학점')
+    const within = (s, g) => g.ts.some(t => s.includes(t));
     let inTag = false;
     // 값을 물었으면 그 값이나 다른 숫자가 같은 줄에 있어야 그 말을 답한 것이다(일정을 통째로 옮긴 조각 속에 낱말만 있는 줄은 세지 않는다)
     const valued = s => !ask.vf.length || /\d/.test(s) || ask.vf.some(x => x.need.test(s));
     for (const p of out.answerParts || []) {
       if (!p || /^(?:출처|참고|확인 필요|확인 안 됨|날짜 확인)$/.test(p.tag || '')) continue;
-      const text = String(p.text || ''), Tg = spanText(KS, p.tag || ''), tagOk = !!p.tag && valued(text);
-      const segs = text.split(/\s\/\s/).map(s => { const m = /^(.{2,60}?)[:：]\s/.exec(s); return { sp: spanText(KS, s), head: m ? spanText(KS, m[1]) : null, ok: valued(s) }; });
+      const text = String(p.text || ''), Tg = env.flat(p.tag || ''), tagOk = !!p.tag && valued(text);
+      const segs = text.split(/\s\/\s/).map(s => { const m = /^(.{2,60}?)[:：]\s/.exec(s); return { sp: spanText(KS, s), head: m ? env.flat(m[1]) : null, ok: valued(s) }; });
       ask.G.forEach((g, gi) => {
-        if (tagOk && saysOne(Tg, g)) { has.add(gi); if (g.rare && !g.field) inTag = true; return; }
-        const x = segs.find(x => x.ok && saysOne(x.sp, g));
+        if (tagOk && within(Tg, g)) { has.add(gi); if (g.rare && !g.field) inTag = true; return; }
+        const x = segs.find(x => x.ok && ((x.head && within(x.head, g)) || saysOne(x.sp, g)));
         if (!x) return;
         has.add(gi);
-        if (x.head && saysOne(x.head, g) && g.rare && !g.field) inTag = true;      // '○○: 값' 꼴의 줄은 이름표가 붙은 것과 같다
+        if (x.head && within(x.head, g) && g.rare && !g.field) inTag = true;      // '○○: 값' 꼴의 줄은 이름표가 붙은 것과 같다
       });
     }
     return { got: [...has].reduce((n, gi) => n + wOf(ask.G[gi]), 0), inTag };
@@ -3555,12 +3557,11 @@
     const baseId = kind === 'none' ? env.gateId : (Array.isArray(out.sourceIds) && out.sourceIds[0]);
     if (!baseId) return out;
     const cands = env.cands || [], b = cands.find(c => c.id === baseId);
-    // 거절한 답이면 읽기 단계가 꼽은 다른 후보도 본다. 답한 글이면 제목이 똑같이 맞는 글만('수강신청 안내'의 재학생 글과 신입생 글)
+    // 거절한 답이면 읽기 단계가 꼽은 다른 후보도 본다. 이미 답한 글이면 그 글 안에서만 찾는다(제목이 같은 다른 글로 넘어가면 원래 답의 값을 잃는다)
     // 질문이 이름을 댄 공지: 제목 낱말이 둘 넘게 맞았거나, 물은 학년도나 학기의 글이면서 제목이 맞은 글
     const termOf = id => env.info.ys.get(id) || {}, asked = an.ys || {};
     const named = c => !!c && (c.titleHit >= 2 || (c.titleHit >= 1 && !!(asked.y || asked.sem) && (!asked.y || termOf(c.id).y === asked.y) && (!asked.sem || termOf(c.id).sem === asked.sem)));
-    const twin = c => termOf(c.id).y === termOf(baseId).y && termOf(c.id).sem === termOf(baseId).sem;
-    const more = kind === 'none' ? cands.filter(c => c.id !== baseId) : (named(b) ? cands.filter(c => c.id !== baseId && c.titleHit >= b.titleHit && c.cover >= b.cover - 0.001 && twin(c)) : []);
+    const more = kind === 'none' ? cands.filter(c => c.id !== baseId) : [];
     const docs = [baseId].concat(more.map(c => c.id)).slice(0, 4).map(id => env.agent.byId.get(id)).filter(d => d && d.hb);
     if (!docs.length) return out;
     const ask = looseNames(env, an, docs);
