@@ -312,6 +312,8 @@
     const verb = R_POST_VERB.test(raw), rec = R_POST_RECENT.test(raw), noun = R_POST_NOUN.test(raw);
     const okWin = verb || (noun && !time);          // 날짜 말 + '올라온' 또는 (시간 조건이 없을 때) '공지'
     let m;
+    // 'N일 전부터 M일 전까지 올라온'
+    if (verb && (m = raw.match(/(\d{1,3})\s*일\s*전부터\s*(?:(\d{1,3})\s*일\s*전|(어제)|오늘)\s*까지/))) { const a = +m[1], b = m[2] ? +m[2] : m[3] ? 1 : 0; return 'span:' + Math.max(a, b) + '-' + Math.min(a, b); }
     // 'N일 전에 올라온', 'N일 전에 교무팀에서 올린'
     if ((m = raw.match(/(\d{1,3})\s*일\s*전(?:에)?\s*(?:[가-힣A-Za-z0-9·]{2,14}(?:에서|이|가)\s*)?(?:올라온|올린|게시된|등록된|나온|공지)/))) return 'ago:' + Math.min(400, +m[1]);
     // 'N일 전에 ○○공지 뭐 올라왔어': 올라왔다는 말이 떨어져 있어도 그날 올라온 글을 묻는 말이다
@@ -332,6 +334,7 @@
     return '';
   }
   const STRIP_POST = [
+    /\d{1,3}\s*일\s*전부터\s*(?:\d{1,3}\s*일\s*전|어제|오늘)\s*까지(?:에는|에|의)?/g,
     /(?:최근|최신)\s*(?:\d{1,3}\s*(?:일|주|개월|달)|일주일|1\s*주일|한\s*주|한\s*달|한달|1\s*개월)?\s*(?:동안|간|이내|내)?\s*(?:에는|에|은|는)?/g,
     /(?:\d{1,3}\s*일\s*전|그저께|엊그제|그제|어제|전일|오늘|금일|이번\s*주|이번주|금주|지난\s*주|지난주|저번\s*주|전주(?![가-힣])|이번\s*달|이달|금월|지난\s*달|저번\s*달|전월)\s*(?:에는|에|은|는|중에|중)?/g,
     /(?:새로\s*)?(?:올라온|올라왔[가-힣]{0,4}|올라와\s*있[가-힣]{1,4}|올라와|올린|올렸[가-힣]{0,4}|게시된|게시한|게시됐[가-힣]{0,4}|등록된|등록한|등록됐[가-힣]{0,4}|공지된|공지됐[가-힣]{0,4}|나온|뜬|떴[가-힣]{0,4})/g,
@@ -1055,6 +1058,7 @@
       if (code === 'month') return [Math.floor(Date.UTC(y, m, 1) / 864e5), T];
       if (code === 'last_month') return [Math.floor(Date.UTC(y, m - 1, 1) / 864e5), Math.floor(Date.UTC(y, m, 0) / 864e5)];
       if (code.startsWith('ago:')) { const n = +code.slice(4) || 1; return [T - n, T - n]; }
+      if (code.startsWith('span:')) { const [a, b] = code.slice(5).split('-').map(Number); return [T - a, T - b]; }
       if (code.startsWith('d:')) { const n = Math.max(1, +code.slice(2) || 7); return [T - (n - 1), T]; }
       return null;
     }

@@ -39,6 +39,8 @@ for (const d of corpus.docs) {
     const line = parsed.lines[it.i] || '';
     let idx = null;
     if (key.has(cs(line))) idx = [key.get(cs(line))];
+    // 읽기 코드가 아랫줄을 이어 붙인 줄이면(단서, 물결표로 끊긴 줄) 이름표와 값이 함께 든 첫 줄을 찾는다
+    else if (raw.some(x => cs(line).startsWith(cs(x.t)) && cs(x.t).includes(cs(it.label)) && cs(x.t).length > cs(it.label).length + 1)) idx = [raw.findIndex(x => cs(line).startsWith(cs(x.t)) && cs(x.t).includes(cs(it.label)) && cs(x.t).length > cs(it.label).length + 1)];
     else { const a = key.get(cs(it.label)), b = key.get(cs(it.value)); if (a != null && b != null && Math.abs(a - b) <= 8) idx = [a, b]; }
     if (idx) { hit.push(idx); for (const i of idx) used.add(i); }
   }

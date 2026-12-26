@@ -16,7 +16,7 @@
   const KINDS = [
     { key: 'all', re: /학사\s*일정\s*표?|학사\s*력|학교\s*(?:전체\s*|주요\s*)?일정|학기\s*(?:전체\s*|주요\s*)?일정/ },
     { key: 'season', re: /계절\s*(?:학기|수업)/, row: /계절학기/, title: /계절\s*학기/, what: '계절학기' },
-    { key: 'basket', re: /(?:수강\s*)?장바구니(?:\s*(?:수강\s*신청|신청))?/, row: /장바구니/, title: /수강\s*신청/, prep: true, what: '장바구니 수강신청', tip: '시각과 방법' },
+    { key: 'basket', re: /(?:수강\s*(?:신청\s*)?)?장바구니(?:\s*(?:수강\s*신청|신청))?/, row: /장바구니/, title: /수강\s*신청/, prep: true, what: '장바구니 수강신청', tip: '시각과 방법' },
     { key: 'change', re: /수강\s*(?:신청\s*)?(?:정정|변경)(?:\s*신청)?/, row: /수강신청\s*변경/, title: /수강\s*(?:신청|변경|정정)/, what: '수강신청 변경', tip: '시각과 방법' },
     { key: 'sugang', re: /(?:본\s*)?수강\s*신청/, row: /수강신청(?!\s*변경)/, title: /수강\s*신청/, prep: true, what: '수강신청', tip: '시각과 방법' },
     { key: 'tuition', re: /등록금(?:\s*납부)?|등록(?=\s*(?:기간|일정|날짜|기한|마감|언제|은|는|이))/, row: /^등록/, title: /등록금|등록\s*(?:기간|안내)|최종\s*등록/, prep: true, what: '등록', tip: '고지서와 납부 방법' },
@@ -92,8 +92,14 @@
     take(/(전기|후기)/, x => { out.half = x[1]; });
     take(/(동계|겨울|하계|여름)/, x => { out.season = /동계|겨울/.test(x[1]) ? 'W' : 'S'; });
     take(/(이번|다음|다가오는)(?=\s)/, () => {});
+    // 누구의 일인지 밝힌 말. 복학생, 4학년, 21학번도 같은 날짜를 따른다(신입생과 편입생은 따로 하므로 여기서 떼지 않는다)
+    take(/(?:^|\s)(?:(?:저는?|나는?|제가|내가)\s+)?(?:복학\s*(?:예정)?자|복학(?:예정)?생|휴학생|재학생|[1-4]\s*학년(?:생)?|\d{2}\s*학번)(?:인데요?|이라|이고|들?(?:은|는|이|가|도|의)?)?(?=\s)/, () => {});
+    // 대학원생이 물은 것: 학사일정에는 대학원 일정이 따로 없으니 적힌 날짜를 보여 주되 그 사실을 알린다
+    take(/(?:^|\s)(?:(?:저는?|나는?|제가|내가)\s+)?(?:(?:일반|항공\s*경영)?\s*대학원생?|석사(?:\s*과정)?생?|박사(?:\s*과정)?생?|석\s*박사(?:\s*과정)?생?)(?:인데요?|이라|이고|들?(?:은|는|이|가|도|의)?)?(?=\s)/, () => { out.grad = true; });
     // 물은 일
     for (const k of KINDS) if (k.re.test(s)) { out.kind = k; s = s.replace(k.re, ' '); break; }
+    // '학사일정 어디서 봐', '학사일정표 링크': 보는 곳을 물어도 앞으로 있을 일정과 그 화면 주소로 답한다
+    if (out.kind && out.kind.key === 'all') s = s.replace(/어디(?:에서|에|서|로|야|예요|있)?|링크|주소|홈페이지|파일|[Pp][Dd][Ff]|(?:보|찾)(?:는|려면|려고|고|나요|아요?|면|여)?(?=\s|곳|싶)|봐(?:요|야)?|볼|찾을|곳|수(?=\s)|싶(?:어요?|은데요?|습니다)?/g, ' ');
     if (out.kind && out.kind.key === 'season') take(/(개강|종강)\s*일?/, x => { out.edge = x[1] === '개강' ? 'open' : 'close'; });
     if (!out.kind) for (const h of HOLIDAYS) if (h[0].test(s)) { out.kind = { key: 'holiday', row: h[1], what: h[2] }; s = s.replace(h[0], ' ').replace(/(?:학교\s*)?쉬(?:어요?|나요?|는지|는|니|지)/, ' 언제 '); break; }
     // '새 학기 언제 시작해', '2학기 언제 끝나', '수업 언제부터야': 개강과 종강을 달리 말한 것
@@ -249,7 +255,7 @@
     if (!calendarOnly && N && N.live) return null;
     if (!calendarOnly && N && N.card && !got.future) return null;               // 둘 다 지난 일이면 자세히 적힌 공지가 낫다
     if (key === 'season' && N && N.card && /일정/.test(o.q)) return null;             // 계절학기 전체 일정은 폐강, 납부, 성적까지 적힌 실시 안내 공지가 낫다
-    const parts = [{ tag: '', text: got.lead }].concat(got.parts);
+    const parts = (Q.grad ? [{ tag: '확인 안 됨', text: '학사일정에는 대학원 일정이 따로 적혀 있지 않아요. 아래는 학사일정에 적힌 날짜이고, 대학원 일정은 대학원 홈페이지나 대학원 행정실에서 확인해 주세요.' }] : []).concat([{ tag: '', text: got.lead }], got.parts);
     if (got.tip && got.future) parts.push({ tag: '참고', text: got.tip + (/[가-힣]$/.test(got.tip) && (got.tip.charCodeAt(got.tip.length - 1) - 0xac00) % 28 ? '은' : '는') + ' 이 일정의 안내 공지가 올라오면 확인해 주세요.' });
     // 같은 날짜가 적힌 공지가 있으면 그 공지도 근거로 함께 보인다(계절학기 실시 안내의 수업기간)
     const both = [];
@@ -259,7 +265,7 @@
       if (got.hits.every(r => said(r[0]))) both.push(N.card);
     }
     parts.push({ tag: '출처', text: '한국항공대 홈페이지 학사일정' + (both.length ? ', ‘' + both[0].title + '’ 공지' : '') });
-    return { kind: got.exact ? 'found' : 'near', parts, page: { title: m.title, url: m.url, path: m.path || '' }, menu: m, notices: both, key };
+    return { kind: got.exact && !Q.grad ? 'found' : 'near', parts, page: { title: m.title, url: m.url, path: m.path || '' }, menu: m, notices: both, key };
   }
 
   const api = { answer, readQuestion, pick, termOf, nowTerm, KINDS };
