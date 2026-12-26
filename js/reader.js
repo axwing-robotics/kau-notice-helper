@@ -3326,17 +3326,21 @@
   const thingStem = w => (w.length >= 3 && /[자생비장증권료금표본실관원서일]$/.test(w) ? w.slice(0, -1) : '');
   /* 물은 이름이 '행위말+항목말' 꼴이면 공지는 같은 뜻의 다른 행위말로 그 항목을 적기도 한다(접수와 신청, 자격과 대상).
    * 답에 그런 이름표가 있으면 물은 것을 이미 답한 것으로 본다 */
-  function toldByActItem(env, w, out) {
+  function toldByActItem(env, w, out, bodyText) {
     const cls = ACT_SYN.find(c => c.some(a => w.length > a.length && w.startsWith(a)));
     if (!cls) return false;
     const act = cls.find(a => w.length > a.length && w.startsWith(a)), item = w.slice(act.length);
     const fs = FACETS.filter(f => f.label && f.q.test(item));
     if (!fs.length) return false;
+    // 공지 본문에 적힌 이름표만 친다(답을 짤 때 붙인 꼬리표는 공지의 말이 아니다). 꼬리표 아래 줄 안에 '이름: 값'으로 적힌 것도 본다
+    const inBody = t => !bodyText || bodyText.includes(t);
     return (Array.isArray(out.answerParts) ? out.answerParts : []).some(p => {
-      const t = env.flat((p && p.tag) || ''), a = cls.find(x => t.includes(x));
-      if (!t || !a) return false;
-      if (fs.some(f => f.label.test(t))) return true;
-      return t.replace(a, '').length <= 2 && fs.some(f => f.line && f.line.test(String(p.text || '')));       // 이름표가 행위말뿐이면('사전신청') 값의 꼴을 본다
+      const text = String((p && p.text) || ''), t = env.flat((p && p.tag) || ''), a = cls.find(x => t.includes(x));
+      if (t && a && inBody(t)) {
+        if (fs.some(f => f.label.test(t))) return true;
+        if (t.replace(a, '').length <= 2 && fs.some(f => f.line && f.line.test(text))) return true;          // 이름표가 행위말뿐이면('사전신청') 값의 꼴을 본다
+      }
+      return text.split(/\s\/\s|\n/).some(seg => { const m = /^\s*([가-힣A-Za-z ]{2,14}?)\s*[:：]/.exec(seg), l = m ? env.flat(m[1]) : ''; return !!l && cls.some(x => l.includes(x)) && fs.some(f => f.label.test(l)) && inBody(l); });
     });
   }
   function askedThing(env, an) {
@@ -3420,7 +3424,7 @@
     if (env.fullBody !== false) {
       for (const src of [env.rawQ, env.askQ]) {
         const m = asked ? null : R_ASKED_NOUN.exec(String(src || '').toLowerCase().trim());
-        if (m) { const w = env.flat(m[1]).replace(R_GATE_JOSA, ''); asked = gc.miss.find(x => !x.part && w.length >= 2 && (x.label === w || w.startsWith(x.label) || x.show === w)) || null; if (asked && toldByActItem(env, w, out)) { asked = null; toldSame = true; } }
+        if (m) { const w = env.flat(m[1]).replace(R_GATE_JOSA, ''); asked = gc.miss.find(x => !x.part && w.length >= 2 && (x.label === w || w.startsWith(x.label) || x.show === w)) || null; if (asked && toldByActItem(env, w, out, nameText(env, used.map(x => docText(env, x)).join('\n')))) { asked = null; toldSame = true; } }
       }
       // 되는지, 있는지, 주는지를 물은 것의 이름이 공지 어디에도 없으면 그렇다고 말한다
       const th = asked || toldSame ? null : askedThing(env, an);
@@ -3431,7 +3435,7 @@
         let at = names.filter(t => tellsName(text, t));
         if (!at.length) at = near.filter(t => used.some(x => thingLines(env, x, t).some(l => R_TELLS_THING.test(l) && !isIntro(l))));
         if (th.verb) gc.miss = gc.miss.filter(x => { const v = th.verb.includes(x.label) && x.label !== th.w; if (v) gc.missW = Math.max(0, gc.missW - x.w); return !v; });   // '제공돼'의 '제공'은 물은 이름이 아니다
-        if (!at.length) asked = Object.assign({}, gc.miss.find(x => !x.part && (x.label === th.w || th.w.startsWith(x.label))) || { label: th.w, w: U_MISS, known: false }, { show: th.w });
+        if (!at.length && !toldByActItem(env, th.w, out, text)) asked = Object.assign({}, gc.miss.find(x => !x.part && (x.label === th.w || th.w.startsWith(x.label))) || { label: th.w, w: U_MISS, known: false }, { show: th.w });
         else if (!th.wh && !at.some(t => tellsName(nameText(env, out.answer), t))) {
           // 공지에 적혀 있는데 답에 빠졌으면 그 줄을 보여 준다
           const ln = thingLine(env, d, at);
@@ -3480,6 +3484,8 @@
   const R_PASS_ASK = /합격\s*자?\s*(?:발표|통보|확인|명단|조회)/;
   const R_RESULT_TOLD = /(?:결과|합격|선정|선발|당첨|승인|허가)[^\/:：]{0,14}(?:발표|통보|확인|공지|안내|게시)[^\/]{0,60}?\d{1,2}\s*[.\/월]\s*\d{1,2}|(?:^|[\s\/(])(?:발표|통보)\s*(?:일|일정|일자|일시|예정일)?\s*[:：]\s*(?:20\d{2}|\d{1,2}\s*[.\/월])/;
   const tellsResult = out => !!out && out.kind === 'found' && (out.answerParts || []).some(p => p && R_RESULT_TOLD.test((p.tag ? p.tag + ': ' : '') + p.text));
+  /* 질문에 그 글의 제목이 통째로 들어 있는가. 어느 제목에나 붙는 끝말은 떼고 본다 */
+  const saysTitle = (env, d) => { const t = env.flat(cleanTitle((d && d.title) || '')).replace(/(?:안내문|안내|공고|알림|공지|실시)$/, ''); return t.length >= 8 && env.flat(env.rawQ).includes(t); };
   /* 고른 공지에 물은 것이 없으면 본문의 항목으로 적힌 공지를 찾아 그 공지를 읽는다. 물은 이름말과 값이 한 항목에 함께 있을 때만 답을 바꾼다 */
   async function fromBody(res, env, plain, out) {
     const an = env.an, kind = String(out && out.kind), mode = out && out.reader && out.reader.mode;
@@ -3489,6 +3495,8 @@
     const hit = itemInBody(env, an, ask, kind !== 'found');
     if (env.debug) env.bodyDbg = '갈래' + env.bodyHomes + ' ' + (hit ? hit.d.id + ' ' + hit.i + '/' + hit.at + ' ' + hit.v.toFixed(2) : '없음') + ' ' + ask.G.map(g => g.ts.join('/') + (g.rare ? '!' : '')).join(',') + ' | ' + ask.vf.map(x => x.f.key).join(',');
     if (!hit) return out;
+    // 질문이 제목을 통째로 부른 글로 이미 답했으면, 부르지 않은 다른 글의 항목으로 넘어가지 않는다
+    if (kind === 'found') { const cur = env.agent.byId.get((out.sourceIds || [])[0]); if (cur && cur.id !== hit.d.id && saysTitle(env, cur) && !saysTitle(env, hit.d)) return out; }
     const two = await refineOnce(res, Object.assign({}, plain, { pin: hit.d.id, pinAt: [hit.i, hit.at] }));
     if (!two || two.kind !== 'found' || !env.flat(two.answer).includes(env.flat(hit.text).slice(0, 24))) return out;
     return Object.assign({}, two, { reader: Object.assign({}, two.reader || {}, { inBody: ask.vf.length > 0 || an.facets.some(f => f.key === 'limit') }) });
