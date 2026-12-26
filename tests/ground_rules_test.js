@@ -32,12 +32,15 @@ const RENT_NEW = doc(92009, '2031년 2차 「나래 청년 임대주택 예비�
 // 전화나 메일이 아닌 문의 창구
 const TALK = doc(92010, '나래 위성 이야기 초청 강연 안내', '홍보팀', '2031-12-07', ['나래 위성 이야기 초청 강연을 아래와 같이 엽니다.', '- 일시: 2031. 12. 29.(월) 14:00', '- 대상: 재학생 누구나', '- 문의: 아래 인스타그램 DM', '- 인스타그램: https://example.com/narae_sat'], [per('event', '일시', '2031-12-29', '2031-12-29', '일시: 2031. 12. 29.(월) 14:00')]);
 const GOWN = doc(92011, '2031학년도 나래 학위복 대여 안내', '교무팀', '2031-12-10', ['1. 대여 일시 : 2031. 12. 30.(화) 10:00 ~ 17:00', '2. 대여 방법 : 학과 사무실 방문', '나래 졸업준비위원회 오픈채팅방을 통해 세부내용 안내예정', "(카카오톡 플러스친구 '나래 졸업준비위원회'로 연락요망)"], [per('event', '대여 일시', '2031-12-30', '2031-12-30', '대여 일시 : 2031. 12. 30.(화) 10:00 ~ 17:00')]);
+// 달마다 올라오는 공지. 새 글 제목에만 괄호 속 낱말이 있다
+const CLIN = (seq, mon, date, extra) => doc(seq, '2031년 ' + mon + '월 나래 말하기' + extra + ' 교정실 참여자 모집', '교양교육원', date, ['1. 신청기간 : 2031. ' + mon + '. 1. ~ ' + mon + '. 5.', '2. 대상 : ' + mon + '월 수강생', '3. 신청방법 : 방문 신청']);
+const CLIN_A = CLIN(92012, 8, '2031-07-10', ''), CLIN_B = CLIN(92013, 9, '2031-08-11', '(억양/발음)'), CLIN_C = CLIN(92014, 10, '2031-09-10', '(억양/발음)');
 const FILL = Array.from({ length: 1200 }, (_, i) => doc(93000 + i, '20' + (20 + (i % 11)) + '년 ' + ['봉사 활동', '특강 수강', '설문 참여', '주차 이용', '동아리 행사', '교재 배부'][i % 6] + ' ' + (i + 1) + '번 안내', '총무팀', '20' + (20 + (i % 11)) + '-03-0' + (1 + (i % 9)), ['알려 드립니다.', i % 40 === 0 ? '참가비 : 3,000원 / 장소 : 본관 건물 2층' : '문의 : 총무팀'], []));
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kau-ground-'));
   const put = (f, x) => fs.writeFileSync(path.join(dir, f), JSON.stringify(x));
-  const docs = [GYM, ENROL, SPLIT_A, SPLIT_B, DORM, CUP, SING, RENT_OLD, RENT_NEW, TALK, GOWN, ...FILL];
+  const docs = [GYM, ENROL, SPLIT_A, SPLIT_B, DORM, CUP, SING, RENT_OLD, RENT_NEW, TALK, GOWN, CLIN_A, CLIN_B, CLIN_C, ...FILL];
   put('corpus.json', { meta: { built: '2031-12-25T09:00:00+09:00', docs: docs.length, with_body: docs.length }, docs });
   put('alias.json', {}); put('menus.json', []); put('contacts.json', {});
   process.env.KAU_DATA = dir; process.env.KAU_ASOF_SNAPSHOT = '0';
@@ -75,6 +78,8 @@ const FILL = Array.from({ length: 1200 }, (_, i) => doc(93000 + i, '20' + (20 + 
     await has('꼬리말 없는 옛 글 제목과 같아도 새 글', '나래 청년 임대주택 예비입주자 모집 내용 알려줘', RENT_NEW.id, ['12월 30일(화)'], ['지난 공지예요', '새 공지는 아직']);
     await has('해를 말하면 그 해의 글', '2030년 나래 청년 임대주택 예비입주자 모집 내용 알려줘', RENT_OLD.id, ['12월 11일(수)']);
     await has('질문 뒤쪽의 낱말을 끌어다 제목을 맞추지 않는다', '2031학년도 제2학기 등록금 분할징수 4차 납부 안내 대상이 누구고 신청은 언제까지야', SPLIT_B.id, [], [], '2031-11-20');
+    await has('괄호 속 낱말을 제자리에 적어 물어도 그 글', '2031년 9월 나래 말하기 억양/발음 교정실 참여자 모집 신청 방법 알려줘', CLIN_B.id, ['방문 신청'], [], '2031-08-14');
+    await has('월을 적었으면 그 달의 글', '2031년 9월 나래 말하기(억양/발음) 교정실 참여자 모집 대상이 누구야', CLIN_B.id, ['9월 수강생'], [], '2031-12-24');
     // 전화나 메일이 아닌 문의 창구
     await has('이름표 줄에 적힌 창구와 그 아랫줄', '나래 위성 이야기 초청 강연 문의는 어디로 하면 돼', TALK.id, ['인스타그램 DM', 'example.com/narae_sat'], ['따로 안 적혀']);
     await has('바로 아래 괄호 줄도 문의처', '나래 학위복 대여 궁금한 게 있으면 어디에 물어봐', GOWN.id, ['오픈채팅방', '플러스친구'], ['따로 안 적혀']);

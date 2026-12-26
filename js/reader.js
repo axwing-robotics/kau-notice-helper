@@ -786,11 +786,14 @@
       const term = x => { const y = env.info.ys.get(x.d.id) || {}; return !an.ys.y || (y.y === an.ys.y && (!an.ys.sem || !y.sem || y.sem === an.ys.sem)); };   // 질문이 말한 학년도와 학기의 글만
       // '안내', '공고' 같은 꼬리말은 어느 제목에나 붙으니 옮겼는지 볼 때 세지 않는다. 제목 낱말은 질문 안에서 차례대로 이어진 한 덩어리여야 한다(뒤에 따로 나온 '신청'까지 끌어다 맞추지 않는다)
       const core = x => lit(x).filter(w => !R_TITLE_TAIL.test(w));
-      const inRow = (s, tl) => { let at = 0, from = -1; for (const w of tl) { const k = s.indexOf(w, at); if (k < 0) return false; if (from < 0) from = k; at = k + w.length; } return at - from <= tl.join('').length + 2 * tl.length; };
+      // 낱말의 차례는 보지 않는다(제목의 괄호 속 낱말은 낱말 표에서 맨 뒤에 놓인다). 모두가 질문의 한 자리에 모여 있는지만 본다
+      const inRow = (s, tl) => { let lo = Infinity, hi = -1; for (const w of tl) { const k = s.indexOf(w); if (k < 0) return false; lo = Math.min(lo, k); hi = Math.max(hi, k + w.length); } return hi - lo <= tl.join('').length + 2 * tl.length; };
+      // 질문이 몇 월인지 적었으면 제목의 월이 다른 글은 물은 글이 아니다('9월 클리닉'을 물었는데 '8월 클리닉')
+      const month = x => { const y = env.info.ys.get(x.d.id) || {}; return !an.ys.mon || !y.mon || y.mon === an.ys.mon; };
       // 연도를 말하지 않은 질문에서는 지금 고른 글보다 옛 글로 바꾸지 않는다(해마다 다시 올라오는 공지는 가장 새 글이 답이다). 회차를 짚었으면 그 회차의 글만
       const fresh = x => !!an.ys.y || String(x.d.date) >= String(top.d.date);
       const round = x => !an.rounds.length || roundsOf(x.d.title).some(r => an.rounds.includes(r));
-      const whole = x => { const tl = core(x); return tl.length >= 3 && tl.join('').length >= 10 && x.d.date <= env.today && term(x) && fresh(x) && round(x) && (inRow(an.qFlat, tl) || inRow(rawF, tl)); };
+      const whole = x => { const tl = core(x); return tl.length >= 3 && tl.join('').length >= 10 && x.d.date <= env.today && term(x) && month(x) && fresh(x) && round(x) && (inRow(an.qFlat, tl) || inRow(rawF, tl)); };
       const same = scored.filter(whole).sort((a, b) => (core(b).join('').length - core(a).join('').length) || String(b.d.date).localeCompare(String(a.d.date)));
       if (same.length) { top = same[0]; byName = true; }
     }
