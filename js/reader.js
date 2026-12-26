@@ -2875,6 +2875,7 @@
     if (dbg) dbg.next = [env.nextOnly, env.nextPart, env.nextWord].map(s => (s ? [...s].join(',') : ''));
     if (!pk) return keep('후보 없음');
     let top = pk.top;
+    if (!env.pin) env.cands = pk.scored.slice(0, 8).map(x => ({ id: x.d.id, titleHit: x.titleHit, cover: x.cover }));   // 거절하거나 물은 줄이 없을 때 다시 볼 후보
     const sole = !only && !env.listZero && !env.oldName && top.titleHit <= 1 ? onlyInBody(env, an, pk.scored) : null;   // 제목이 두 낱말 넘게 맞은 글은 그대로 둔다
     if (sole) top = sole;
     // 목록 질문에서 접수 중인 공지를 찾지 못해 가까운 글 하나를 곁들일 때도 곁가지 글(○○ 공모전 STAFF 모집)은 고르지 않는다
@@ -3380,6 +3381,7 @@
     const used = useIds.map(id => env.agent.byId.get(id)).filter(Boolean);
     if (!used.length) return out;
     const d = used[0];
+    if (!env.pin) env.gateId = d.id;
     const gc = groundCheck(env, an, d, used.slice(1));
     // 물은 값의 이름이 공지에 그대로 없어도 답 읽기 계층이 같은 종류의 항목을 찾아 답했으면 빠진 낱말로 치지 않는다
     const ri = env.readInfo && env.readInfo.id === d.id ? env.readInfo : null;
@@ -3471,12 +3473,115 @@
     if (!two || two.kind !== 'found' || !env.flat(two.answer).includes(env.flat(hit.text).slice(0, 24))) return out;
     return Object.assign({}, two, { reader: Object.assign({}, two.reader || {}, { inBody: ask.vf.length > 0 || an.facets.some(f => f.key === 'limit') }) });
   }
+  /* 공지는 맞게 골랐는데 물은 줄이 답에 없을 때: 그 공지와 제목이 똑같이 맞는 글의 본문에서 물은 말이 가장 많이 든 항목을 찾는다.
+   * 물은 말이 모두 있지 않아도 된다. 드문 이름말 하나가 그 항목이나 바로 위 소제목에 있거나 두 낱말이 함께 있어야 하고, 값을 물었으면 그 값이 항목에 적혀 있어야 한다 */
+  function looseNames(env, an, docs) {
+    const KS = env.KS, base = askedNames(env, an), words = gateWords(env);
+    const Ts = docs.map(d => spanText(KS, cleanTitle(d.title))), Bs = docs.map(d => spanText(KS, parseBody(d, env.info).lines.join('\n')));
+    // 표에 없는 낱말('재실습하면'의 '재실습')은 후보 공지의 본문에 그 말로 시작하는 낱말이 있을 때만 물은 말로 친다
+    const unit = g => [env.askQ, env.rawQ].some(q => env.flat(String(q || '')).includes('몇' + g.label));      // '몇 시야'의 '시야'는 세는 말이다
+    const extra = an.groups.filter(g => g.said && !g.aux && !unit(g) && !g.known && !nounLike(env, g, words) && g.label.length >= 2 && !GATE_GENERIC.test(g.label) && !GATE_STOP.has(g.label) && !FACET_WORDS.has(g.label) && !R_FIELD_WORD.test(g.label) && Bs.some(b => opensWith(b, g.label)))
+      .map(g => ({ ts: [g.label], rare: true, field: false }));
+    const Fs = docs.map(d => env.flat(cleanTitle(d.title)));
+    const G = base.G.concat(extra).filter(g => !Ts.every((T, k) => saysOne(T, g) || g.ts.some(t => Fs[k].includes(t))));     // 제목에 든 말은 줄을 가리는 데 도움이 안 된다
+    return { G, vf: base.vf };
+  }
+  const R_SAYS_CAN = /가능|불가|제한|필수|없음|없습|있음|있습|해야|하여야|바람|바랍/;
+  function looseItem(env, an, ask, docs) {
+    const KS = env.KS, { G, vf } = ask;
+    if (!G.length) return null;
+    const wOf = g => (g.rare ? 1 : 0.5), total = G.reduce((n, g) => n + wOf(g), 0);
+    let best = null;
+    docs.forEach((d, di) => {
+      const parsed = parseBody(d, env.info);
+      for (const it of parsed.items.concat(parsed.paras)) {
+        if (it.cap || it.end - it.i > 8) continue;
+        const lines = it.kind === 'para' ? [it.value] : parsed.lines.slice(it.i, it.end), raw = lines.join('\n');
+        if (isIntro(raw.trim())) continue;
+        const L = spanText(KS, it.label), R = spanText(KS, raw);
+        let above = ''; for (let a = it.parent; a; a = a.parent) above += '\n' + a.label;
+        let up = null;
+        if (!it.label) for (let k = it.i - 1; k >= 0 && k >= it.i - 6; k--) { const y = parsed.at.get(k); if (!y || !y.label || !y.value) continue; if (y.parent === it.parent) up = y; break; }
+        if (up) above += '\n' + up.label;
+        const A = spanText(KS, above);
+        let v = 0, got = 0, own = 0, sure = false, n = 0, inLabel = false;
+        for (const g of G) {
+          const w = wOf(g);
+          if (saysOne(L, g)) { v += 3 * w; got += w; own++; n++; if (g.rare && !g.field) { sure = true; inLabel = true; } } else if (saysOne(R, g)) { v += 1.8 * w; got += w; own++; n++; if (g.rare && !g.field) sure = true; } else if (saysOne(A, g)) { v += 1.2 * w; got += w; n++; if (g.rare && !g.field) sure = true; }
+        }
+        if (!n || got * 2 < total) continue;
+        let at = it.i, miss = false, valued = vf.length > 0;
+        for (const x of vf) {
+          if (lines.concat(it.value || '').some(l => x.need.test(String(l)))) { v += 1; continue; }
+          valued = false;
+          if (up && x.need.test(String(up.value))) { at = up.i; continue; }
+          miss = true; break;
+        }
+        if (miss) continue;
+        // 물은 말이 그 항목에 없고 위 소제목에만 있으면, 물은 값이 그 항목에 적혀 있을 때만 답으로 본다('국외 기관 실습' 아래의 '신청가능학점 : 2학점')
+        if (!(own ? sure || n >= 2 || valued : valued)) continue;
+        if (!vf.length && R_SAYS_CAN.test(raw)) v += 0.4;
+        v -= di * 0.3;
+        if (!best || v > best.v + 1e-9) best = { d, i: it.i, at, v, got, inLabel, text: it.value || it.label, value: at !== it.i && up ? String(up.value) : '' };
+      }
+    });
+    return best;
+  }
+  /* 지금 답의 조각 가운데 물은 말을 가장 많이 담은 것(값을 물었으면 그 값이 든 조각만) */
+  function toldLoose(env, ask, out) {
+    const KS = env.KS, wOf = g => (g.rare ? 1 : 0.5), has = new Set();
+    let inTag = false;
+    // 값을 물었으면 그 값이나 다른 숫자가 같은 줄에 있어야 그 말을 답한 것이다(일정을 통째로 옮긴 조각 속에 낱말만 있는 줄은 세지 않는다)
+    const valued = s => !ask.vf.length || /\d/.test(s) || ask.vf.some(x => x.need.test(s));
+    for (const p of out.answerParts || []) {
+      if (!p || /^(?:출처|참고|확인 필요|확인 안 됨|날짜 확인)$/.test(p.tag || '')) continue;
+      const text = String(p.text || ''), Tg = spanText(KS, p.tag || ''), tagOk = !!p.tag && valued(text);
+      const segs = text.split(/\s\/\s/).map(s => { const m = /^(.{2,60}?)[:：]\s/.exec(s); return { sp: spanText(KS, s), head: m ? spanText(KS, m[1]) : null, ok: valued(s) }; });
+      ask.G.forEach((g, gi) => {
+        if (tagOk && saysOne(Tg, g)) { has.add(gi); if (g.rare && !g.field) inTag = true; return; }
+        const x = segs.find(x => x.ok && saysOne(x.sp, g));
+        if (!x) return;
+        has.add(gi);
+        if (x.head && saysOne(x.head, g) && g.rare && !g.field) inTag = true;      // '○○: 값' 꼴의 줄은 이름표가 붙은 것과 같다
+      });
+    }
+    return { got: [...has].reduce((n, gi) => n + wOf(ask.G[gi]), 0), inTag };
+  }
+  async function fromLine(res, env, plain, out) {
+    const an = env.an, kind = String(out && out.kind), mode = out && out.reader && out.reader.mode;
+    if (!an || !env.info || env.markRef || !/^(?:found|near|none)$/.test(kind) || (kind !== 'none' && GATE_LIST_MODES.has(mode)) || env.via === 'followup' || env.via === 'datelist' || env.via === 'compare' || env.listAsk || an.statusQ || (an.P && an.P.post) || an.payout || an.prizeQ) return out;
+    if (kind === 'none' && out.noneWhy !== 'ground') return out;
+    if (out.reader && out.reader.inBody) return out;
+    const baseId = kind === 'none' ? env.gateId : (Array.isArray(out.sourceIds) && out.sourceIds[0]);
+    if (!baseId) return out;
+    const cands = env.cands || [], b = cands.find(c => c.id === baseId);
+    // 거절한 답이면 읽기 단계가 꼽은 다른 후보도 본다. 답한 글이면 제목이 똑같이 맞는 글만('수강신청 안내'의 재학생 글과 신입생 글)
+    // 질문이 이름을 댄 공지: 제목 낱말이 둘 넘게 맞았거나, 물은 학년도나 학기의 글이면서 제목이 맞은 글
+    const termOf = id => env.info.ys.get(id) || {}, asked = an.ys || {};
+    const named = c => !!c && (c.titleHit >= 2 || (c.titleHit >= 1 && !!(asked.y || asked.sem) && (!asked.y || termOf(c.id).y === asked.y) && (!asked.sem || termOf(c.id).sem === asked.sem)));
+    const twin = c => termOf(c.id).y === termOf(baseId).y && termOf(c.id).sem === termOf(baseId).sem;
+    const more = kind === 'none' ? cands.filter(c => c.id !== baseId) : (named(b) ? cands.filter(c => c.id !== baseId && c.titleHit >= b.titleHit && c.cover >= b.cover - 0.001 && twin(c)) : []);
+    const docs = [baseId].concat(more.map(c => c.id)).slice(0, 4).map(id => env.agent.byId.get(id)).filter(d => d && d.hb);
+    if (!docs.length) return out;
+    const ask = looseNames(env, an, docs);
+    const hit = looseItem(env, an, ask, docs);
+    const told = kind === 'none' ? { got: 0, inTag: false } : toldLoose(env, ask, out);
+    if (!hit) return out;
+    const said = t => !t || env.flat(String(out.answer || '')).includes(env.flat(t).slice(0, 24));
+    if (kind !== 'none' && said(hit.text) && said(hit.value)) return out;      // 그 줄이(값을 위 줄에서 읽었으면 그 값도) 이미 답에 있다
+    if (!(hit.got > told.got + 1e-9)) return out;
+    const two = await refineOnce(res, Object.assign({}, plain, { pin: hit.d.id, pinAt: [hit.i, hit.at] }));
+    // 질문이 이름을 댄 공지라면 거절하기보다 가까운 글이라고 밝히고 그 줄을 보여 준다. 이미 답한 글은 온전히 맞을 때만 바꾼다
+    if (!two || !(two.kind === 'found' && !two.groundMiss || (kind === 'none' && two.kind === 'near' && named(cands.find(c => c.id === hit.d.id)))) || !env.flat(two.answer).includes(env.flat(hit.text).slice(0, 24))) return out;
+    return Object.assign({}, two, { reader: Object.assign({}, two.reader || {}, { inLine: true }) });
+  }
   async function refine(res, env) {
     if (res && res.kind === 'none' && res.noneWhy === 'scope') return res;      // 엔진이 공지 밖 정보라고 본 질문은 그대로 둔다
     const plain = env && !env.pin ? Object.assign({}, env) : null;
     const fresh = plain && R_PASS_ASK.test(String(env.rawQ || '')) ? plain : null;
     const first = await refineOnce(res, env);
-    const out = plain && !fresh ? await fromBody(res, env, plain, first) : first;
+    const body = plain && !fresh ? await fromBody(res, env, plain, first) : first;
+    const out = plain && !fresh ? await fromLine(res, env, plain, body) : body;
     if (!fresh || tellsResult(out)) return out;
     const asked = to => { const e = Object.assign({}, fresh, { raw: null }); for (const k of ['rawQ', 'askQ', 'normQ']) if (e[k]) e[k] = String(e[k]).replace(R_PASS_ASK, to).replace(/\s+/g, ' ').trim(); return e; };
     const about = await refineOnce(res, asked(' 신청 '));
