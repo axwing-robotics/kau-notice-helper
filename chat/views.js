@@ -143,6 +143,7 @@ const heads = {
   past: '최근 검색',
   compare: '두 공지 비교',
   menu: '메뉴',
+  handoff: 'AI 비서에게 맡기기',
   about: '이용 안내',
   boardmenu: '게시판 선택',
 };
@@ -155,7 +156,7 @@ const head = () =>
     'ico',
     tall ? '기본 크기' : '창 넓히기',
   )}${btn('hide', ic('close', 21), 'ico', '공지 도우미 접기')}</div>`;
-const NO_ENTRY = ['agenda', 'find', 'saved', 'menu', 'about', 'boardmenu', 'compare'];
+const NO_ENTRY = ['agenda', 'find', 'saved', 'menu', 'about', 'boardmenu', 'compare', 'handoff'];
 const entry = () =>
   NO_ENTRY.includes(phase)
     ? ''
@@ -190,13 +191,13 @@ function searchLabel(e) {
 }
 function homeView() {
   const newest = archive.length ? docAt(archive[0]).date : '';
-  return `<div class="hello"><div><h2>마하에게<br>물어보세요</h2><p>${
+  return `<div class="hello"><div><h2>학교 공지,<br>물어보세요</h2><p>${
     loaded
       ? '공지 ' + archive.length.toLocaleString('ko-KR') + '건에서 찾아요.'
       : loadError
         ? '공지 자료를 불러오지 못했어요.'
         : '공지를 불러오고 있어요.'
-  }</p></div><img src="${art.hello}" alt="손을 흔드는 마하"></div><div class="pad welcome"><div class="eyebrow">바로 물어보기${
+  }</p></div><img src="${art.hello}" alt=""></div><div class="pad welcome"><div class="eyebrow">바로 물어보기${
     searches.length ? textLink('past', '최근 검색') : ''
   }</div>${
     loadError ? row('reload', '공지 다시 불러오기', 'refresh') : row('try:장학생', '장학생 모집 공지', 'search')
@@ -208,6 +209,7 @@ const menuView = () =>
   row('past', '최근 검색', 'clock') +
   row('counsel', '맞춤 상담', 'tasks') +
   row('compare', '두 공지 비교', 'columns') +
+  row('handoff:' + notice, 'AI 비서에게 맡기기', 'tasks') +
   row('theme', themeName(), theme === 'dark' ? 'sun' : 'moon') +
   row('about', '이용 안내', 'info');
 const aboutView = () =>
@@ -494,9 +496,9 @@ function contextView(j) {
     here = upper === 'read' && chosen === j;
   return `<div class="pad connected"><div class="contexttop">${ic('doc', 16)}${here ? '읽고 있는 공지' : '연결된 공지'}<span>${esc(d.dept)}</span></div><div class="contexttitle"><h2>${esc(
     d.name,
-  )}</h2>${isave(j)}</div><div class="askline"><img src="${art.face}" alt="마하"><p>이 글에서 어떤 점이 궁금하세요?</p></div>${
+  )}</h2>${isave(j)}</div><div class="askline"><img src="${art.face}" alt=""><p>이 글에서 어떤 점이 궁금하세요?</p></div>${
     d.quote === undefined ? waiting : choices([...askFirst(d), ['detail:' + j, '이 공지 요약해 줘']])
-  }${srcBtn(j, '공지 근거와 원문')}</div>`;
+  }${srcBtn(j, '공지 근거와 원문')}${KauHand.link(j)}</div>`;
 }
 const articleView = (j, d) =>
   `<div class="detailhead"><div>${cue(boardName(d.board) + ' · ' + esc(d.dept))}${title(esc(d.name))}</div>${isave(j)}</div>${
@@ -561,6 +563,7 @@ const wholePage = {
 const innerPage = {
   about: aboutView,
   menu: menuView,
+  handoff: KauHand.view,
   boardmenu: boardMenuView,
   past: pastView,
   ask: () => searchResult(liveState),
@@ -570,13 +573,19 @@ const innerPage = {
   prep: () => prepView(notice, docAt(notice)),
   event: () => eventView(notice),
 };
-const contentView = () => (wholePage[phase] ? wholePage[phase]() : `<div class="pad inner">${innerPage[phase]()}</div>`);
+function contentView() {
+  if (wholePage[phase]) return wholePage[phase]();
+  const offer =
+    ['detail', 'src', 'prep', 'files', 'event'].includes(phase) ||
+    (phase === 'ask' && liveState && !liveState.wait && !liveState.page && liveState.ids?.length === 1 && !liveState.other);
+  return `<div class="pad inner">${innerPage[phase]()}${offer ? KauHand.link(notice) : ''}</div>`;
+}
 
 /** 지금 쪽을 그리는 데 발췌가 필요한 공지 */
 function needs() {
   const list = [];
   if (upper === 'read') list.push(chosen);
-  if (['context', 'detail', 'src', 'files', 'prep'].includes(phase)) list.push(notice);
+  if (['context', 'detail', 'src', 'files', 'prep', 'handoff'].includes(phase)) list.push(notice);
   if (phase === 'ask' && liveState && !liveState.wait)
     list.push(...(liveState.spans?.map(x => x.j) || (liveState.ids?.length === 1 ? liveState.ids : [])));
   if (phase === 'compare') list.push(...compare);

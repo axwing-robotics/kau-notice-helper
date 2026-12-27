@@ -34,8 +34,8 @@ RESULTS = OCR_DIR / "ocr_results.json"
 LIVE = os.environ.get("KAU_OCR_LIVE", "")   # 서버가 새 공지의 그림을 읽어 쌓는 파일(engine/read_pictures.py)
 FETCH_LOG = OCR_DIR / "fetch_log.jsonl"
 # 이미 받아 둔 파일(원본 작업 폴더)을 먼저 찾아 재사용한다. 읽기만 한다.
-REUSE_DIRS = [ROOT.parents[2] / "artifacts/09_작업_v1/attach/assets", ROOT / "attach/assets"]
-IMAGE_READS = [ROOT / "data/image_reads.json", ROOT.parents[2] / "artifacts/09_작업_v1/data/image_reads.json"]
+REUSE_DIRS = [ROOT / "attach/assets"]
+IMAGE_READS = [ROOT / "data/image_reads.json"]
 
 UA = "KAU-AIBuilders-NoticeBot/0.2 (student team Xwing; https://github.com/axwing-robotics/kau-notice-helper)"
 GAP_K = 10.0           # 줄 조립 기본값: 같은 줄이라도 이웃 상자와의 가로 간격이 글자 높이의 10배를 넘으면 줄을 나눈다(표의 이름표|값은 붙이고 2단 글만 나눔). 41장 날짜 평가는 none/0/1.5/3/6/10 모두 같고, 카드 근거 줄이 본문에 없는 건수는 gap 0:60 3:20 6:12 10:4 none:10 이라 10으로 정함
@@ -44,7 +44,7 @@ MAX_BYTES = 40 * 1024 * 1024
 IMG_EXT = {"jpg", "jpeg", "png", "gif", "webp", "bmp"}
 YEARS = ("2025", "2026")
 SHORT = 30             # 본문이 이 글자 수 미만이면 "읽을 수 없는 공지"
-# 학번·이름이 줄줄이 적힌 명단 이미지는 받지도 읽지도 않는다(collector/fetch_assets.py 의 '개인 명단' 규칙과 같은 취지)
+# 학번·이름이 줄줄이 적힌 명단 이미지는 받지도 읽지도 않는다('개인 명단' 규칙과 같은 취지)
 PERSONAL_LIST = re.compile(r"(명단|합격자|미통과자|수상자|선정자|당선자|장학금\s*대상자|대상자\s*(명단|공고))")
 
 

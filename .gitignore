@@ -17,3 +17,13 @@ node_modules/
 .DS_Store
 *.bak
 *.log
+.checks/
+.venv/
+attachments.json
+*.failed
+ocr/*
+!ocr/ocr_tile.swift
+**/image_reads.json
+*.hwp
+*.hwpx
+*.pdf

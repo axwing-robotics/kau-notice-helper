@@ -61,7 +61,7 @@ echo "[2/5] 말뭉치 다시 만들기"
 python3 engine/build_corpus.py || finish build_fail "말뭉치 만들기 실패" 1
 
 echo "[3/5] 시험"
-node prototype/tests/run_tests.js > "$STATE/last_test.json" 2> "$STATE/last_test.err"
+KAU_DATA="$APP/prototype/data" node "$REPO/tests/run_tests.js" > "$STATE/last_test.json" 2> "$STATE/last_test.err"
 FAIL="$(python3 -c "import json;print(json.load(open('$STATE/last_test.json'))['total']['fail'])" 2>/dev/null || echo x)"
 PASS="$(python3 -c "import json;print(json.load(open('$STATE/last_test.json'))['total']['pass'])" 2>/dev/null || echo x)"
 echo "시험 통과 $PASS 실패 $FAIL"
@@ -69,7 +69,7 @@ echo "시험 통과 $PASS 실패 $FAIL"
 
 echo "[4/5] 공개용(slim) 데이터"
 rm -rf "$APP/dist_slim"
-python3 pipeline/build_public.py --out "$APP/dist_slim" > "$STATE/last_build_public.log" 2>&1 || { tail -5 "$STATE/last_build_public.log"; finish slim_fail "공개용 빌드 실패" 1; }
+python3 "$REPO/pipeline/build_public.py" --src "$REPO" --corpus "$APP/prototype/data/corpus.json" --out "$APP/dist_slim" > "$STATE/last_build_public.log" 2>&1 || { tail -5 "$STATE/last_build_public.log"; finish slim_fail "공개용 빌드 실패" 1; }
 
 python3 pipeline/pii_scan.py "$APP/dist_slim/data" --strict > "$STATE/last_pii.json" || finish pii_fail "공개 전 개인정보 점검 실패: 기존 배포 유지" 1
 

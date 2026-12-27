@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://kau.13-209-92-75.sslip.io; base-uri 'none'; form-action 'none'" />
   <title>내 AI 에이전트에 연결하기 · KAU 공지 도우미</title>
-  <meta name="description" content="KAU 공지 도우미를 Gemini, Claude, ChatGPT 같은 개인 AI 에이전트에 MCP 또는 자동 생성 프롬프트로 연결합니다. 한국항공대 학생 팀 엑스윙이 만든 시제품이며 학교 공식 서비스가 아닙니다." />
+  <meta name="description" content="KAU 공지 도우미를 개인 AI 비서에 MCP 또는 자동 생성 프롬프트로 연결합니다. 한국항공대 학생 팀 엑스윙이 만든 시제품이며 학교 공식 서비스가 아닙니다." />
   <link rel="icon" type="image/png" href="../assets/favicon.png" />
   <link rel="icon" type="image/svg+xml" href="../assets/app_icon.svg" />
   <link rel="alternate" type="text/markdown" href="../llms.txt" title="llms.txt" />
-  <link rel="stylesheet" href="./agent.css" />
+  <link rel="stylesheet" href="./agent.css?v=17" />
 </head>
 <body>
   <header class="ag-hero">
     <div class="ag-wrap">
       <a class="ag-back" href="../chat/">← 공지 도우미로 돌아가기</a>
       <h1>내 AI 에이전트에 KAU 공지 도우미 연결하기</h1>
-      <p class="ag-lead">공지 도우미는 그대로 쓰면서, 이미 쓰고 있는 Gemini·Claude·ChatGPT 같은 개인 AI 에이전트가 한국항공대 공지를 <strong>원문 링크와 함께 직접 조회</strong>하게 해 줍니다. 날짜와 마감 계산은 공지 도우미 코드가 하고, 에이전트는 그 결과를 근거로 답합니다.</p>
+      <p class="ag-lead">공지 도우미에서 공지를 열고 <strong>AI 비서에게 맡기기</strong>를 누르세요. 준비 서류, 일정 계획, 문의 초안 중 하나를 고르면 원문 주소와 근거가 담긴 요청문이 만들어져요. 내용을 확인한 뒤 직접 복사해 내 비서에게 붙여넣으세요.</p>
       <p class="ag-team">한국항공대 학생 팀 엑스윙이 만든 시제품이에요. 학교 공식 서비스가 아니에요.</p>
       <div class="ag-hero-chips">
-        <span class="ag-chip">추가 비용 0원 (언어모델 호출 없음)</span>
+        <span class="ag-chip">설치·로그인 없이 요청문 복사</span>
         <span class="ag-chip">공개된 학교 공지만 사용</span>
         <span class="ag-chip" id="mcpStatus">MCP 서버 상태 확인 중…</span>
       </div>
@@ -33,13 +33,13 @@
         <div class="ag-option">
           <span class="ag-badge">어떤 AI든 가능</span>
           <h3>① 프롬프트 복사해서 붙여넣기</h3>
-          <p>설치 없이 바로 됩니다. 아래에서 만든 글을 Gemini 앱, ChatGPT, Claude 대화창에 붙여넣으면, 그 AI가 오늘 기준 공지 정보와 답변 규칙을 알게 됩니다.</p>
+          <p>공지 하나를 고르지 않아도 아래에서 마감 목록이나 검색 결과를 요청문으로 만들 수 있어요. 비서에게 자동으로 보내지 않아요.</p>
           <a class="ag-jump" href="#pack">프롬프트 만들기 ↓</a>
         </div>
         <div class="ag-option">
           <span class="ag-badge ag-badge-blue">도구로 직접 조회</span>
           <h3>② MCP로 연결</h3>
-          <p>MCP를 지원하는 에이전트(Claude, Gemini CLI, Antigravity, Cursor, ChatGPT 개발자 모드 등)에 주소 하나만 등록하면, 질문할 때마다 에이전트가 직접 최신 공지를 찾습니다.</p>
+          <p>원격 MCP를 지원하는 비서라면 공개 주소를 등록해 공지를 직접 조회할 수 있어요. 지원하지 않아도 요청문 복사는 가능해요.</p>
           <a class="ag-jump" href="#mcp">MCP 설정 보기 ↓</a>
         </div>
       </div>
@@ -67,7 +67,7 @@
       </div>
 
       <div class="ag-pane" data-pane="question" hidden>
-        <p>궁금한 것을 적으면 공지 도우미가 먼저 공지를 찾고, 그 결과와 원문 링크를 담은 프롬프트를 만들어 줍니다. 에이전트는 이 근거로 더 길게 설명하거나 일정 정리를 도와줄 수 있어요.</p>
+        <p>개인정보 없이 궁금한 내용을 입력하세요. 질문은 검색에만 쓰고, 복사할 글에는 검색 결과와 원문 주소만 담아요.</p>
         <form id="qForm" class="ag-qform" autocomplete="off">
           <input id="qInput" type="text" maxlength="300" placeholder="예: 장학금 신청 기간, 휴학 언제까지" aria-label="질문" />
           <button type="submit" class="ag-btn">프롬프트 만들기</button>
@@ -83,30 +83,26 @@
         </div>
         <pre id="packOut" class="ag-pre" tabindex="0">데이터를 불러오는 중입니다…</pre>
         <p class="ag-muted" id="copyMsg" role="status" aria-live="polite"></p>
-        <div class="ag-open-row">
-          <span>복사한 뒤 열기:</span>
-          <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini</a>
-          <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a>
-          <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a>
-        </div>
+        <p class="ag-muted">개인정보가 없는지 확인한 뒤 복사해 사용 중인 AI 비서에 붙여넣으세요. 신청과 제출은 직접 해야 합니다.</p>
       </div>
     </section>
 
     <section class="ag-card" id="mcp" aria-labelledby="h-mcp">
       <h2 id="h-mcp">② MCP 연결 설정</h2>
-      <p>원격 MCP 주소(Streamable HTTP, 로그인 없음, 읽기 전용)</p>
+      <p>비서의 도구 설정에서 원격 MCP 서버 추가를 누르고 아래 주소를 붙여넣으세요. 전송 방식은 Streamable HTTP, 인증은 없음으로 선택하세요. 공개 자료만 읽을 수 있어요.</p>
       <div class="ag-url-row">
         <code id="mcpUrl">https://kau.13-209-92-75.sslip.io/mcp</code>
         <button type="button" class="ag-btn ag-btn-ghost" data-copy-target="mcpUrl">주소 복사</button>
       </div>
 
+      <p class="ag-muted" role="status" id="copyUrlMsg"></p>
+      <h3 class="ag-sub">연결이 끝나면 이렇게 확인하세요</h3>
+      <p>“공지 도우미의 <code>list_deadlines</code>로 7일 안에 신청이 마감되는 공지 5개를 원문 주소와 함께 알려 줘.”</p>
+      <p>특정 공지는 공지 도우미에서 <strong>AI 비서에게 맡기기</strong>를 눌러 요청문을 복사하세요. 비서가 <code>get_notice</code>에 해당 공지 번호를 넣어 조회할 수 있어요.</p>
       <div class="ag-tabs" role="tablist" id="cfgTabs">
-        <button type="button" role="tab" class="ag-tab active" data-cfg="claude" aria-selected="true">Claude</button>
-        <button type="button" role="tab" class="ag-tab" data-cfg="gemini" aria-selected="false">Gemini CLI</button>
-        <button type="button" role="tab" class="ag-tab" data-cfg="antigravity" aria-selected="false">Antigravity</button>
-        <button type="button" role="tab" class="ag-tab" data-cfg="cursor" aria-selected="false">Cursor</button>
-        <button type="button" role="tab" class="ag-tab" data-cfg="chatgpt" aria-selected="false">ChatGPT</button>
-        <button type="button" role="tab" class="ag-tab" data-cfg="local" aria-selected="false">내 PC에서 실행</button>
+        <button type="button" role="tab" class="ag-tab active" data-cfg="url" aria-selected="true">주소형 설정 파일</button>
+        <button type="button" role="tab" class="ag-tab" data-cfg="http" aria-selected="false">httpUrl 방식</button>
+        <button type="button" role="tab" class="ag-tab" data-cfg="local" aria-selected="false">개발자용 로컬 설정</button>
       </div>
       <div class="ag-out">
         <div class="ag-out-head">
@@ -152,6 +148,7 @@
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
   <script src="../chat/kau-bridge.js"></script>
-  <script src="./agent.js"></script>
+  <script src="../chat/handoff.js?v=17"></script>
+  <script src="./agent.js?v=17"></script>
 </body>
 </html>

@@ -18,12 +18,13 @@ sys.path.insert(0, str(ROOT / "engine"))
 import period_extract as pe
 import ocr_images as oi  # 이미지 OCR 결과 읽기(ocr/ocr_results.json이 없으면 아무 일도 하지 않는다)
 
-TITLES = S / "tmp/search/kau_notices.json"
-MENUS = S / "tmp/search/menus.json"
-DEPTC = S / "tmp/search/dept_contacts.json"
-ALIAS = S / "tmp/search/alias_map.json"
-ALIAS_S = S / "tmp/search/alias_series.json"
-SERIES = S / "tmp/search/series_recent.json"
+SEARCH = Path(os.environ.get("KAU_SEARCH_DIR") or S / "tmp/search")
+TITLES = SEARCH / "kau_notices.json"
+MENUS = SEARCH / "menus.json"
+DEPTC = SEARCH / "dept_contacts.json"
+ALIAS = SEARCH / "alias_map.json"
+ALIAS_S = SEARCH / "alias_series.json"
+SERIES = SEARCH / "series_recent.json"
 EVENTS = ROOT / "data_v2/events.jsonl"
 CALENDAR = ROOT / "data_v2/calendar.json"  # 학사일정 표(engine/school_calendar.py가 하루 한 번 읽어 둔다). 없으면 학사일정 답 없이 만든다
 OUT = Path(os.environ.get("KAU_CORPUS_OUT") or ROOT / "prototype/data")  # 시험 빌드는 KAU_CORPUS_OUT 으로 다른 폴더에 쓴다
@@ -129,7 +130,7 @@ def load_events():
 
 
 def main():
-    titles = json.loads(TITLES.read_text(encoding="utf-8"))
+    titles = json.loads(TITLES.read_text(encoding="utf-8")) if TITLES.exists() else []
     menus = json.loads(MENUS.read_text(encoding="utf-8")) if MENUS.exists() else []
     if CALENDAR.exists():
         cal = json.loads(CALENDAR.read_text(encoding="utf-8"))

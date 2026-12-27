@@ -89,8 +89,8 @@ sleep 2.1; python3 engine/school_calendar.py --out "$DV/calendar.json" || echo "
 fi
 
 # 새 글도 바뀐 글도 없고 코드도 그대로면 다시 만들지 않는다(서버 CPU를 아낀다). 날짜가 바뀌면 하루 한 번은 다시 만든다.
-SIG="$( { date +%Y%m%d; cat engine/*.py "$CODE"/pipeline/clean_corpus.js "$CODE"/pipeline/clean/*.js "$CODE"/pipeline/build_public.py "$CODE"/js/*.js "$CODE"/chat/kau-bridge.js "$CODE"/mcp/*.js 2>/dev/null; stat -c '%s' "$EV" "$DV/events_backfill.jsonl" ocr/ocr_results.json data/image_reads.json "$OCRLIVE" 2>/dev/null; cat "$DV/calendar.json" 2>/dev/null; } | sha256sum | cut -c1-24)"
-if [ "${KAU_FORCE_BUILD:-0}" != "1" ] && [ -e "$SERVE/data/corpus.json" ] && [ "$(cat "$STATE/last_build.sig" 2>/dev/null)" = "$SIG" ]; then
+SIG="$( { date +%Y%m%d; cat engine/*.py pipeline/index_attachments.py collector/*.py "$CODE"/pipeline/clean_corpus.js "$CODE"/pipeline/clean/*.js "$CODE"/pipeline/build_public.py "$CODE"/js/*.js "$CODE"/chat/kau-bridge.js "$CODE"/mcp/*.js "$CODE"/pipeline/{evidence_oracle,value_lines}.js "$CODE"/tests/{run_tests,roundtrip_slim}.js "$BASE"/S/tmp/search/{kau_notices,menus,dept_contacts,alias_map}.json 2>/dev/null; stat -c '%s' "$EV" "$DV/events_backfill.jsonl" ocr/ocr_results.json data/image_reads.json "$OCRLIVE" 2>/dev/null; cat "$DV/calendar.json" 2>/dev/null; } | sha256sum | cut -c1-24)"
+if [ "${KAU_FORCE_BUILD:-0}" != "1" ] && [ -e "$SERVE/data/corpus.json" ] && [ -e "$STATE/pubdata/data/corpus_index.json" ] && [ -e "$SERVE/data/attachments.json" ] && [ "$(cat "$STATE/last_build.sig" 2>/dev/null)" = "$SIG" ]; then
   finish nochange "새 글 없음: 서비스 중인 자료 그대로" 0
 fi
 
@@ -129,12 +129,22 @@ if ! build_new; then
   OCRNOTE=", 그림에서 읽은 글은 시험에 걸려 뺌"
 fi
 
+# 첨부 원문과 색인은 화면용 폴더에 넣지 않는다. 앞 색인의 유효한 파일은 가져오고 교체된 링크는 버린다.
+# 본문 갱신에 실패를 전파하지 않고, 가져오지 못한 파일은 다음 증분 작업에서 다시 시도한다.
+attach_opts=()
+if [ "${KAU_SKIP_CRAWL:-0}" != 1 ]; then sleep 2.2; attach_opts+=(--fetch --max-fetch 5); fi
+if ! python3 pipeline/index_attachments.py --corpus "$NEW/corpus.json" --cache "$STATE/attachments" --out "$NEW/attachments.json" --seed "$SERVE/data/attachments.json" --seconds 90 "${attach_opts[@]}"; then
+  echo '첨부 갱신 보류: 이전 첨부 링크를 공지와 대조해 사용'
+  test ! -f "$SERVE/data/attachments.json" || cp "$SERVE/data/attachments.json" "$NEW/attachments.json"
+fi
+[ "${KAU_SKIP_CRAWL:-0}" = 1 ] || sleep 2.2
+
 echo "[4/6] 자료 교체"
 REL="rel_$(date +%Y%m%d_%H%M%S)"
 mkdir "$SERVE/$REL" && cp "$NEW"/*.json "$SERVE/$REL/" && chmod -R a+rX "$SERVE/$REL" || finish publish_fail "자료 폴더 만들기 실패" 1
 ln -sfn "$REL" "$SERVE/data.next" && mv -T "$SERVE/data.next" "$SERVE/data" || finish publish_fail "자료 폴더 바꾸기 실패" 1
 ls -1dt "$SERVE"/rel_* 2>/dev/null | tail -n +4 | xargs -r rm -rf
-echo "$SIG" > "$STATE/last_build.sig"
+echo "$SIG" > "$STATE/last_private.sig"
 
 echo "[5/6] 질문 API 데우기"
 bash "$CODE/worker/deploy/aws/warm.sh" "$API" || echo "(데우기 실패: 다음 질문 때 새 자료를 읽음)"
@@ -163,4 +173,9 @@ else
 fi
 rm -rf "$SLIM"
 LAST="$(python3 -c "import json;print(json.load(open('$SERVE/data/corpus.json'))['meta'].get('last_crawl',''))" 2>/dev/null)"
+if [ -n "$PUBNOTE" ]; then
+  rm -f "$STATE/last_build.sig"
+  finish public_retry "본문 갱신 완료$PUBNOTE. 다음 실행에서 재시도" 1
+fi
+echo "$SIG" > "$STATE/last_build.sig"
 finish ok "공지 ${NDOC}건, 시험 $PASS 통과, 마지막 수집 ${LAST}${PUBNOTE}${OCRNOTE}" 0

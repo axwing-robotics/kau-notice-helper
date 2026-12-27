@@ -37,6 +37,11 @@ const linked = () => notice >= 0 && ['context', 'detail', 'prep', 'src', 'files'
 
 /* ───────── 그리기 ───────── */
 function showCase(at = 0) {
+  if (kauPanel) {
+    $('#studio').className = 'popup';
+    $('#studio').innerHTML = '<div class="overlay"></div>';
+    return render(at);
+  }
   const phone = view === 'mobile';
   $('#bar').innerHTML = topBrand();
   const host = $('#studio');
@@ -52,7 +57,8 @@ function showCase(at = 0) {
 function render(at = 0) {
   const over = $('.overlay');
   if (!over) return;
-  $('.campus').inert = !hidden && view === 'mobile';
+  if (kauPanel) kauPanel.size(tall);
+  else $('.campus').inert = !hidden && view === 'mobile';
   over.className = 'overlay' + (hidden ? ' closed' : '') + (tall ? ' big' : '');
   over.innerHTML = hidden
     ? btn('hide', `<img alt="" src="${art.face}">${upper === 'read' ? '이 공지에 질문' : '공지 도우미'}`, 'launcher')
@@ -82,6 +88,7 @@ async function loadNeeds() {
   refreshView();
 }
 function updateCampus(at = 0) {
+  if (kauPanel) return;
   $('.campus').outerHTML = campus();
   $('.campus').inert = !hidden && view === 'mobile';
   $('.campus').scrollTop = at;
@@ -152,9 +159,11 @@ function fit() {
  * 기록에는 처음 연 자리부터 센 깊이(kau)를 적어 두고, 화면 깊이와 다르면 그 차이만큼만 옮기거나 더한다.
  * 옮기는 동안에는 기록을 건드리지 않으므로, 빠르게 겹쳐 눌러도 이 화면 밖으로 나가지 않는다 */
 let moving = 0; // 기록을 우리가 직접 옮기기 시작한 시각. 옮기는 중이 아니면 0
-history.replaceState({ kau: 0 }, '');
+// 팝업의 이동은 대화창 안에서만 관리한다. 홈페이지의 뒤로 가기 기록을 늘리지 않는다.
+if (!kauPanel) history.replaceState({ kau: 0 }, '');
 const trailDepth = () => history.state?.kau || 0;
 function matchTrail() {
+  if (kauPanel) return;
   if (Date.now() - moving < 800) return;
   const gap = prevState.length - trailDepth();
   if (gap < 0) {
@@ -164,7 +173,7 @@ function matchTrail() {
 }
 function savePage() {
   prevState.push({
-    ...{ phase, notice, detailKind, liveState, hidden, advice, choice },
+    ...{ phase, notice, detailKind, liveState, hidden, advice, choice, delegation },
     ...{ board, upper, chosen, siteLimit, siteWord },
     scroll: $('.widget .scroll')?.scrollTop || 0,
     siteAt: $('.campus')?.scrollTop || 0,
@@ -180,13 +189,14 @@ function back() {
   cancelWait();
   const p = prevState.pop();
   if (!p) return begin();
-  ({ phase, notice, detailKind, liveState, hidden, advice, choice } = p);
+  ({ phase, notice, detailKind, liveState, hidden, advice, choice, delegation } = p);
   ({ board, upper, chosen, siteLimit, siteWord } = p);
   updateCampus(p.siteAt);
   render(p.scroll);
   matchTrail();
 }
 window.addEventListener('popstate', e => {
+  if (kauPanel) return;
   const to = e.state?.kau || 0;
   if (moving || to >= prevState.length) {
     // 우리가 옮긴 것이거나, 앞으로 가기처럼 되살릴 화면이 없는 곳이다. 깊이만 다시 맞춘다
@@ -232,7 +242,7 @@ function begin() {
   upper = siteWord = draft = detailKind = advice = choice = '';
   siteLimit = 15;
   board = '전체';
-  liveState = null;
+  liveState = delegation = null;
   $('#toast').classList.remove('show');
   if (smallPC() && pane === 'board') pane = 'both';
   updateCampus();
@@ -337,7 +347,7 @@ async function ask(q, { quiet = false, from } = {}) {
   // '학사일정 알려줘', '등록 기간'은 제목에 그 말이 든 공지 목록보다 학사일정의 날짜가 먼저다
   const byDate = fixed?.mode === 'list' && (await call('dates', { q }).catch(() => false));
   if (rid !== runId) return;
-  if (fixed && !byDate) return finish(fixed);
+
   if (from !== undefined) {
     // 다시 묻는 질문은 그때 읽던 공지를 먼저 받아 온다. 그 공지가 내려갔으면 이어 묻지 않는다
     at = byDoc.get(from) ?? -1;
@@ -345,14 +355,25 @@ async function ask(q, { quiet = false, from } = {}) {
     if (rid !== runId) return;
   }
   const lines = at >= 0 && quotedFields(q, docAt(at));
-  if (lines) return finish({ parts: lines, quote: true, ids: [at] });
+
   render();
   try {
     const r = await call('ask', { q, prev: at >= 0 ? docAt(at).id : '', api: ASK_URL, fixed: !!fixedClock });
     if (rid !== runId) return;
+    if (r.server && r.office) return finish({ ...r.office, mode: 'office', ids: [], server: true, answer: r.answer });
+    if (!r.server && fixed && !byDate) return finish(fixed);
+    if (!r.server && lines && !r.schedule) return finish({ parts: lines, quote: true, ids: [at] });
     fill(r.docs);
     const ids = r.ids.map(id => byDoc.get(id)).filter(k => k !== undefined);
-    finish({ answer: simplify(r.answer), parts: compactParts(r.parts), ids: sortSubset(ids, q), page: r.page });
+    finish({
+      answer: simplify(r.answer),
+      parts: compactParts(r.parts),
+      ids: r.server ? ids : sortSubset(ids, q),
+      page: r.page,
+      attachment: r.attachment,
+      schedule: r.schedule,
+      server: !!r.server,
+    });
   } catch (e) {
     console.error(e.message);
     if (rid === runId) finish({ answer: '답을 찾는 중에 문제가 생겼어요. 잠시 뒤 다시 질문해 주세요.' });
@@ -440,6 +461,9 @@ const actions = {
   counsel: () => tab('counsel', () => (advice = choice = '')),
   compare: () => tab('compare', () => pickCompare(prevState.at(-1)?.notice)),
   menu: () => go('menu'),
+  handoff: n => KauHand.open(n),
+  handTask: n => KauHand.choose(n),
+  handCopy: (n, value) => KauHand.copy(value),
   about: () => go('about', -1),
   boardmenu: () => go('boardmenu', -1),
   detail: n => go('detail', n),
@@ -510,6 +534,7 @@ const actions = {
     fit();
   },
   hide() {
+    if (kauPanel) return kauPanel.close();
     hidden = !hidden;
     if (hidden && pane === 'chat') pane = 'both';
     render();
@@ -649,13 +674,16 @@ async function checkFresh() {
   }
   checking = false;
 }
-setInterval(checkFresh, 5 * 60 * 1000);
-document.addEventListener('visibilitychange', checkFresh);
-
-theme = recall('theme') === 'dark' ? 'dark' : 'light';
-recallSearches();
-showCase();
-document.fonts.ready.then(fit);
-let ready = boot();
-const firstQuestion = new URLSearchParams(location.search).get('q');
-if (firstQuestion) ask(firstQuestion.slice(0, 350), { quiet: true });
+let ready;
+if (!kauPanel?.blocked) {
+  setInterval(checkFresh, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', checkFresh);
+  theme = recall('theme') === 'dark' ? 'dark' : 'light';
+  recallSearches();
+  showCase();
+  document.fonts.ready.then(fit);
+  ready = boot();
+  kauPanel?.ready();
+  const firstQuestion = new URLSearchParams(location.search).get('q');
+  if (firstQuestion) ask(firstQuestion.slice(0, 350), { quiet: true });
+}

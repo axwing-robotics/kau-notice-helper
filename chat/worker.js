@@ -164,7 +164,18 @@ async function ask({ q, prev, date, hm, api, fixed }) {
   if (s) {
     const ids = s.ids.filter(id => store.bucketOf.has(id));
     previous = [];
-    return { ids, answer: s.answer, parts: s.parts, kind: s.kind, page: s.page, docs: await docs({ ids: ids.slice(0, 2) }), server: true };
+    return {
+      ids,
+      office: s.office,
+      attachment: s.attachment,
+      schedule: s.schedule,
+      answer: s.answer,
+      parts: s.parts,
+      kind: s.kind,
+      page: s.page,
+      docs: await docs({ ids: ids.slice(0, 2) }),
+      server: true,
+    };
   }
   const agent = KauLab.getAgent();
   const opt = { today: date, hm };
@@ -175,7 +186,15 @@ async function ask({ q, prev, date, hm, api, fixed }) {
   if (r.sourceIds?.length) cards = cards.filter(c => r.sourceIds.includes(c.id));
   previous = cards.slice(0, 3);
   const ids = cards.slice(0, 12).map(c => c.id);
-  return { ids, answer: r.answer, parts: r.answerParts, kind: r.kind, page: r.page, docs: await docs({ ids: ids.slice(0, 2) }) };
+  return {
+    ids,
+    schedule: r.schedule,
+    answer: r.answer,
+    parts: r.answerParts,
+    kind: r.kind,
+    page: r.page,
+    docs: await docs({ ids: ids.slice(0, 2) }),
+  };
 }
 
 /** 학사일정 표가 답하는 질문인가. 화면이 제목 목록을 먼저 내밀지 않게 물어본다 */

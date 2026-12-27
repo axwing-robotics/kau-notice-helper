@@ -70,3 +70,13 @@ curl 'https://kau.13-209-92-75.sslip.io/api/chat' --json '{"question":"국가장
 
 - t3.micro는 쉬는 동안 CPU 크레딧을 모았다가 쓴다. 질문 하나는 데운 뒤 0.2초에서 0.5초가 걸린다. 크레딧을 다 쓰면 느려지므로 서버 안에서 무거운 일을 돌리지 않는다
 - 서버 자체 시험 실행은 자료가 바뀔 때만 한다
+
+## 운영 배포 경계와 필수 입력
+
+로컬 재현은 루트 README의 `node scripts/serve_local.js`와 `python3 scripts/rebuild_local.py`를 이용한다. 아래 경로는 기존 운영 서버만을 위한 구성이다. 초기 빈 서버에서 운영 갱신을 실행해도 과거 DB를 대신 만들어 주지 않는다.
+
+- `/opt/kau/app`에는 한 커밋의 전체 소스를 설치한다. `mcp/`와 `chat/`, `js/`, `tests/`, `pipeline/`을 일부만 복사하면 공통 검색 함수나 검증기가 빠진다. `worker/deploy/aws/sync_code.sh`는 서버에서 이 폴더의 수집용 코드를 아래 앱 폴더로 복사한다. 서비스 재시작과 자료 공개는 별도 절차다.
+- `/opt/kau-refresh/S/artifacts/app`에는 같은 커밋의 `collector/`, `engine/`, 갱신 스크립트와 `pipeline/index_attachments.py`를 둔다. `data_v2`는 `/var/lib/kau-refresh/data_v2`로 연결한다. `kau.sqlite`, `events.jsonl`, 보완 수집분, `calendar.json`은 운영 상태 파일이다. `KAU_SEARCH_DIR`의 기본값은 `/opt/kau-refresh/S/tmp/search`다. 초기 제목 목록 `kau_notices.json`, `menus.json`, `dept_contacts.json`, `alias_map.json`을 읽는다. 제목 목록이 없으면 수집 이벤트만 처리한다.
+- 판독 자료는 앱의 `data/image_reads.json`, `ocr/ocr_results.json`과 `/var/lib/kau-refresh/ocr/live.json`이다. 원자료는 배포하지 않는다. 운영 검증은 7천 건 이상의 자료와 그림에서 보완한 공지 10건 이상을 요구한다. 소규모 재현 시험과 분리한다.
+- Python의 수집·첨부 의존성은 두 requirements 파일에 있으며 운영 서버에서는 `/opt/kau-refresh/lib`에서 읽는다. 선택 OCR은 `rapidocr`, NumPy, Pillow, macOS Vision은 `ocr/ocr_tile.swift`와 macOS가 필요하다. OCR 없이도 첨부 텍스트와 일반 공지는 처리한다.
+- `/var/lib/kau-refresh/serve/data`는 본문과 `attachments.json`을 읽는 API용 경로다. 웹에서 열 수 있는 경로는 `site`와 `pubdata/data`뿐이다. 갱신 작업이 학교 파일을 읽어 중간 결과를 `attachments`에 보관한다. `KAU_SKIP_CRAWL=1`은 학교 요청만 막는다. Git 동기화와 내부 API 예열은 남아 있다. `public_retry`는 기존 웹 자료를 유지하고 재시도해야 한다는 뜻이다.

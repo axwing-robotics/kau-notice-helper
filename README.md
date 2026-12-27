@@ -1,6 +1,6 @@
 # KAU 공지 도우미
 
-한국항공대학교 일반공지·학사공지(대회 예선 범위)와 장학/대출공지·행사공지를 읽고, 질문한 순간의 날짜로 "지금 신청할 수 있는지"를 계산해 원문 링크와 함께 답하는 웹 채팅입니다. 대화 화면은 서버 없이 정적 파일(HTML, CSS, JS, JSON)만으로 동작하고, 질문 API와 AI 비서 연결은 서버 한 대에서 돕니다.
+한국항공대학교 일반공지·학사공지(대회 예선 범위)와 장학/대출공지·행사공지를 읽고, 질문한 순간의 날짜로 "지금 신청할 수 있는지"를 계산해 원문 링크와 함께 답하는 웹 채팅입니다. 대화 화면은 질문 API를 우선 사용하고 서버에 닿지 않으면 기기에서 공지 발췌를 검색합니다.
 
 한국항공대 학생 팀 엑스윙이 만든 시제품입니다. 학교 공식 서비스가 아닙니다.
 
@@ -25,6 +25,51 @@ curl -s https://kau.13-209-92-75.sslip.io/api/chat -H 'Content-Type: application
 
 화면 주소를 열면 대화 화면인 `chat/`으로 이동합니다. 주소 뒤에 붙인 `?`값과 `#`값도 함께 넘어갑니다. 스크립트를 끈 브라우저에서는 값 없이 `chat/`으로만 이동합니다. 옛 주소 `mahachat/`로 들어와도 `chat/`으로 이동합니다.
 
+## 로컬에서 바로 실행
+
+Node.js 18 이상만 있으면 된다. 저장소 루트에서 다음 명령으로 웹과 질문 API, MCP를 함께 실행한다. npm 설치와 유료 키가 필요 없다.
+
+```sh
+node scripts/serve_local.js
+```
+
+- 대화: http://127.0.0.1:8795/chat/
+- 팝업 시연: http://127.0.0.1:8795/widget/
+- 질문: `POST http://127.0.0.1:8795/api/chat`
+- 도구: `POST http://127.0.0.1:8795/mcp`
+- 종료: 터미널에서 Ctrl+C
+
+기준일을 고정하려면 화면 주소에 `?asof=2026-12-14&hm=12:00`을 붙인다. API에는 `as_of`와 `time`을 같은 값으로 보낸다. `screen: 1`은 동일한 답과 표시용 근거 정보를 추가한다. 화면은 읽기 쉽도록 문장 일부를 제목과 표로 나누거나 접는다. 접속 장애가 나면 브라우저가 발췌로 답한다. 이때 비공개 자료가 필요한 답은 다를 수 있다.
+
+```sh
+curl -s http://127.0.0.1:8795/api/chat -H 'Content-Type: application/json' -d '{"question":"복학 신청 기간은 언제야?","screen":1}'
+```
+
+## 수집부터 다시 만들기
+
+Python 3.10 이상, Node.js 18 이상을 사용한다. 별도 가상환경을 권장한다. 학교 요청이 없는 합성 게시판에서 수집, 변경 감지, 자료 생성, 개인정보 검사, 실제 HTTP 질문을 한 번에 시험한다. 실수집은 `--live`를 명시할 때만 작동한다. [실행·재현](docs/reproduce.md)에서 운영용 자료와 재현용 샘플의 차이를 확인할 수 있다.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r requirements-collector.txt -r requirements-attachments.txt
+python3 scripts/rebuild_local.py
+python3 collector/crawler_test.py
+python3 tests/attachment_text_test.py
+node tests/attachment_lookup_test.js
+node tests/attachment_integration_test.js
+node tests/local_server_test.js
+node tests/select_intent_test.js
+node tests/handoff_test.js
+node tests/widget_test.js
+```
+
+- **서버와 공개본**: 운영 서버에는 학교 공지 본문과 일부 첨부의 비공개 색인이 있다. 이 저장소에는 공지별 360자 이내의 발췌와 제목, 날짜, 첨부 주소가 있다. 개인정보와 저작권 때문에 원본 DB, 본문 전체, 첨부파일, 과거 OCR 원자료는 동봉하지 않는다. 같은 코드를 실행해도 기본 공개 자료만으로는 모든 운영 답변이 재현되지 않는다.
+- **첨부 검색**: [PDF·HWP·HWPX 색인 재현](docs/attachments.md). 공지 ID 1~5개를 지정해 `scripts/index_public.py`로 학교 공개 첨부를 별도 경로에 색인한다. `KAU_ATTACHMENTS`로 연결한다. 파일을 웹 공개 디렉터리에 넣지 않는다.
+- **AI 비서에게 맡기기**: 공지에서 준비 서류, 일정 계획, 문의 초안을 고른 뒤 미리 본 요청문을 복사한다. MCP 지원 비서에는 `/mcp`를 연결한다. 도구는 읽기 전용이다. 다른 서비스로 자동 제출하거나 계정에 접속하지 않는다. [비서 연결 안내](agent/)
+- **팝업**: [설치와 해제](widget/README.md). 시연은 승인된 동일 출처 안에서만 작동한다. 학교 홈페이지에는 설치하지 않았다.
+- **배포**: [서버 및 운영 입력](worker/README_AWS.md). `pipeline/refresh.sh`는 소규모 재현용, `pipeline/refresh_aws.sh`는 운영 갱신용이다. `refresh_server.sh`는 이전 환경의 관리용이며 로컬 실행 대상이 아니다.
+
 ## 이 저장소에 있는 것
 
 | 위치 | 내용 |
@@ -37,6 +82,8 @@ curl -s https://kau.13-209-92-75.sslip.io/api/chat -H 'Content-Type: application
 | `js/`, `assets/` | 검색과 날짜 계산 코드, 아이콘. `js/agent.js`가 공지를 고르고 `js/reader.js`가 고른 공지의 본문에서 물은 항목을 읽어 답 글을 만듭니다. `js/school_calendar.js`는 개강, 종강, 방학처럼 날짜만 묻는 질문에 학교 학사일정으로 답합니다 |
 | `data/` | 공개용 데이터. 공지 본문 전체는 없고, 제목·게시일·부서·원문 링크·신청 기간·본문에서 짧게 옮긴 글·검색용 낱말만 있습니다 |
 | `js/data_loader.js` | 데이터 불러오기. 처음에는 `corpus_index.json`만 받고, 답을 보여 줄 때 필요한 `bodies/` 파일만 나중에 받습니다 |
+| `collector/`, `scripts/` | 학교 게시판 증분 수집기, 독립 실행과 재현 도구 |
+| `widget/` | 홈페이지용 팝업 로더, 설치 예제와 스타일 |
 | `engine/` | 공지에서 신청 기간을 읽는 코드(`period_extract.py`), 말뭉치 만들기(`build_corpus.py`), 그림으로만 올라온 공지의 글자 읽기(`embedded_images.py`, `read_pictures.py`, `ocr_images.py`), 학교 학사일정 읽기(`school_calendar.py`) |
 | `pipeline/` | 글자 정리(`clean_corpus.js`), 공개용 데이터 만들기(`build_public.py`), 공개 전 점검(`check_repo.sh`, `pii_scan.py`), 자동 갱신(`refresh_aws.sh`) |
 | `worker/` | 서버 배포 설정과 안내(`README_AWS.md`, `deploy/aws/`), 언어모델 프록시 서버 코드 |
@@ -44,17 +91,6 @@ curl -s https://kau.13-209-92-75.sslip.io/api/chat -H 'Content-Type: application
 | `labeling/`, `reports/` | 날짜 정답 라벨링 도구와 AI 라벨 결과 요약, 시험·정확도 보고서 |
 | `DATA_NOTICE.md`, `notice.html` | 데이터 출처와 이용 안내 |
 | `llms.txt` | AI 에이전트가 읽는 사이트 안내 |
-
-## 로컬에서 열어 보기
-
-```
-python3 -m http.server 8800
-# 브라우저에서 http://127.0.0.1:8800/chat/
-```
-
-`http://127.0.0.1:8800/`으로 열어도 `/chat/`으로 이동합니다.
-
-기준일을 고정하려면 주소 끝에 `?asof=2026-12-14&hm=23:30`을 붙입니다. `?q=`로 질문을 함께 넘길 수 있습니다.
 
 ## 시험
 
@@ -94,7 +130,7 @@ bash pipeline/check_repo.sh .                                                   
 ## 데이터 출처와 저작권
 
 - 공지의 출처는 한국항공대학교 홈페이지(https://kau.ac.kr)이며 저작권은 학교와 각 작성 부서에 있습니다. 이 저장소의 코드는 MIT 라이선스이고, 데이터는 그 라이선스에 포함되지 않습니다(`LICENSE` 참고).
-- 모든 답에 원문 링크가 붙습니다. 자세한 내용은 [DATA_NOTICE.md](DATA_NOTICE.md)를 보세요.
+- 근거를 찾은 답에 학교 원문 링크가 붙습니다. 자세한 내용은 [DATA_NOTICE.md](DATA_NOTICE.md)를 보세요.
 - 삭제·정정 요청은 이 저장소의 Issues에 남겨 주세요.
 
 ## 영어 검색과 회차 구분
@@ -113,7 +149,7 @@ bash pipeline/check_repo.sh .                                                   
 ## 한계
 
 - 신청기간과 신청 상태는 공지 글에서 프로그램이 읽은 값이라 틀릴 수 있습니다. 중요한 일정은 원문에서 확인해야 합니다.
-- 본문을 읽은 공지는 2026-12-24 수집 기준으로 일반공지 3,826건, 학사공지 2,297건, 장학/대출공지 914건, 행사공지 297건입니다. 나머지는 제목만 실었고, 신청 상태를 계산하지 않습니다. 장학/대출공지·행사공지는 대회 예선 범위 밖이라 시험을 덜 했습니다.
-- 공개 데이터에는 본문에서 짧게 옮긴 글만 있습니다. 신청 기간, 신청 방법, 제출 서류, 문의처 줄과 최대 학점, 팀 인원, 수강료처럼 값이 적힌 줄을 먼저 담습니다. 그 밖에 본문 깊숙한 내용을 물으면 대화 화면은 그 내용을 못 찾았다고 알리고 원문 링크를 줍니다. 질문 API 서버는 서버 안에만 둔 본문 전체 자료를 읽어서 같은 질문에 더 자세히 답합니다. 본문 전체 자료는 공개하지 않습니다.
+- 2026년 12월 27일 자료에서 본문을 읽은 공지는 일반 3,969건, 학사 2,415건, 장학·대출 962건, 행사 314건입니다. 나머지는 제목만 실었고, 신청 상태를 계산하지 않습니다. 장학/대출공지·행사공지는 대회 예선 범위 밖이라 시험을 덜 했습니다.
+- 공개 데이터에는 본문에서 짧게 옮긴 글만 있습니다. 신청 기간, 신청 방법, 제출 서류, 문의처 줄과 최대 학점, 팀 인원, 수강료처럼 값이 적힌 줄을 먼저 담습니다. 운영 화면과 심사용 API는 같은 본문 서버를 씁니다. 기기 안에서 검색할 때는 발췌 밖의 정보를 찾지 못할 수 있습니다.
 - 대화 화면과 질문 API는 언어모델을 부르지 않고, 코드가 공지에서 읽은 값으로 답합니다. `js/llm_adapter.js`와 `worker/`의 프록시는 본선에서 답 문장을 다듬을 때 쓰려고 만들어 둔 연결 코드이고 지금은 연결하지 않았습니다. 질문 세트와 채점은 AI가 만들었으며 학생이 직접 쓴 질문과 사람이 붙인 정답표는 아직 없습니다.
 - 자동 갱신은 GitHub Actions가 아니라 서버의 systemd 타이머가 30분마다 합니다. 서버 한 대가 `pipeline/refresh_aws.sh`로 질문 API가 읽는 자료와 화면이 읽는 자료를 함께 바꿉니다. 저장소의 `data/`는 그 서버에 닿지 못할 때 쓰는 사본이라 조금 늦을 수 있습니다. 학교에는 전화로 문의해 구두로 허용받았고 서면 회신은 없습니다. 서버가 멈추면 ‘이용 안내’의 확인 시각이 오래된 채로 보입니다.

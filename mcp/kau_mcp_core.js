@@ -19,6 +19,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const SITE_URL = 'https://axwing-robotics.github.io/kau-notice-helper/';
+const { withEvidence } = require('./notice_evidence');
 const BOARDS = ['일반공지', '학사공지', '장학/대출공지', '행사공지'];
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HM_RE = /^\d{2}:\d{2}$/;
@@ -222,7 +223,7 @@ async function searchNotices(args) {
   const st = await ensureLoaded();
   const asOf = resolveAsOf(st, args);
   const limit = clampInt(args && args.limit, 1, 10, 5);
-  const r = await st.KL.ask(q, { today: asOf.date, hm: asOf.hm });
+  const r = withEvidence(st, q, asOf, await st.KL.ask(q, { today: asOf.date, hm: asOf.hm }));
   const primary = (Array.isArray(r.cards) ? r.cards : []).map(slimCard).filter(Boolean);
   const nearCards = (Array.isArray(r.near) ? r.near : []).map(slimCard).filter(Boolean);
   const results = (primary.length ? primary : nearCards).slice(0, limit);
@@ -244,6 +245,11 @@ async function searchNotices(args) {
     found: (results.some(c => c.kind !== 'menu') || !!r.page) && !['none', 'list0', 'refuse', 'hello', 'clarify', 'external_univ'].includes(String(r.kind)),
     meta: meta(st, asOf),
   };
+  if (r.attachment) {
+    out.attachment = r.attachment;
+    out.summary = answer + (top ? '\n원문: ' + top.url : '');
+    if (top) top.evidence = [r.attachment.quote];
+  }
   if (r.allClosedOnly) out.notice = '현재 신청 중이거나 예정된 공지가 없어 지난(마감된) 공지를 참고로 보여 줍니다.';
   if (r.unpostedTarget) out.notice = '\u2018' + r.unpostedTarget.label + ' ' + r.unpostedTarget.topic + '\u2019 ' + (r.unpostedTarget.past ? '공지를 찾지 못했습니다.' : '공지는 아직 게시되지 않았습니다.');
   if (r.kind === 'external_univ') out.notice = '한국항공대 공지 범위 밖(타 대학) 질문입니다.';
@@ -475,16 +481,25 @@ async function answerQuestion(args) {
   const opt = { today: asOf.date, hm: asOf.hm };
   // 대화 화면이 읽고 있던 공지 번호를 함께 보내면, 그 공지에 이어 묻는 말인지 화면과 같은 규칙으로 본다
   const before = /^n\d{1,9}$/.test(String((args && args.prev) || '')) && st.agent && st.agent.byId ? st.agent.byId.get(String(args.prev)) : null;
-  if (before && st.KL.isFollowUp && st.KL.isFollowUp(q, before)) Object.assign(opt, { prev: { id: before.id }, prevCard: before, prevCards: [before] });
-  const r = await st.KL.ask(q, opt);
+  if (before && before.date <= asOf.date && st.KL.isFollowUp && (st.KL.isFollowUp(q, before) || (/^(?:(?:그|이)\s*)?(?:첨부|붙임|양식|분량|몇\s*(?:쪽|페이지)|[a-z]\s*반)/i.test(q) && q.length <= 65))) Object.assign(opt, { prev: { id: before.id }, prevCard: before, prevCards: [before] });
+  const r = withEvidence(st, q, asOf, await st.KL.ask(q, opt), opt.prev);
   let answer = stripFeff((r && r.answer) || '');
   // 대화 화면에 그릴 것: 답 글, 답의 조각, 근거 공지 번호(메뉴 카드는 뺀다). 화면이 제 자료로 찾을 때 돌려받는 것과 같은 모양이다
   let shown = ((r && r.cards) || []).filter(c => c && c.id && c.kind !== 'menu');
   if (r && Array.isArray(r.sourceIds) && r.sourceIds.length) shown = shown.filter(c => r.sourceIds.includes(c.id));
   const screen = { answer, parts: (r && r.answerParts) || null, ids: shown.slice(0, 12).map(c => c.id), kind: String((r && r.kind) || ''), page: (r && r.page) || null };
+  if (r.office) screen.office=r.office;
+  if (r.attachment) screen.attachment = r.attachment;
+  if (r.schedule) screen.schedule = r.schedule;
   const details = pickSources(r, answer, st.agent && st.agent.byId);
   // 화면은 '가까운 공지'를 카드로 따로 보여 주지만 API는 출처를 비운다. 출처 없이 가까운 공지를 보여 준다고 말하지 않게 한다
   if (!details.length && NO_SOURCE_KINDS.includes(String(r && r.kind))) answer = answer.replace('똑같은 공지는 못 찾았고, 가까운 공지를 보여 드려요.', NONE_TEXT);
+  screen.answer = answer;
+  if (details.length && !screen.page) {
+    const byUrl = new Map(shown.map(c => [officialNoticeUrl(c.url), c.id]));
+    const ordered = details.map(x => byUrl.get(x.url)).filter(Boolean);
+    if (ordered.length) screen.ids = ordered;
+  }
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   return {
     answer,
@@ -567,7 +582,7 @@ async function getNotice(args) {
   const st = await ensureLoaded();
   const asOf = resolveAsOf(st, args);
   const d = st.agent.byId.get(id);
-  if (!d) return { found: false, id, meta: meta(st, asOf) };
+  if (!d || d.date > asOf.date) return { found: false, id, meta: meta(st, asOf) };
   if (d.hb && Array.isArray(d.per) && d.per.length && !d.per[0].text && typeof st.agent.askLazy === 'function') {
     try { await st.agent.askLazy(d.title, { today: asOf.date, hm: asOf.hm }); } catch (_) {}
   }
@@ -578,7 +593,7 @@ async function getNotice(args) {
     .map(s => s.trim())
     .filter(Boolean)
     .join('\n')
-    .slice(0, 600);
+    .slice(0, 360);
   return { found: true, notice: card, excerpt, meta: meta(st, asOf) };
 }
 

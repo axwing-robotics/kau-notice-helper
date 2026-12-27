@@ -1,0 +1,4 @@
+# CPython 3.12+, Linux/macOS. Pure-Python wheels only; no PDF viewer or office suite.
+pypdf==7.4.2       # BSD-3-Clause
+olefile==0.47      # BSD
+DefusedXML==0.7.1  # PSF License

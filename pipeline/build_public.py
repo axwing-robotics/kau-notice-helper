@@ -150,16 +150,13 @@ def run_values(src, corpus_path):
         return {}, None
 
 
-def pos_of(body, text):
-    t = text.rstrip("…")
-    for n in (24, 14, 8):
-        i = body.find(t[:n])
-        if i >= 0:
-            return i
-    return 10 ** 9
+def line_cost(t):
+    """브라우저의 문자열 길이 기준. 한 줄당 줄바꿈 하나만 세고, 문단 사이의 추가 빈 줄은 세지 않는다."""
+    return len(t.encode("utf-16-le")) // 2 + 1
 
 
 BULLET_HEAD = re.compile(r"^[\s\-\*○●◦▶▷■□◆◇※ㅇ❍·•ㆍ]+")  # js/agent.js가 근거 문장을 만들 때 떼는 글머리표와 같다
+EXCERPT_MAX = 360
 VALUE_BUDGET = int(os.environ.get("KAU_VALUE_BUDGET", "110"))  # 값이 적힌 줄에 쓰는 글자 수(공지당). 전체 예산 안에서 쓴다
 
 
@@ -191,7 +188,7 @@ MUST = (
     ("ask", re.compile(r"문\s?의.{0,60}(?:\d{3,4}\s?[-)]\s?\d{4}|[\w.]@)"), re.compile(r"문\s?의")),
     ("time", re.compile(r"(?:시\s?간|일\s?시)\s*[:：]\s*\D{0,16}\d"), re.compile(r"시\s?간|일\s?시")),
     ("where", re.compile(r"(?:장\s?소|위\s?치)\s*[:：]\s*\S{2}"), re.compile(r"장\s?소|위\s?치")),
-    ("who", re.compile(r"(?:대\s?상|자\s?격)\s*[:：]\s*\S{2}"), re.compile(r"대\s?상|자\s?격")),
+    ("who", re.compile(r"(?:대\s?상(?:\s?자)?|자\s?격(?:\s?요건)?)\s*[:：]\s*\S{2}"), re.compile(r"대\s?상|자\s?격")),
 )
 MUST_LEN = 130  # 이보다 긴 줄은 담지 않는다
 WHEN_LINE = re.compile(r"(?:기\s?간|일\s?시|일\s?정|마\s?감)\s*[:：]|\d{1,2}\s*[.월/]\s*\d{1,2}.{0,24}[~∼～]")  # 기간 줄에 붙은 '이메일 접수'는 방법이 아니다
@@ -440,21 +437,71 @@ def next_stage(d, body, today):
     return []
 
 
+WHO_HEAD = re.compile(r"(?:신청|지원|참여|참가|접수|모집|선발|제출|수강|교육|이용)?(?:대상자?|자격(?:요건|조건)?)[:：]?")
+STUDENT = re.compile(r"재학|휴학|복학|신입|편입|졸업|수료|학생|학부생|대학원생|학년|학번|누구나")
+CAPACITY = re.compile(r"(?:정원|인원|규모)[:：]?(?:총|약|각)?\d+(?:명|인|팀)")
+PENDING = re.compile(r"미정|추후|별도\s*안내")
+CREDIT_RULE = re.compile(r"요건|자격|기준|중복|이수학점|취득학점|졸업학점|총.{0,6}학점|학점(?:이상|이하|이내|미만|초과|필수)")
+
+
+def condition_groups(body, owners, skip):
+    """값 추출기가 놓칠 수 있는 이수 기준과, 소제목 아래 따로 쓴 지원 자격. 나란한 기준은 한 묶음으로 본다."""
+    rows = body_rows(body)
+    credits, who, run = [], [], []
+    for i, (p, raw) in enumerate(rows):
+        t = BULLET_HEAD.sub("", raw)
+        key = line_key(t)
+        if not key or len(t) > MUST_LEN or key in skip or owners.get(key, (0, "", False))[2]:
+            run = []
+            continue
+        cap = not credits and re.search(r"(?:최대|한도|상한).{0,8}\d학점", key)
+        exception = run and re.match(r"[(（]?(?:단|다만)[,，]", key)
+        if (re.search(r"\d학점", key) and (CREDIT_RULE.search(key) or cap or exception)
+                and not re.match(r"[(（]?(?:예시?|사례)[:：)]", key)):
+            if not run:
+                credits.append(run)
+            run.append((p, t))
+        else:
+            run = []
+        if not who and i and STUDENT.search(key):
+            q, prev = rows[i - 1]
+            head = BULLET_HEAD.sub("", prev)
+            if WHO_HEAD.fullmatch(line_key(ITEM_NO.sub("", head))):
+                who.append([(q, head), (p, t)])
+                if i + 1 < len(rows):
+                    a, nxt = rows[i + 1]
+                    if (mark_kind(raw) and mark_kind(raw) == mark_kind(nxt) and len(nxt) <= MUST_LEN
+                            and line_key(nxt) not in skip and re.search(r"이상|이하|가능|필수|충족", nxt)):
+                        who.append([(a, BULLET_HEAD.sub("", nxt))])
+    return [g for g in credits if sum(line_cost(x) for _, x in g) <= SIBS_MAX] + who
+
+
 def make_excerpt(d, cands, budget, values=None, today=""):
     """공지 한 건의 발췌. 먼저 평소 순서로 담아 보고, 꼭 찾는 줄(MUST)이 빠졌으면 그 줄을 앞세워 같은 글자 수 안에서 다시 담는다."""
-    stage = next_stage(d, mask_contacts(d["body"]), today)
+    body = mask_contacts(d["body"])
+    stage = next_stage(d, body, today)
     stage = [stage] if stage else []
     got = pick_lines(d, cands, budget, values, stage, today)
-    body = mask_contacts(d["body"])
-    prize = {line_key(t) for _, t in prize_group(body)}      # '대상 : 1팀, 상금 200만원'은 상 이름이다. 누가 되는지 적은 줄로 치지 않는다
+    prizes = prize_group(body)
+    prize = {line_key(t) for _, t in prizes}      # '대상 : 1팀, 상금 200만원'은 상 이름이다. 누가 되는지 적은 줄로 치지 않는다
     have = [t for t in got[0].split("\n") if line_key(t) not in prize]
-    more = must_lines(body, have, owned_lines(body, today), prize)
-    if not more:
+    owners = owned_lines(body, today)
+    more = must_lines(body, have, owners, prize)
+    conditions = condition_groups(body, owners, prize)
+    present = {line_key(t) for t in have}
+    if not more and all(line_key(t) in present for g in conditions for _, t in g):
         return got
     sibs = {line_key(t) for g in name_groups(body) for _, t in g}
     keep = [[(None, t)] for t in have if line_key(t) in sibs or any(is_must(name, rx, t) for name, rx, _ in MUST)]  # 이미 담긴 줄은 밀려나지 않게 함께 앞세운다
-    rows = [(p, BULLET_HEAD.sub("", t)) for p, t in prize_group(body)][:1]     # 상 이름 줄은 이미 담긴 꼭 찾는 줄 다음, 빠졌던 줄보다 앞에 둔다
-    return pick_lines(d, cands, budget, values, stage + keep + ([rows] if rows else []) + more, today)
+    rows = [(p, BULLET_HEAD.sub("", t)) for p, t in prizes[:1]]
+    required = keep + ([rows] if rows else []) + more
+    if conditions:
+        # 대상과 함께 뽑힌 모집 규모는 보존하고, 아직 미정인 항목은 확정된 정보 뒤로 보낸다.
+        quota = next((t for t in have if CAPACITY.search(line_key(t))), None)
+        if quota:
+            conditions.append([(None, quota)])
+        required.sort(key=lambda g: any(PENDING.search(t) and not FULL_DATE.search(t) for _, t in g))
+    return pick_lines(d, cands, budget, values, stage + conditions + required, today)
 
 
 PLAIN_HEAD = re.compile(r"(?:기타|유의|참고|주의|안내|협조|알림)\s*사항$|(?:^|[\s.)])(?:기타|비고|내용|다\s*음|아\s*래)\s*[-:]?$")  # 무엇에 대한 줄인지 알려 주지 않는 소제목
@@ -470,17 +517,45 @@ def joined_heads(body):
     whole = {re.sub(r"\s+", "", t) for _, t in rows}
     out = {}
     for (p, a), (q, b) in zip(rows, rows[1:]):
-        if 2 <= len(a) <= 24 and len(b) >= 2 and not re.search(r"[.!?…,]$", a):
+        if 2 <= len(a) <= 24 and len(b) >= 2 and not re.search(r"[!?…,]$", a):
             k = re.sub(r"\s+", "", a + b)
             if k not in whole:
                 out.setdefault(k, ((q, b),) if PLAIN_HEAD.search(a) else ((p, a), (q, b)))
     return out
 
 
+def period_rows(rows, t):
+    """표에서 이름과 날짜를 합쳐 만든 기간 후보를 이웃한 원문 행으로 되돌린다. 날짜가 먼저 오는 표도 있다."""
+    parts = re.split(r"(?<!\d)[:：]|\s+\|\s+", t)
+    if len(parts) < 2:
+        return []
+    label, dates = line_key(parts[0]), line_key("".join(parts[1:]))
+    if not re.search(r"\d", dates):
+        return []
+    for i, (_, x) in enumerate(rows):
+        value = line_key(x)
+        if not value or not dates.startswith(value):
+            continue
+        j = i + 1
+        while j < len(rows) and len(value) < len(dates) and dates.startswith(value):
+            value += line_key(rows[j][1])
+            j += 1
+        if value == dates:
+            for k in (i - 1, j):
+                if 0 <= k < len(rows) and label.endswith(line_key(rows[k][1])):
+                    return rows[min(k, i):max(k + 1, j)]
+    return []
+
+
 def pick_lines(d, cands, budget, values, first, today=""):
     """①주최 줄(교내·교외 판정에 필요) ②신청·행사 구간 원문 줄 ③빠지면 안 되는 줄(first) ④근거로 자주 뽑히는 줄 순서로, 예산(글자 수) 안에서."""
     body = mask_contacts(d["body"])
+    budget = min(budget, EXCERPT_MAX)
     lines, used, seen, later = [], 0, set(), []
+    raw = [(p, BULLET_HEAD.sub("", t)) for p, t in body_rows(body)]
+    source = {}
+    for p, t in raw:
+        source.setdefault(line_key(t), (p, t))
     title = bare_key(d.get("title") or "")
     joined = joined_heads(body)
     tables = row_groups(body)
@@ -492,28 +567,46 @@ def pick_lines(d, cands, budget, values, first, today=""):
     def prize_rest(extra=0):
         """아직 안 실은 상 이름 줄. 다 싣지 못하면 None"""
         rest = [(p, x) for p, x in prize if line_key(x) not in seen]
-        need = sum(len(x) + 1 for _, x in rest)
+        need = sum(line_cost(x) for _, x in rest)
         return None if need > PRIZE_MAX or used + extra + need > budget else rest
 
     def add(t, force=False, pos=None):
         nonlocal used
         t = t.strip()
         key = line_key(t)
-        if not t or key in seen or MASKED_NAME.search(t) or (not force and same_title(t, title)):
+        if not key or key in seen or MASKED_NAME.search(t) or (not force and same_title(t, title)):
             return True
         pair = joined.get(key)
+        if not pair and key not in source and t in periods:
+            pair = period_rows(raw, t)
         if pair:  # 근거 문장은 '2. 교환 방법'과 다음 줄을 한 줄로 이어 준다. 원문처럼 소제목과 값을 따로 실어야 읽는 쪽이 이름표를 알아본다
             fresh = [(p, x) for p, x in pair if re.sub(r"\s+", "", x) not in seen and not same_title(x, title)]
             if any(line_key(x) in prize_at for _, x in fresh):
                 fresh = [(p, x) for p, x in fresh if line_key(x) not in prize_at]
-                rest = prize_rest(sum(len(x) + 1 for _, x in fresh))
+                rest = prize_rest(sum(line_cost(x) for _, x in fresh))
                 if rest is None:
                     return False
                 fresh += rest
-            if not force and used + sum(len(x) + 1 for _, x in fresh) > budget:
+            if used + sum(line_cost(x) for _, x in fresh) > budget:
                 return False
             for p, x in fresh:
                 add(x, True, p)
+            return True
+        # 후보는 합쳐지거나 잘릴 수 있다. 원문 한 줄을 복원할 수 있을 때만 담는다.
+        if key not in source:
+            prefix = t.rstrip("…").rstrip()
+            if not prefix or (not t.endswith("…") and t != org and t not in periods):
+                return False
+            hits = [k for k, (_, x) in source.items() if x.startswith(prefix)]
+            if len(hits) != 1:
+                return False
+            key = hits[0]
+            if key in seen:
+                return True
+        original_pos, t = source[key]
+        if pos is None:
+            pos = original_pos
+        if MASKED_NAME.search(t) or (not force and same_title(t, title)):
             return True
         if not force and later is not None and is_greeting(t):
             later.append((t, pos))
@@ -531,34 +624,33 @@ def pick_lines(d, cands, budget, values, first, today=""):
                 later.append((t, pos))
                 return True
             if line_key(ht) not in seen:                    # 어느 묶음의 것인지 소제목과 함께 싣는다
-                if used + len(ht) + len(t) + 2 > budget:
+                if used + line_cost(ht) + line_cost(t) > budget:
                     return False
                 add(ht, True, hp)
         if key in sibs and not force:                       # 한 표의 여러 행은 함께 싣는다. 자리가 없으면 싣지 않는다(일부만 실으면 나머지가 없는 것처럼 읽힌다). 날짜 줄은 하나라도 싣는다
             rest = [(p, x) for p, x in sibs[key] if line_key(x) not in seen]
-            if used + sum(len(x) + 1 for _, x in rest) <= budget:
+            if used + sum(line_cost(x) for _, x in rest) <= budget:
                 for p, x in rest:
                     add(x, True, p)
                 return True
             if not FULL_DATE.search(t):
                 return False
-        if not force and used + len(t) + 1 > budget:
+        cost = line_cost(t)
+        if used + cost > budget:
             return False
         seen.add(key)
-        lines.append((pos_of(body, t) if pos is None else pos, t, len(lines), force))
-        used += len(t) + 1
+        lines.append((pos, t, len(lines), force))
+        used += cost
         if row_kind(t):                                     # 같은 표의 나란한 행은 모두 들어갈 때 함께 싣는다
             grp = next((g for g in tables if any(x == t for _, x in g)), [])
             rest = [(p, x) for p, x in grp if re.sub(r"\s+", "", x) not in seen]
-            if rest and used + sum(len(x) + 1 for _, x in rest) <= budget:
+            if rest and used + sum(line_cost(x) for _, x in rest) <= budget:
                 for p, x in rest:
                     add(x, True, p)
         return True
 
     m = ORG_RE.search(d["body"])
     org = mask_contacts(m.group(0)) if m else ""
-    if org:
-        add(org, force=True)
     c = cands.get(d["id"]) or {"all": [], "single": {}, "titled": {}, "periods": []}
     # 카드가 '날짜는 이 줄에서 읽었어요'로 보여 주는 구간 줄(기준일을 바꿔 가며 statusAt이 고르는 줄)을 먼저 담는다
     plines = list(c.get("periods") or [])
@@ -566,16 +658,18 @@ def pick_lines(d, cands, budget, values, first, today=""):
         for p in sorted(d.get("per") or [], key=lambda p: 0 if p.get("role") == "apply" else 1):
             if p.get("text") and p["text"] not in plines:
                 plines.append(p["text"])
-    for t in plines[:3]:
-        if not add(BULLET_HEAD.sub("", mask_contacts(t))):   # 근거 줄처럼 글머리표를 뗀다. 이 줄에만 남으면 뒤에 오는 줄이 그 아래 항목으로 읽힌다
-            break
+    periods = [BULLET_HEAD.sub("", mask_contacts(t)).strip() for t in plines[:3]]
+    if org:
+        add(org, force=True)
+    for t in periods:
+        add(t)
     def add_values():
         # 값이 적힌 짧은 줄(최대 18학점, 팀당 1~5명): 묶음(이름 줄과 값 줄)은 통째로, 정해 둔 글자 수까지만. '얼마'를 많이 물으므로 금액이 적힌 묶음을 먼저, 나머지는 본문 순서로
         vused = 0
         groups = (values or {}).get(d["id"]) or []
         for grp in sorted(groups, key=lambda g: 0 if any(MONEY_RE.search(x["t"]) for x in g) else 1):
             texts = [BULLET_HEAD.sub("", mask_contacts(x["t"])) for x in grp]  # 근거 문장과 같게 줄 앞 글머리표는 뗀다
-            need = sum(len(t.strip()) + 1 for t in texts if re.sub(r"\s+", "", t) not in seen)
+            need = sum(line_cost(t.strip()) for t in texts if line_key(t) not in seen)
             if vused + need > VALUE_BUDGET or used + need > budget:
                 continue
             for x, t in zip(grp, texts):
@@ -583,7 +677,7 @@ def pick_lines(d, cands, budget, values, first, today=""):
             vused += need
 
     for grp in first:
-        if used + sum(len(t) + 1 for _, t in grp) <= budget:
+        if used + sum(line_cost(t) for _, t in grp if line_key(t) not in seen) <= budget:
             for p, t in grp:
                 add(t, pos=p)
     if prize:
@@ -784,7 +878,7 @@ def main():
     ap.add_argument("--src", default=str(ROOT / "prototype" if (ROOT / "prototype").is_dir() else ROOT), help="검색 코드(js/)가 있는 폴더. 기본은 저장소 루트")
     ap.add_argument("--corpus", default="", help="말뭉치 파일(기본: <src>/data/corpus.json)")
     ap.add_argument("--out", default="", help="출력 폴더(기본: <루트>/dist_slim). 이 아래 data/ 를 만든다")
-    ap.add_argument("--excerpt-chars", type=int, default=360, help="공지당 발췌 최대 글자 수(600 이하)")
+    ap.add_argument("--excerpt-chars", type=int, default=EXCERPT_MAX, help="공지당 발췌 최대 글자 수(%d 이하)" % EXCERPT_MAX)
     ap.add_argument("--kw", type=int, default=16, help="공지당 검색용 키워드 수")
     ap.add_argument("--max-ratio", type=float, default=0.0, help="발췌가 본문 길이에서 차지할 수 있는 비율 상한(0이면 끔). 짧은 공지를 통째로 싣지 않으려는 장치")
     ap.add_argument("--min-chars", type=int, default=120, help="비율 상한을 쓸 때 발췌 최소 글자 수")
@@ -795,8 +889,8 @@ def main():
         global MASK_ALL_MAIL
         MASK_ALL_MAIL = True
         os.environ["KAU_MASK_ALL_MAIL"] = "1"
-    if a.excerpt_chars > 600:
-        die("--excerpt-chars 는 600 이하로 두세요(재배포 부담을 줄이려는 상한)")
+    if not 0 <= a.excerpt_chars <= EXCERPT_MAX:
+        die("--excerpt-chars 는 0 이상 %d 이하로 두세요" % EXCERPT_MAX)
     src = Path(a.src).resolve()
     cpath = Path(a.corpus).resolve() if a.corpus else src / "data" / "corpus.json"
     out = Path(a.out).resolve() if a.out else ROOT / "dist_slim"

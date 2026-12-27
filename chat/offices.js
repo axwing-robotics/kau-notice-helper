@@ -10,3 +10,5 @@ const officeBook = [
     source: '학과 행정실 안내',
   },
 ];
+
+if (typeof module !== 'undefined' && module.exports) module.exports = officeBook;

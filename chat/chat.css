@@ -3772,3 +3772,78 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* AI 비서에게 맡기기: 다른 화면의 글과 섞이지 않는 복사 범위 */
+.widget .delegate-tasks {
+  display: flex;
+  align-items: stretch;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.widget .delegate-tasks button {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+  color: var(--mid);
+  font-size: 14px;
+  min-height: 44px;
+  padding: 6px 2px;
+  border-bottom: 2px solid transparent;
+}
+.widget .delegate-tasks .on {
+  border-color: var(--tone);
+  color: var(--tone);
+  font-weight: 700;
+}
+.widget .delegate-label,
+.widget .delegate-connect h3 {
+  margin: 17px 0 6px;
+  font-size: 15px;
+  font-weight: 660;
+}
+.widget .delegate-preview,
+.widget .delegate-url {
+  background: var(--paper);
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  user-select: text;
+  -webkit-user-select: text;
+  padding: 11px 12px;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.widget .delegate-preview {
+  max-height: 190px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.widget .delegate-url {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.widget .delegate-preview:focus-visible,
+.widget .delegate-url:focus-visible {
+  outline: 3px solid #5396f8;
+}
+.widget .delegate-connect {
+  margin-top: 20px;
+  border-top: 1px solid var(--rule);
+}
+.widget .delegate-guide {
+  display: flex;
+  min-height: 44px;
+  color: var(--tone);
+  font-size: 14px;
+}
+.widget.state-handoff .outline,
+.widget.state-handoff .primary {
+  margin-top: 10px;
+}
+.attachmentAnswer .link { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.55; text-align: left; margin-top: 12px; }
+.attachmentAnswer .link svg { flex-shrink: 0; }
+.attachmentAnswer p { word-break: keep-all; overflow-wrap: anywhere; }

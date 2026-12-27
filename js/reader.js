@@ -748,6 +748,59 @@
   }
 
   const R_LATER_STEP = /최종|추가|연장|재공고|재모집|재공지|마지막|잔여|미달|미납/;
+  // 제목에서 연도·학기만 바뀐 같은 부서의 글. 새 공지에서 쓰는 항목명이 바뀌어도
+  // 옛 공지에 질문과 똑같은 항목명이 있다는 이유만으로 이전 학기로 돌아가지 않는다.
+  function earlierEdition(env, an, current, other) {
+    if (!current || !other || !(other.date < current.date) || current.dept !== other.dept || current.board !== other.board) return false;
+    if (an.ys.y || an.ys.sem || an.ys.mon || an.rounds.length) return false;
+    const title = d => (env.info.tLit.get(d.id) || []).filter(w => !R_SEASON_TOK.test(w) && !R_NOTE_TOK.test(w)).join('');
+    const key = title(current);
+    return key.length >= 6 && key === title(other);
+  }
+
+  // 수치를 물으면, 곁가지 글의 제목에서 낱말 조각만 맞은 것보다 물은 주제와 값이
+  // 실제 한 줄에 함께 있는 글이 강한 근거다. 먼저 고른 글에 이미 근거가 있으면 유지한다.
+  function valueSource(env, an, top, scored) {
+    if (an.statusQ || an.prizeQ || an.rounds.length || env.listAsk || env.listZero || top.lit) return top;
+    const numeric = an.facets.filter(f => R_AMOUNT_KEY.test(f.key) || f.key === 'cost');
+    // 수량 단위를 말하지 않고 자격 항목 이름만 물었으면, 해당 항목에 조건 값도 명시된 때만 바꾼다.
+    const who = an.facets.length === 1 && an.facets[0].key === 'who' && an.facets[0];
+    if (!who && (numeric.length !== 1 || an.facets.some(f => f.key === 'when' || f.key === 'result'))) return top;
+    const facet = who || numeric[0];
+    const need = who ? /[:：]\s*\S.*\d|\d[^\n]{0,12}(?:이상|이하|이내|초과|미만)/ : facet.key === 'cost' ? FACET_NUMERIC.cost : amountNeed(facet);
+    const names = an.groups.filter(g => g.said && !g.aux && g.known && g.label.length >= 2 && !GATE_GENERIC.test(g.label)
+      && !R_FIELD_WORD.test(g.label) && !FACET_WORDS.has(g.label) && !GATE_STOP.has(g.label)).map(g => g.label);
+    if (names.length < 2 || !names.some(w => w.length >= 3)) return top;
+    const title = d => env.info.tAll.get(d.id) || '';
+    const all = d => names.every(w => title(d).includes(w) || flatBody(env, d).includes(w));
+    // 수량 단위 앞을 띄어 써도 한 묶음으로 본다. 수치 자체는 같아도 다른 항목의 값일 수 있다.
+    const matched = facet.q && String(env.rawQ || '').match(facet.q);
+    const unit = matched ? env.flat(matched[0]) : '';
+    const field = unit.length >= 2 && names.find(w => an.qFlat.includes(w + unit));
+    const missing = field && !flatBody(env, top.d).includes(field + unit) && !title(top.d).includes(field + unit);
+    if (who && !missing) return top;
+    const hasValue = all(top.d) && need.test(top.d.body || '');
+    if (hasValue && !missing) return top;
+    const ys = an.ys;
+    for (const x of scored) {
+      if (top.s - x.s > 0.2) break;
+      const d = x.d;
+      if (x === top || !d.hb || !x.titleHit || x.cover < 0.6 || d.board !== top.d.board || awayNotice(env, d)) continue;
+      const y = env.info.ys.get(d.id) || {};
+      if (ys.y ? y.y !== ys.y && !(y.all || []).includes(ys.y) : env.T - dnumOf(d.date) > 400) continue;
+      if ((ys.sem && y.sem !== ys.sem) || (ys.ym.length && !ys.ym.some(m => (y.ym || []).includes(m))) || earlierEdition(env, an, top.d, d)) continue;
+      if (!names.some(w => title(d).includes(w) && !title(top.d).includes(w)) || !all(d)) continue;
+      const lines = String(d.body || '').split('\n').filter(l => need.test(l)).map(l => env.flat(l));
+      if (who) {
+        if (x.cover >= top.cover && title(d).includes(field) && lines.some(l => l.includes(field + unit))) return x;
+        continue;
+      }
+      if (missing && names.every(w => w === field || title(d).includes(w)) && lines.some(l => l.includes(field + unit))) return x;
+      if (!hasValue && x.cover + 0.01 >= top.cover && lines.some(l => names.some(w => l.includes(w)))) return x;
+    }
+    return top;
+  }
+
   function pickPrimary(env, an, res, raw, only) {
     let stage1 = [];
     if (only && only.length) { for (const d of only) stage1.push(scoreTitle(env, an, d, 0)); }
@@ -849,6 +902,19 @@
       }).sort((a, b) => String(b.d.date).localeCompare(String(a.d.date)))[0];
       if (newer) top = newer;
     }
+    // 한 행사의 특정 단계 장소를 묻는데 그 단계만 있는 다른 행사의 장소를 알려주지 않는다.
+    // 이름을 통째로 담은 글에 장소가 없으면 그 글을 기준으로 확인 불가를 알린다.
+    if (!(only && only.length) && !settled && !top.lit && !an.ys.y && !an.ys.sem && !an.ys.mon && !an.rounds.length
+      && an.facets.some(f => f.key === 'where') && R_ASK_STAGE.test(env.rawQ) && R_ASK_STAGE.test(top.d.title)) {
+      const names = an.groups.filter(g => g.said && g.known && !g.aux && !GATE_GENERIC.test(g.label) && !R_ASK_STAGE.test(g.label)
+        && !R_FIELD_WORD.test(g.label) && !FACET_WORDS.has(g.label) && !GATE_STOP.has(g.label)).map(g => g.label);
+      const title = d => env.info.tAll.get(d.id) || '';
+      if (names.some(w => w.length >= 4 && !title(top.d).includes(w) && !flatBody(env, top.d).includes(w))) {
+        top = scored.find(x => top.s - x.s <= 0.15 && x.titleHit >= top.titleHit && x.d.board === top.d.board
+          && env.T - dnumOf(x.d.date) <= 400 && names.every(w => title(x.d).includes(w)) && !awayNotice(env, x.d)) || top;
+      }
+    }
+    if (!(only && only.length) && !settled) top = valueSource(env, an, top, scored);
     // 해마다 나오는 공지: 고른 글이 열 달도 더 지난 끝난 글이고 같은 부서가 같은 철(동계, 1학기)에 새로 올린 모집 글이 있으면 새 글로 답한다
     if (!(only && only.length) && !an.ys.y && !settled && (an.applyQ || an.statusQ || an.facets.some(f => f.key === 'when')) && !R_RESULT_Q.test(env.rawQ)
       && top.st && top.st.state === 'closed' && top.d.board !== '행사공지' && env.T - dnumOf(top.d.date) >= 300) {
@@ -3535,7 +3601,11 @@
     if (env.debug) env.bodyDbg = '갈래' + env.bodyHomes + ' ' + (hit ? hit.d.id + ' ' + hit.i + '/' + hit.at + ' ' + hit.v.toFixed(2) : '없음') + ' ' + ask.G.map(g => g.ts.join('/') + (g.rare ? '!' : '')).join(',') + ' | ' + ask.vf.map(x => x.f.key).join(',');
     if (!hit) return out;
     // 질문이 제목을 통째로 부른 글로 이미 답했으면, 부르지 않은 다른 글의 항목으로 넘어가지 않는다
-    if (kind === 'found') { const cur = env.agent.byId.get((out.sourceIds || [])[0]); if (cur && cur.id !== hit.d.id && saysTitle(env, cur) && !saysTitle(env, hit.d)) return out; }
+    if (kind === 'found') {
+      const cur = env.agent.byId.get((out.sourceIds || [])[0]);
+      if (earlierEdition(env, an, cur, hit.d)) return out;
+      if (cur && cur.id !== hit.d.id && saysTitle(env, cur) && !saysTitle(env, hit.d)) return out;
+    }
     const two = await refineOnce(res, Object.assign({}, plain, { pin: hit.d.id, pinAt: [hit.i, hit.at] }));
     if (!two || two.kind !== 'found' || !env.flat(two.answer).includes(env.flat(hit.text).slice(0, 24))) return out;
     return Object.assign({}, two, { reader: Object.assign({}, two.reader || {}, { inBody: ask.vf.length > 0 || an.facets.some(f => f.key === 'limit') }) });

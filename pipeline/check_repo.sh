@@ -29,7 +29,7 @@ for s, p in files[:15]:
     print("  %9d  %s" % (s, os.path.relpath(p, root)))
 bad = []
 print("== 2. 금지 파일")
-FORBID = [(r"(^|/)raw_html(/|$)", "수집 원본 HTML"), (r"events\.jsonl$", "수집 이벤트(본문 포함)"), (r"\.(sqlite|sqlite3|db)$", "수집 DB"),
+FORBID = [(r"(?:^|/)(?:attachments|image_reads|ocr_results)\.json$", "비공개 색인"), (r"(?i:\.(?:hwp|hwpx|pdf|pfx|pem|key|pyc))$", "첨부 원본 또는 로컬 파일"), (r"(^|/)(?:\.env[^/]*|\.checks/|__pycache__/)", "로컬 환경 파일"), (r"(^|/)raw_html(/|$)", "수집 원본 HTML"), (r"events\.jsonl$", "수집 이벤트(본문 포함)"), (r"\.(sqlite|sqlite3|db)$", "수집 DB"),
           (r"(^|/)data_v2(/|$)", "수집기 산출 폴더"), (r"(^|/)(shard_.*items|date_label_items)\.json$", "본문이 든 라벨링 자료"), (r"date_label_tool\.html$", "본문이 내장된 라벨링 도구"),
           (r"(^|/)eval_data(/|$)", "비공개 평가 자료"), (r"\.jsonl$", "jsonl(본문 가능성)")]
 for s, p in files:

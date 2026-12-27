@@ -2,7 +2,7 @@
 // 사용: node labeling/compare_ai_labels.js <라벨 폴더> [판정 보정 JSON(adjudicated.json)]
 const fs = require('fs');
 const path = require('path');
-const { load } = require('../prototype/tests/load.js');
+const { load } = require('../tests/load.js');
 const ag = load();
 const TODAY = '2026-12-14';
 const DIR = process.argv[2];

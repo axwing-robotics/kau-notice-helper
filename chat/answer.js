@@ -222,80 +222,7 @@ const fieldParts = (d, n) =>
     .map(r => ({ tag: r.name, text: r.v }));
 
 /* ───────── 질문 가르기 ─────────
- * 회차, 계절학기, 학과 사무실, 제목 찾기처럼 답의 꼴이 정해진 질문은 자료에서 바로 찾는다. 나머지는 작업자의 검색 코드로 보낸다 */
-function roundSearch(q) {
-  const text = alias(q),
-    num = text.match(/([0-9]+)차/);
-  if (!num || !/(?:신청|접수|장학|모집|선발|공고)/.test(text) || /계절학기|가구원|서류|지급|동의/.test(text)) return null;
-  const year = text.match(/20\d{2}/)?.[0],
-    term = text.match(/([12])학기/)?.[1];
-  const stem = text.replace(
-    /20\d{2}(?:학년(?:도)?|년)?|[12]학기|\d+차|언제|부터|까지|마감|공고|신청|접수|모집|날짜|몇시|기간|기한|공지|알려줘|있어|하나요|할수|가능|예정|인가요|야|이야|해요|에요|\?|!|죠|는$|은$/g,
-    '',
-  );
-  if (stem.length < 2) return null;
-  const scope = [];
-  for (const j of archive) {
-    const d = docAt(j);
-    if (!d.norm.includes(stem) || !/(신청|접수|선발|모집)/.test(d.norm)) continue;
-    const r = d.norm.match(/(\d+)차/),
-      t = d.norm.match(/(20\d{2})(?:학년도|년)?([12])학기/);
-    if (!r || !t || (year && t[1] !== year) || (term && t[2] !== term)) continue;
-    scope.push({ j, round: r[1], term: t[1] + '년 ' + t[2] + '학기' });
-  }
-  if (!scope.length) return archive.some(k => docAt(k).norm.includes(stem)) ? { mode: 'unavailable', ids: [] } : null;
-  const sem = scope
-    .map(v => v.term)
-    .sort()
-    .at(-1);
-  const same = scope.filter(s => s.term === sem),
-    exact = same.filter(s => s.round === num[1]);
-  const found = exact[0] || same[0],
-    d = docAt(found.j);
-  return {
-    mode: 'round',
-    semester: sem,
-    round: num[1],
-    other: exact.length ? '' : found.round,
-    ids: [found.j],
-    name: stem,
-    deadline: d.end ? longMD(d.end) + (d.tm ? ' ' + d.tm : '') : '',
-  };
-}
-function seasonSearch(q) {
-  const s = seasonOf(q),
-    a = alias(q);
-  if (
-    !s ||
-    !a.includes('계절학기') ||
-    /교류|타대학|장학|수강료|납부|학점|취소|환불|성적|학비|강의실|시간표|문의|전화|개강|종강|시작|끝|수업기간/.test(a)
-  )
-    return null;
-  if (/언제|며칠|날짜/.test(a) && !/신청|변경|추가|정정|폐강|접수|\d차/.test(a)) return null; // 계절학기가 언제인지는 학사일정이 답한다
-  if (/어떻게|방법|어디|지금|현재|아직|이미|가능|수있|되나|돼|없어|못/.test(a)) return null; // 방법이나 되는지를 물으면 단계 표가 아니라 공지를 읽어 답한다
-  let year = a.match(/20\d{2}/)?.[0];
-  let found = archive.filter(j => {
-    const d = docAt(j);
-    return d.norm.includes('계절학기') && d.norm.includes(s) && !/(교류|타대학)/.test(d.norm) && /실시안내|폐강/.test(d.norm);
-  });
-  year = year || docAt(found[0])?.title.match(/20\d{2}/)?.[0];
-  if (!year) return null;
-  found = found.filter(j => docAt(j).title.includes(year));
-  const mode = /변경|추가|정정|폐강/.test(a) ? 'change' : /수강신청|접수/.test(a) ? 'start' : 'all',
-    rn = a.match(/(\d+)차/)?.[1];
-  const spans = [];
-  for (const j of found) {
-    const d = docAt(j),
-      round = d.norm.match(/(\d+)차폐강/)?.[1];
-    if (!round && !d.norm.includes('실시안내')) continue;
-    if ((round && mode === 'start') || (!round && mode === 'change') || (rn && rn !== round)) continue;
-    const p = d.periods?.find(t => (round ? /수강.*변경/.test(t[0]) : /수강신청기간/.test(clean(t[0])) && !/변경|추가/.test(t[0])));
-    if (p) spans.push({ j, n: +(round || 0), title: round ? round + '차 폐강 후 변경·추가 신청' : '최초 수강신청', dates: p.slice(1) });
-  }
-  if (!spans.length) return { mode: 'unavailable', ids: [] };
-  spans.sort((x, y) => x.n - y.n);
-  return { mode: 'season', name: year + '학년도 ' + s + ' 계절학기', spans, ids: spans.map(x => x.j) };
-}
+ * 학과 사무실, 제목 찾기처럼 답의 꼴이 정해진 질문은 자료에서 바로 찾는다. 나머지는 작업자의 검색 코드로 보낸다 */
 function routed(q) {
   const term = alias(q).replace(/[?!？]+$/g, '');
   const school = directory
@@ -310,8 +237,7 @@ function routed(q) {
     const office = officeBook.find(t => term.includes(clean(t.unit)));
     return { mode: 'office', unit: office?.unit || school?.title || '해당 학과', office, school, ids: [] };
   }
-  const fixed = roundSearch(q) || seasonSearch(q);
-  if (fixed) return fixed;
+  if (/계절학기|\d+차|첨부|분량|분반/.test(term)) return null;
   if (
     /행사/.test(term) &&
     /(가능|지금|현재|열려|모집중|접수중|신청중|참여할수)/.test(term) &&
@@ -525,30 +451,51 @@ function searchResult(r) {
         aLink(href, (o ? o.source : '학과 홈페이지 열기') + ic('open', 17), 'primary'),
     );
   }
-  if (r.mode === 'round')
-    return out(
-      `${cue(r.semester + ' · ' + esc(r.name))}${title(r.other ? r.round + '차 신청 일정은 확인되지 않아요.' : r.round + '차 신청 마감')}<p>${
-        r.other ? md(today) + ' 기준으로 확인한 자료에는 ' + r.other + '차 신청 공지만 있어요.' : r.deadline || '시각은 원문에서 확인하세요.'
-      }</p>${r.other && r.deadline ? `<div class="refdate">참고 · ${r.other}차 마감<br><strong>${r.deadline}</strong></div>` : ''}<div class="roundref">${srcBtn(
-        j,
-        r.other ? r.other + '차 공지 근거와 원문' : '공지 근거와 원문',
-      )}${isave(j)}</div>`,
+  if (r.attachment && one) {
+    const a = r.attachment;
+    const lines = String(r.answer || '')
+      .split('\n[첨부 근거]')[0]
+      .split(/\s+\/\s+(?=\d+[.])/);
+    const label = a.name + (a.page ? ' · ' + a.page + '쪽' : '');
+    const text = lines.map(t => '<p>' + esc(t) + '</p>').join('');
+    return (
+      contextLine(j) +
+      head +
+      '<div class="answerText attachmentAnswer">' +
+      text +
+      '<details><summary>첨부에서 확인한 문장</summary><p>' +
+      esc(a.quote) +
+      '</p></details>' +
+      aLink(a.url, esc(label) + ic('open', 16), 'link') +
+      '</div>' +
+      tools(j)
     );
-  if (r.mode === 'season')
+  }
+  if (r.schedule) {
+    const plan = r.schedule;
     return out(
-      cue(r.name) +
-        title(r.spans.length > 1 ? '단계별 수강 일정' : r.spans[0].title) +
-        r.spans
+      cue(esc(plan.name)) +
+        title('단계별 수강 일정') +
+        plan.spans
           .map(x => {
-            const [a, b, t, u] = x.dates;
-            const note = (docAt(x.j).quote || '')
-              .split('\n')
-              .find(s => /대상\s*[:：]|여석이 남아있는 과목에 한하여/.test(s))
-              ?.replace(/^[가-힣]\.\s*(대상|주의사항)\s*[:：]\s*/, '');
-            return `<div class="periodrow"><div><strong>${esc(x.title)}</strong>${isave(x.j)}</div><p>${md(a)} ${t || ''} ~ ${md(b)} ${u || ''}</p>${note ? sub(esc(note)) : ''}${textLink('src:' + x.j, '해당 공지 근거')}</div>`;
+            const k = byDoc.get(x.id);
+            return (
+              '<div class="periodrow"><div><strong>' +
+              esc(x.title) +
+              '</strong>' +
+              (k === undefined ? '' : isave(k)) +
+              '</div><p>' +
+              esc(x.text) +
+              '</p>' +
+              (k === undefined ? '' : textLink('src:' + k, '해당 공지 근거')) +
+              '</div>'
+            );
           })
-          .join(''),
+          .join('') +
+        (plan.note ? sub(esc(plan.note)) : '') +
+        (one ? tools(j) : ''),
     );
+  }
   if (r.page) {
     // 학교 홈페이지 학사일정으로 답한 질문: 일정 이름과 날짜를 줄로 보이고 그 쪽을 연다
     const rows = r.parts.filter(p => p.tag && p.tag !== '참고'),

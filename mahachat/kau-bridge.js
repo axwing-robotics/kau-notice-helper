@@ -4110,6 +4110,53 @@
   /* 답 읽기 계층(js/reader.js)을 거친다.
    * askCore가 고른 후보 가운데 질문에 가장 맞는 공지를 다시 고르고, 그 공지 본문에서 질문이 묻는 항목을 찾아 답을 다시 쓴다.
    * KauReader가 없거나(예전 서버) 도중에 실패하면 askCore의 답을 그대로 돌려준다. */
+  // 교내 계절학기 변경은 학점교류가 아니다. 종합 안내의 단계별 기간을 읽고,
+  // 같은 회차의 더 늦은 공고가 일정을 정정한 경우에만 그 값을 우선한다.
+  async function amendmentSchedule(raw, today, hm, prior) {
+    if (!prior || /^(?:refuse|hello|external_univ|contact)$/.test(prior.kind) || prior.page || prior.unpostedTarget) return null;
+    const fold = v => String(v || '').replace(/[\s.·\-()\[\]?!？,]/g, '').replace(/겨울/g, '동계').replace(/여름/g, '하계');
+    const q = fold(raw);
+    if (!/계절학기/.test(q) || !/변경|정정|추가신청|추가수강/.test(q) || /교류|타대|환불|수강료|납부|성적|시간표|개강|종강|어떻게|방법|어디|자격|누구|얼마|문제가|가능|지금|현재|수있|취소|제출|문의|전공/.test(q)) return null;
+    if (/대학|[가-힣]대(?:동계|하계|계절)/.test(q.replace(/(?:한국)?항공대(?:학교)?|우리대학/g, '')) || detectExternalUniversity(raw)) return null;
+    const yr = (q.match(/20\d{2}/) || [])[0], season = (q.match(/동계|하계/) || [])[0], round = (q.match(/(\d+)차/) || [])[1];
+    const docs = loadedCtx.agent.docs.filter(d => {
+      if (!d || !d.date || d.date > today) return false;
+      const title = fold(d.title);
+      return /계절학기/.test(title) && !/교류|타대학|외국대/.test(title) && /실시안내|운영안내|수강신청안내|폐강/.test(title) && (!yr || title.includes(yr)) && (!season || title.includes(season));
+    }).sort((a, b) => b.date.localeCompare(a.date));
+    const main = docs.find(d => !/\d+차폐강/.test(fold(d.title)) && /실시안내|운영안내|수강신청안내/.test(fold(d.title)));
+    if (!main) return null;
+    const label = fold(main.title), y = (label.match(/20\d{2}/) || [])[0], s = (label.match(/동계|하계/) || [])[0];
+    if (!y || !s) return null;
+    const entries = new Map();
+    for (const d of docs) {
+      const t = fold(d.title);
+      if (!t.includes(y) || !t.includes(s)) continue;
+      for (const p of d.per || []) {
+        const key = fold(p.label), n = (key.match(/(\d+)차/) || t.match(/(\d+)차폐강/) || [])[1];
+        if (!n || (round && n !== round) || !p.start || !p.end || !/수강(?:신청)?(?:변경|정정)|추가수강신청/.test(key)) continue;
+        const a = [p.start,p.end,p.start_time || '',p.end_time || ''];
+        const prev = entries.get(n);
+        if (!prev || (d === main && prev.dates.join() === a.join())) entries.set(n,{ n:+n, d, dates:a });
+      }
+    }
+    if (!entries.size) return null;
+    const rows = Array.from(entries.values()).sort((a,b) => a.n-b.n);
+    const ids = Array.from(new Set(rows.map(x => x.d.id)));
+    const cards = await hydrateDocsAndBuildCards(ids.map(id=>loadedCtx.agent.byId.get(id)), today, hm, raw);
+    const md = iso => +iso.slice(5,7) + '월 ' + +iso.slice(8) + '일';
+    const name = y + '학년도 ' + s + ' 계절학기';
+    const spans = rows.map(({n,d,dates}) => {
+      const [a,b,st,et] = dates;
+      const text = md(a) + (st ? ' ' + st : '') + ' ~ ' + md(b) + (et ? ' ' + et : '');
+      return { id:d.id, title:n + '차 수강변경·추가 신청', text, dates };
+    });
+    const parts = [{tag:'',text:name}].concat(spans.map(x => ({tag:x.title,text:x.text})));
+    const note = (main.body || '').split('\n').find(l=>/폐강.{0,12}신청자만.{0,8}변경/.test(l) && l.length < 140);
+    if (note && ids.includes(main.id)) parts.push({tag:'유의사항',text:note.trim().replace(/^\d+[.)]\s*/, '')});
+    return {kind:'found',cards,sourceIds:ids,answerParts:parts,answer:parts.map(p=>(p.tag ? '['+p.tag+'] ' : '')+p.text).join('\n'),schedule:{name,spans,note:parts.find(p=>p.tag==='유의사항')?.text || ''},asOf:today,asOfTime:hm,q:raw};
+  }
+
   async function ask(queryText, opt) {
     const o = Object.assign({}, opt || {});
     const trace = {};
@@ -4119,6 +4166,11 @@
     if (!o.prev && !o.prevCard) {
       if (typeof queryText === 'string') {
         askToday = ISO_DATE_RE.test(o.today || '') ? o.today : currentAsof;      // 해를 안 적은 날짜를 읽을 때 쓴다
+        // 학점 기준과 해당 과정의 신청 자격을 구분한다. 이수 단위를 붙여 쓴 질문도 같은 형태로 읽는다.
+        if (/전공|학위|과정/.test(queryText) && !/신청|선발|지원|장학|교류|교환|성적|평점|수강|등록|변경|학점당/.test(queryText)) {
+          queryText = queryText.replace(/이수\s*학점/g, '이수 학점').replace(/이수\s*기준/g,'이수 요건')
+            .replace(/(전공|학위|과정)(?:의)?\s*학점\s*(요건|기준|조건)/g, '$1 이수 학점 요건');
+        }
         queryText = staffForm(queryText);
         sf = slotForm(queryText);
         if (sf) queryText = sf.q;
@@ -4174,6 +4226,8 @@
         kwOf: (slimBucketHelper && slimBucketHelper.kwOf) ? function (d) { return slimBucketHelper.kwOf.get(d.id) || ''; } : null,
         buildCards: function (docs, q) { return hydrateDocsAndBuildCards(docs, today, hm, q); },
       };
+      const changes = !o.prev && await amendmentSchedule(rawQ, today, hm, res);
+      if (changes) return changes;
       const out = await RD.refine(res, Object.assign({}, env));
       const readPinned = function (d, q) { return RD.refine(res, Object.assign({}, env, { rawQ: q, askQ: q, normQ: q, raw: null, via: '', pin: d.id })); };
       // 답 계층이 답을 다시 썼으면 담당 부서 연락처도 그 답이 보여 주는 공지에 맞춘다(처음 고른 공지의 부서가 남지 않게)

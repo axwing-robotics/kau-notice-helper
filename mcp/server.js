@@ -28,7 +28,7 @@ const TOOLS = [
   {
     name: 'search_notices',
     title: '공지 검색',
-    description: '한국항공대 공지를 자연어 질문으로 검색하고, 질문한 시점 기준 신청 가능 여부(status)와 신청 기간(period), 원문 링크, 근거 발췌를 돌려줍니다. 예: "국가장학금 신청 기간", "복수전공 변경 언제까지", "이번 주 마감 장학금".',
+    description: '한국항공대 공지를 자연어 질문으로 검색하고, 질문한 시점 기준 신청 가능 여부(status)와 신청 기간(period), 원문 링크, 본문 또는 첨부 근거를 돌려줍니다. 예: "국가장학금 신청 기간", "복수전공 변경 언제까지", "이번 주 마감 장학금".',
     inputSchema: {
       type: 'object',
       properties: Object.assign({
@@ -59,7 +59,7 @@ const TOOLS = [
   {
     name: 'get_notice',
     title: '공지 상세',
-    description: '공지 번호(id, n 뒤에 숫자. search_notices 결과의 id)로 제목·게시판·부서·신청 기간·상태·첨부·짧은 발췌(최대 600자)를 돌려줍니다.',
+    description: '공지 번호(id, n 뒤에 숫자. search_notices 결과의 id)로 제목·게시판·부서·신청 기간·상태·첨부·짧은 발췌(최대 360자)를 돌려줍니다.',
     inputSchema: {
       type: 'object',
       properties: Object.assign({ id: { type: 'string', description: '공지 번호(search_notices 결과의 id)' } }, AS_OF_PROPS),
@@ -275,7 +275,7 @@ async function answerAsk(fields) {
 }
 
 /* ───────── Streamable HTTP(무상태): POST /mcp → application/json ───────── */
-function runHttp(port, host) {
+function runHttp(port, host, localFiles) {
   const RATE_MAX = Number(process.env.KAU_MCP_RATE_PER_MIN || 60);
   const hits = new Map();
   const ASK_RATE_MAX = Number(process.env.KAU_ASK_RATE_PER_MIN || 300);
@@ -296,6 +296,7 @@ function runHttp(port, host) {
 
   const srv = http.createServer(async (req, res) => {
     const url = (req.url || '/').split('?')[0];
+    if (localFiles && localFiles(req, res, url)) return;
     if (req.method === 'OPTIONS') return send(res, 204, null);
     if (url === '/mcp/health' || url === '/health') {
       try {

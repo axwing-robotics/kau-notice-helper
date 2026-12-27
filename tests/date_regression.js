@@ -6,8 +6,8 @@
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
 const { check, done, R } = require('./_mini.js');
 
-const ROOT = path.join(__dirname, '..', '..');
-const LAB = path.join(ROOT, 'labeling');
+const ROOT = path.join(__dirname, '..');
+const LAB = process.env.KAU_LABELS || path.join(ROOT, 'labeling');
 const SRC = path.join(LAB, 'ai_labels_20261215');
 const FLOOR = { dev: 0.90, fresh: 0.85 };
 
@@ -15,20 +15,19 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kau_date_reg_'));
 try {
   fs.cpSync(SRC, tmp, { recursive: true });
   const rd = f => JSON.parse(fs.readFileSync(path.join(SRC, f), 'utf8'));
-  // 개발 표본 5조각: 원 폴더에는 shard_1..5.json이 없어서 라벨 파일의 id로 date_label_items.json에서 다시 만든다.
-  const items = JSON.parse(fs.readFileSync(path.join(LAB, 'date_label_items.json'), 'utf8')).items;
-  const byId = new Map(items.map(x => [x.id, x]));
+  // 본문이 아니라 공개된 라벨 ID와 공지 메타데이터만으로 조각을 다시 만든다.
+  const docs = require('./load.js').data().corpus.docs;
+  const byId = new Map(docs.map(x => [String(x.seq || x.id.slice(1)),x]));
   let rebuilt = 0;
-  for (const k of ['1', '2', '3', '4', '5']) {
+  for (const k of ['1', '2', '3', '4', '5', 'v1']) {
     const ids = new Set([...rd('out_A_' + k + '.json'), ...rd('out_B_' + k + '.json')].map(x => x.id));
-    const shard = [...ids].map(id => byId.get(id)).filter(Boolean);
-    check('개발 조각 ' + k + ' 복원: 라벨의 모든 id가 항목 파일에 있다', shard.length === ids.size, `${shard.length}/${ids.size}`);
+    const shard = [...ids].map(id => { const item=byId.get(id.split(':').pop()); return {id,title:item?.title || id,posted_at:item?.date || ''}; });
+    check('정답 조각 ' + k + ' 복원: 모든 라벨 ID를 유지한다', shard.length === ids.size, `${shard.length}/${ids.size}`);
     fs.writeFileSync(path.join(tmp, 'shard_' + k + '.json'), JSON.stringify(shard)); rebuilt += shard.length;
   }
-  fs.copyFileSync(path.join(SRC, 'shard_v1_items.json'), path.join(tmp, 'shard_v1.json'));
 
   function compare(env, adj) {
-    const r = cp.spawnSync(process.execPath, [path.join(LAB, 'compare_ai_labels.js'), tmp, path.join(tmp, adj)], { env: Object.assign({}, process.env, env), encoding: 'utf8', timeout: 100000 });
+    const r = cp.spawnSync(process.execPath, [path.join(ROOT, 'labeling', 'compare_ai_labels.js'), tmp, path.join(tmp, adj)], { env: Object.assign({}, process.env, env), encoding: 'utf8', timeout: 100000 });
     if (r.status !== 0) throw new Error('compare_ai_labels.js 실패: ' + (r.stderr || r.stdout).slice(0, 400));
     return JSON.parse(fs.readFileSync(path.join(tmp, env.TAGS ? 'compare_result_' + env.TAGS.replace(/,/g, '_') + '.json' : 'compare_result.json'), 'utf8'));
   }

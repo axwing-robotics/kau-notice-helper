@@ -1,0 +1,5 @@
+# scripts/rebuild_local.py, collector/crawler_test.py (Python 3.10+)
+# Node.js 18+도 필요하다. npm 의존성은 없다.
+httpx>=0.27,<1
+beautifulsoup4>=4.12,<5
+lxml>=5.2,<7

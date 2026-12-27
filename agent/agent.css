@@ -122,3 +122,13 @@ a { color: var(--royal); }
   .ag-card { padding: 16px; }
   .ag-qform { flex-direction: column; }
 }
+.ag-chip, .ag-table code { white-space: normal; overflow-wrap: anywhere; }
+.ag-card, .ag-option { min-width: 0; }
+.ag-inline { flex-wrap: wrap; }
+.ag-url-row code { min-width: 0; word-break: normal; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .ag-table { table-layout: fixed; }
+  .ag-table th:first-child { width: 42%; }
+  .ag-table th, .ag-table td { padding: 8px 4px; }
+  .ag-out-head { flex-wrap: wrap; }
+}

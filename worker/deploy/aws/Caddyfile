@@ -79,6 +79,7 @@ kau.13-209-92-75.sslip.io {
     header {
         Strict-Transport-Security "max-age=31536000"
         X-Content-Type-Options nosniff
+        Content-Security-Policy "frame-ancestors 'self'"
         -Server
     }
 }

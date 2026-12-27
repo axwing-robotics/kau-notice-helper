@@ -40,7 +40,7 @@ const paths = {
 const ic = (n, size = 18) =>
   `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="${paths[n]}"/></svg>`;
 
-const art = { logo: 'assets/logo_kau.png', face: 'assets/maha_face.jpg', hello: 'assets/maha_hello.png', icon: '../assets/app_icon.svg' };
+const art = { logo: 'assets/logo_kau.png', face: '../assets/app_icon.svg', hello: 'assets/notice_plane.svg', icon: '../assets/app_icon.svg' };
 
 /* 누르는 것은 모두 data-act 하나로 처리한다(app.js의 actionFor) */
 const btn = (action, content, cls = '', aria = '', attr = '') =>
