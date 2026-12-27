@@ -466,11 +466,21 @@ function answerHtml(q, parts, one, quote, d) {
       .join('')
   );
 }
-/** 목록이 어떤 차례인지 한 줄로 알린다. 신청 중이거나 예정인 공지가 없는 목록은 올라온 날 순서와 같다 */
+/** 목록이 어떤 차례인지 한 줄로 알린다. 목록에 실제로 든 상태만 말한다(신청 중이거나 예정인 공지가 없으면 올라온 날 순서와 같다) */
 function orderNote(ids, sort = 'active') {
   if (ids.length < 2) return '';
-  const active = sort !== 'new' && ids.some(j => stateOrder(docAt(j)) < 2);
-  return `<p class="ordernote">${active ? '신청 중과 신청 예정이 먼저, 나머지는 최신순이에요.' : '최근에 올라온 공지부터 보여요.'}</p>`;
+  const has = n => ids.some(j => stateOrder(docAt(j)) === n);
+  const note =
+    sort === 'new' || (!has(0) && !has(1))
+      ? '최근에 올라온 공지부터 보여요.'
+      : has(2)
+        ? (has(0) && has(1) ? '신청 중과 신청 예정이' : has(0) ? '신청 중이' : '신청 예정이') + ' 먼저, 나머지는 최신순이에요.'
+        : has(0) && has(1)
+          ? '신청 중이 먼저, 신청 예정이 다음이에요.'
+          : has(0)
+            ? '마감이 가까운 공지부터 보여요.'
+            : '신청이 먼저 열리는 공지부터 보여요.';
+  return `<p class="ordernote">${note}</p>`;
 }
 function searchResult(r) {
   if (!r)

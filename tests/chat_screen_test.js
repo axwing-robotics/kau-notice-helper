@@ -353,6 +353,16 @@ async function recent() {
   const f = await openScreen({ search: NOW });
   f.run("actionFor('find')");
   check('O2 찾기 화면: 신청 중 먼저일 때 차례를 알린다', /class="ordernote">신청 중과 신청 예정이 먼저, 나머지는 최신순이에요\./.test(f.html()), f.text().slice(0, 200));
+  const told = ids => f.text(f.run(`orderNote(${JSON.stringify(ids)})`));
+  const sorted = f.run('archive.slice().sort(byActive)'), rank = j => f.run(`stateOrder(docAt(${j}))`);
+  const [a0, a1, a2] = [0, 1, 2].map(n => sorted.filter(j => rank(j) === n).slice(0, 2));
+  if (a0.length === 2 && a1.length === 2 && a2.length === 2) {
+    const got = [a0, a1, a0.concat(a1), a0.concat(a2), a1.concat(a2), a2].map(told);
+    check('O2 차례 안내는 목록에 든 상태만 말한다', got[0] === '마감이 가까운 공지부터 보여요.' && got[1] === '신청이 먼저 열리는 공지부터 보여요.' && got[2] === '신청 중이 먼저, 신청 예정이 다음이에요.' && got[3] === '신청 중이 먼저, 나머지는 최신순이에요.' && got[4] === '신청 예정이 먼저, 나머지는 최신순이에요.' && got[5] === '최근에 올라온 공지부터 보여요.', got.join(' | '));
+  }
+  f.run("changeFilter('status', 'open')");
+  check('O2 찾기 화면: 신청 중만 고르면 나머지를 말하지 않는다', f.run('archive.filter(j => docAt(j).state === "open").length') < 2 || (/class="ordernote">마감이 가까운 공지부터 보여요\./.test(f.html()) && !/나머지는/.test(f.html())), f.text().slice(0, 200));
+  f.run("changeFilter('status', 'all')");
   f.run("actionFor('sort:new')");
   check('O2 찾기 화면: 최신순일 때 차례를 알린다', /class="ordernote">최근에 올라온 공지부터 보여요\./.test(f.html()) && !/나머지는 최신순/.test(f.html()), f.text().slice(0, 200));
   await f.ask('장학생');
