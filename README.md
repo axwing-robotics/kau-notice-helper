@@ -25,6 +25,10 @@ curl -s https://kau.13-209-92-75.sslip.io/api/chat -H 'Content-Type: application
 
 화면 주소를 열면 대화 화면인 `chat/`으로 이동합니다. 주소 뒤에 붙인 `?`값과 `#`값도 함께 넘어갑니다. 스크립트를 끈 브라우저에서는 값 없이 `chat/`으로만 이동합니다. 옛 주소 `mahachat/`로 들어와도 `chat/`으로 이동합니다.
 
+## 제출 폴더 검사
+
+압축을 푼 뒤 README가 있는 폴더에서 `node scripts/verify_source.js`를 실행하세요. Git과 인터넷 연결 없이 수집기·화면·서버·문서·시험 파일의 변경과 누락, 공개 자료의 조각 수와 공지 번호, 360자 발췌 한도를 검사합니다. 발췌 글자 수는 원문 대조 시험과 같이 줄 사이의 개행을 한 번 세며, 원문에서 떨어진 줄을 구분하는 추가 빈 줄은 세지 않습니다. 이 한도는 본문 발췌 필드 `x`에 적용합니다. 날짜와 연결된 일정 근거 `pt`, 제목, 첨부명은 별도입니다. 자료 자체는 계속 갱신되므로 고정 파일의 검증 목록과 분리했습니다. 목록은 전자서명이 아닙니다. 압축을 새로 만들 때는 검토를 마친 파일을 Git에 추가한 다음 관리자가 `node scripts/verify_source.js --write`로 목록을 갱신하고 `node scripts/verify_source.js --tracked`로 대조합니다.
+
 ## 로컬에서 바로 실행
 
 Node.js 18 이상만 있으면 된다. 저장소 루트에서 다음 명령으로 웹과 질문 API, MCP를 함께 실행한다. npm 설치와 유료 키가 필요 없다.
@@ -113,7 +117,7 @@ python3 tests/moved_date_test.py             # 화살표로 고친 날짜 읽기
 node tests/roundtrip_slim.js data corpus.json  # 공개 데이터가 원본 말뭉치와 어긋나지 않는지(원본 corpus.json이 있을 때)
 ```
 
-`tests/blind_eval*.js`는 질문 세트와 판정표(`eval_data/`, 비공개)가 있어야 돌아갑니다. 없으면 안내만 하고 멈춥니다.
+`tests/blind_eval*.js`, `tests/perturb_eval.js`, `tests/fuse_exp.js`, `tests/query_assist_*.js`는 비공개 질문 세트와 판정표가 필요한 선택 시험입니다. 별도 입력 폴더는 `KAU_SEARCH_DIR`로 지정합니다. 입력이 없으면 빠진 파일명과 종료 코드 2를 반환하며 통과로 세지 않습니다. 제출 폴더 검사와 기본 시험에는 이 자료가 필요하지 않습니다.
 시험 스크립트는 `KAU_DATA=<폴더>` 환경변수로 다른 데이터 폴더를 가리킬 수 있습니다.
 
 ## 공개 데이터 다시 만들기

@@ -100,7 +100,7 @@ if (PARTS.includes('B')) {
 
 // ── C. 블라인드 질문 180개
 if (PARTS.includes('C')) {
-  const S = process.env.KAU_SEARCH_DIR || require('path').join(__dirname, '..', 'eval_data') + '/';
+  const S = require('path').resolve(process.env.KAU_SEARCH_DIR || require('path').join(__dirname, '..', 'eval_data')) + require('path').sep;
   if (fs.existsSync(S + 'allq.json')) {
     const Q = JSON.parse(fs.readFileSync(S + 'allq.json', 'utf8')).filter(x => /^blind[ABC]$/.test(x.set));
     const T = { n: 0, top1: 0, top3: 0, kind: 0, evSame: 0 };

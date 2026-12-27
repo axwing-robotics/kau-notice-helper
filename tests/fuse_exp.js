@@ -1,5 +1,11 @@
 const fs=require('fs'),path=require('path');
-const S=process.env.KAU_SEARCH_DIR || require('path').join(__dirname, '..', 'eval_data') + '/'; // 평가용 자료 폴더(공개 저장소에는 없음)
+const S = require('path').resolve(process.env.KAU_SEARCH_DIR || require('path').join(__dirname, '..', 'eval_data')) + require('path').sep; // 평가용 자료 폴더(공개 저장소에는 없음)
+const requiredInputs = ['allq.json', 'kau_notices.json', 'menus.json', 'judge_all.json'];
+const missingInputs = requiredInputs.filter(file => !fs.existsSync(S + file));
+if (missingInputs.length) {
+  console.error('선택 시험 건너뜀: 비공개 평가 자료가 필요합니다. KAU_SEARCH_DIR: ' + missingInputs.join(', '));
+  process.exit(2);
+}
 const P=path.join(__dirname,'..');
 const KS=require(P+'/js/engine_v3.js');
 const N=JSON.parse(fs.readFileSync(S+'kau_notices.json','utf8')), M=JSON.parse(fs.readFileSync(S+'menus.json','utf8'));

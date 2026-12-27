@@ -59,7 +59,21 @@ const KauHand = (() => {
     const parts = result?.parts?.length ? result.parts : splitAnswer(result?.answer || '') || [];
     const lines = [];
     const sourceLine = safeText(result?.attachment?.quote, 140);
-    if (sourceLine) lines.push('첨부에서 확인한 문장: ' + sourceLine);
+    // A short class code immediately before an extension can look like a hostname.
+    // Keep the code, write the file type as text, and still run all link and privacy filters.
+    const ref = result?.attachment;
+    if (sourceLine) {
+      const file =
+        typeof ref.name === 'string' && !/[\\/:@?#]/.test(ref.name) && /\.(?:pdf|hwpx?)$/i.test(ref.name)
+          ? safeText(
+              ref.name.replace(/\.(pdf|hwpx?)$/i, (_, ext) => ' ' + ext.toUpperCase()),
+              78,
+            )
+          : '';
+      const page = Number.isInteger(ref.page) && ref.page > 0 && ref.page <= 120 ? ' ' + ref.page + '쪽' : '';
+      if (file) lines.push('첨부 근거: ' + file + page);
+      lines.push('첨부에서 확인한 문장: ' + sourceLine);
+    }
     for (const p of parts) {
       if (lines.length >= 2 || !p.tag || /없음|확인 안|문의|부서|연락|전화|메일|다른|안내|그 밖|원문|출처|참고|공지 이어|질문/.test(p.tag)) continue;
       if (!/기간|시각|신청|기한|방법|대상|조건|요건|일정|제출|서류|자격|날짜|내용|학점|마감|첨부|주제|분량|혜택|장소/.test(p.tag)) continue;

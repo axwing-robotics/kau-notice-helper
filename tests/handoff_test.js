@@ -96,6 +96,11 @@ async function main() {
   await s.open(open);
   const answered = preview();
   check('답의 근거 항목만 전달하고 질문 제외', answered.includes('신청 대상: 학부 재학생') && !/비공개질문|홍길동/.test(answered));
+  await s.open('back');
+  run(`go('ask', ${j}, () => {liveState={ids:[${j}],q:'학생의 원래 비공개 질문',attachment:{name:'Workshop Group D.pdf',page:3,quote:'4/9 Topic: Local expressions'}}})`);
+  await s.open(open);
+  const excerptPrompt = preview();
+  check('분반과 PDF 쪽 번호를 복사하고 질문은 제외', excerptPrompt.includes('Workshop Group D PDF 3쪽') && excerptPrompt.includes('Local expressions') && !excerptPrompt.includes('원래 비공개 질문'));
   const safe = v => run('KauHand.safeText(' + JSON.stringify(v) + ')');
   check('전화·메일·학번·이름 가리기', !/010|1234|example|20251234|홍길동/.test(safe('홍길동 학생 010-1234-5678 test@example.org 20251234')));
   check('명단 줄 제외', !safe('합격자 명단 홍길동') && !safe('대상자 김○수'));
