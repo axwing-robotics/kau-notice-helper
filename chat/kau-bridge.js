@@ -4157,6 +4157,48 @@
     return {kind:'found',cards,sourceIds:ids,answerParts:parts,answer:parts.map(p=>(p.tag ? '['+p.tag+'] ' : '')+p.text).join('\n'),schedule:{name,spans,note:parts.find(p=>p.tag==='유의사항')?.text || ''},asOf:today,asOfTime:hm,q:raw};
   }
 
+  // 제목 속 영문 약어와 뒤 단어가 별칭에는 한글·영문 두 형태로 함께 있을 때만 음역을 대조한다.
+  // 제목에 한글 그대로 있는 말, 서로 다른 이름을 가리키는 말, 기준일 이후 공지는 근거가 아니다.
+  const spellingCache = new WeakMap();
+  function titleSpelling(q, data, today) {
+    if (!data || !data.alias || !data.corpus || !Array.isArray(data.corpus.docs) || !/[가-힣]{3}/.test(q)) return q;
+    let index = spellingCache.get(data);
+    if (!index) {
+      index = new Map();
+      const initial = ['gk','kg','n','dt','td','rl','m','bpv','pb','sc','s','aeiouyw','jgz','j','ct','kcq','t','pf','h'];
+      for (const d of data.corpus.docs) {
+        const aliases = data.alias[d.id];
+        if (!aliases || typeof aliases !== 'string') continue;
+        const title = String(d.title || '');
+        const pair = /\b([A-Z]{2,6})\s+([A-Za-z]{4,24})\b/g;
+        let m;
+        while ((m = pair.exec(title))) {
+          if (!aliases.toLowerCase().includes(m[0].toLowerCase())) continue;
+          for (const part of aliases.split('/')) {
+            const a = new RegExp('\\b' + m[1] + '\\s+([가-힣]{3,10})(?:\\s|$)', 'i').exec(part);
+            if (!a || title.includes(a[1])) continue;
+            const starts = initial[Math.floor((a[1].charCodeAt(0) - 0xac00) / 588)];
+            if (!starts.includes(m[2][0].toLowerCase())) continue;
+            if (!index.has(a[1])) index.set(a[1], []);
+            index.get(a[1]).push({ cue: m[1], word: m[2], date: d.date });
+          }
+        }
+      }
+      spellingCache.set(data, index);
+    }
+    return q.replace(/[가-힣]{3,}/g, function (whole, at) {
+      const key = index.has(whole) ? whole : whole.replace(/(?:에서|의|은|는|을|를|이|가)$/, '');
+      const entries = index.get(key);
+      if (!entries) return whole;
+      const seen = entries.filter(x => x.date && x.date <= today);
+      if (!seen.length || seen.some(x => x.word.toLowerCase() !== seen[0].word.toLowerCase())) return whole;
+      if (data.corpus.docs.some(d => d.date <= today && String(d.title || '').includes(key))) return whole;
+      const lead = /\b([a-z]{2,6})\s*$/i.exec(q.slice(0, at));
+      if (lead && !seen.some(x => x.cue === lead[1].toUpperCase())) return whole;
+      return seen[0].word + whole.slice(key.length);
+    });
+  }
+
   async function ask(queryText, opt) {
     const o = Object.assign({}, opt || {});
     const trace = {};
@@ -4166,6 +4208,7 @@
     if (!o.prev && !o.prevCard) {
       if (typeof queryText === 'string') {
         askToday = ISO_DATE_RE.test(o.today || '') ? o.today : currentAsof;      // 해를 안 적은 날짜를 읽을 때 쓴다
+        queryText = titleSpelling(queryText, loadedCtx && loadedCtx.DATA, askToday);
         // 학점 기준과 해당 과정의 신청 자격을 구분한다. 이수 단위를 붙여 쓴 질문도 같은 형태로 읽는다.
         if (/전공|학위|과정/.test(queryText) && !/신청|선발|지원|장학|교류|교환|성적|평점|수강|등록|변경|학점당/.test(queryText)) {
           queryText = queryText.replace(/이수\s*학점/g, '이수 학점').replace(/이수\s*기준/g,'이수 요건')
@@ -4552,6 +4595,7 @@
     canonicalAskTail: canonicalAskTail,
     canonicalFilters: canonicalFilters,
     canonicalQuestion: canonicalQuestion,
+    titleSpelling: titleSpelling,
     postedForm: postedForm,
     listForm: listForm,
     slotForm: slotForm, leadForm: leadForm, looseQuery: looseQuery,

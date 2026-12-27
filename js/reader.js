@@ -2080,6 +2080,8 @@
     for (const w0 of String(env.askQ || env.normQ || '').replace(/[^가-힣a-zA-Z0-9\s]/g, ' ').split(/\s+/)) {
       const forms = [w0, w0.replace(R_STAGE_PARTICLE, '')].filter(w => flat(w).length >= 2 && !R_STAGE_SKIP.test(w)).map(flat);
       if (!forms.length || R_STAGE_VERB.test(w0)) continue;
+      // 결과 발표 날짜를 가리키는 합성명사도 일정표의 발표 단계에 대응시킨다.
+      if (forms.some(f => /^(?:결과)?발표일(?:자)?$/.test(f))) forms.push('발표', '결과발표');
       forms.forEach(f => words.add(f)); said1.push(forms);
     }
     if (!words.size) return null;
