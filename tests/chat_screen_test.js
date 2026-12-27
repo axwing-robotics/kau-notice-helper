@@ -29,8 +29,12 @@ function c1() {
   check('C1 화면 스크립트가 차례대로 모두 있다', scripts.map(s => s.split('?')[0]).join() === SCREEN.join() && scripts.every(s => fs.existsSync(path.join(P, 'chat', s.split('?')[0]))), scripts.join(' '));
   check('C1 판 번호가 모두 같다', !!v && [...html.matchAll(/\?v=(\d+)"/g)].every(m => m[1] === v) && (html.match(/\?v=/g) || []).length === SCREEN.length + styles.length && styles.every(f => html.includes('href="' + f + '?v=' + v + '"')), v);
   check('C1 화면이 돌지 못할 때 보이는 안내가 있다', /class="fallback"/.test(html) && /https:\/\/www\.kau\.ac\.kr/.test(html));
+  const modules = [...rd('chat/worker-modules.js').matchAll(/^import '([^']+)';$/gm)].map(m => m[1]);
+  const imports = [...rd('chat/worker.js').matchAll(/'([.\/a-z_0-9-]+\.js)'/gi)].map(m => m[1]).concat('./worker.js');
+  check('C1 검색 모듈과 구형 작업자의 순서와 버전, 실제 파일 일치', imports.length > 1 && modules.join() === imports.map(n => n + '?v=' + v).join() && imports.every(n => fs.existsSync(path.join(P,'chat',n))));
+  check('C1 기다리는 동안 실패 문구를 먼저 보이지 않는다', html.includes('<noscript>화면을 열지 못했어요.') && scripts.every(src => html.includes('<script defer src="' + src + '"')));
   const BAD = [/insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new\s+Function\s*\(/, /set(?:Timeout|Interval)\s*\(\s*['"`]/, /document\.cookie/, /sendBeacon/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /srcdoc/];
-  for (const f of SCREEN.concat('worker.js')) {
+  for (const f of SCREEN.concat('worker.js', 'worker-modules.js')) {
     const s = bare(rd('chat/' + f)), hit = BAD.filter(re => re.test(s));
     check('C1 ' + f + ': 위험한 API가 없다', !hit.length, hit.join(' '));
     if (f !== 'store.js' && f !== 'worker.js') check('C1 ' + f + ': 네트워크를 부르지 않는다', !/\bfetch\s*\(/.test(s));

@@ -23,8 +23,14 @@ let loaded = false,
 const calls = new Map();
 let worker,
   callNo = 0;
-function startWorker() {
-  worker = new Worker('worker.js' + APP_VERSION);
+// 첫 진입에서는 검색 모듈을 동시에 받는다. 미지원 기기와 모듈 로드 실패는 기존 방식으로 한 번만 재시도한다.
+function startWorker(modern = typeof HTMLScriptElement !== 'undefined' && 'noModule' in HTMLScriptElement.prototype) {
+  try {
+    worker = modern ? new Worker('worker-modules.js' + APP_VERSION, { type: 'module' }) : new Worker('worker.js' + APP_VERSION);
+  } catch (error) {
+    if (modern) return startWorker(false);
+    throw error;
+  }
   worker.onmessage = ({ data: m }) => {
     const c = calls.get(m.id);
     if (!c) return;
@@ -33,6 +39,20 @@ function startWorker() {
     else c.ok(m.out);
   };
   worker.onerror = e => {
+    if (modern && !loaded) {
+      e.preventDefault?.();
+      worker.terminate();
+      try {
+        startWorker(false);
+        for (const c of calls.values()) worker.postMessage(c.request);
+        return;
+      } catch {
+        worker = null;
+      }
+    } else if (!loaded) {
+      worker.terminate();
+      worker = null;
+    }
     for (const c of calls.values()) c.no(new Error(e.message || '검색 준비 실패'));
     calls.clear();
   };
@@ -40,9 +60,19 @@ function startWorker() {
 function call(type, data = {}) {
   return new Promise((ok, no) => {
     const id = ++callNo;
-    calls.set(id, { ok, no });
-    worker.postMessage({ id, type, ...clock(), ...data });
+    const request = { id, type, ...clock(), ...data };
+    calls.set(id, { ok, no, request });
+    worker.postMessage(request);
   });
+}
+
+// 나머지 화면 코드와 검색 코드를 병렬로 받는다. 초기화 실패 처리는 boot에서 맡는다.
+if (!kauPanel?.blocked) {
+  try {
+    startWorker();
+  } catch {
+    worker = null;
+  }
 }
 
 /* ───────── 공지 받아 두기 ───────── */

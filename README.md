@@ -95,7 +95,7 @@ node tests/context_route_test.js
 | 위치 | 내용 |
 |---|---|
 | `index.html`, `js/go_chat.js` | 첫 주소로 들어오면 `chat/`으로 넘기는 쪽지. 저장소 맨 위가 GitHub Pages 맨 위입니다 |
-| `chat/` | 대화 화면. 게시판, 찾기, 일정, 저장, 맞춤 상담, 두 공지 비교가 들어 있습니다. `store.js`가 자료를 읽고, `worker.js`와 `kau-bridge.js`가 검색 코드를 화면 뒤에서 돌리고, `notice-text.js`와 `answer.js`가 공지 글을 항목으로 나눠 보여 줍니다 |
+| `chat/` | 대화 화면. 게시판, 찾기, 일정, 저장, 맞춤 상담, 두 공지 비교가 들어 있습니다. `store.js`가 자료를 읽고, `worker-modules.js`가 검색 파일을 병렬로 준비합니다. 지원하지 않는 환경은 기존 작업자로 다시 시도합니다. `worker.js`와 `kau-bridge.js`가 검색 코드를 화면 뒤에서 돌리고, `notice-text.js`와 `answer.js`가 공지 글을 항목으로 나눠 보여 줍니다 |
 | `agent/` | 개인 AI에 연결하는 방법을 안내하는 화면 |
 | `mcp/` | AI 비서 연결 서버 코드. 질문 API `/api/chat`도 이 서버가 받습니다. 형식은 `mcp/README.md`에 있습니다 |
 | `mahachat/` | 옛 주소 호환. 넘김 쪽지와 서버가 읽는 사본만 있습니다 |

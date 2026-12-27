@@ -9,19 +9,20 @@
  *   ask    질문 하나의 답과 근거 공지 */
 'use strict';
 const V = self.location.search; // 화면이 붙인 판 번호(?v=)를 검색 코드에도 그대로 쓴다
-importScripts(
-  ...[
-    '../js/engine_v3.js',
-    '../js/pii_mask.js',
-    '../js/english.js',
-    '../js/query_tools.js',
-    '../js/agent.js',
-    '../js/data_loader.js',
-    '../js/reader.js',
-    '../js/school_calendar.js',
-    './kau-bridge.js',
-  ].map(f => f + V),
-);
+if (!self.KauLab)
+  importScripts(
+    ...[
+      '../js/engine_v3.js',
+      '../js/pii_mask.js',
+      '../js/english.js',
+      '../js/query_tools.js',
+      '../js/agent.js',
+      '../js/data_loader.js',
+      '../js/reader.js',
+      '../js/school_calendar.js',
+      './kau-bridge.js',
+    ].map(f => f + V),
+  );
 
 const RESULT = /결과|발표|선정|합격|당첨|수상|입상|시상|명단|선발자|대상자/; // 검색 코드는 폐강 공고와 변경 안내도 '신청 공지가 아님'으로 함께 묶는다
 const EXCERPT_MAX = 360; // 화면에 보여 주는 발췌 길이. 공개 자료를 만들 때의 한도와 같다

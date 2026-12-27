@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const P = path.join(__dirname, '..');
-const SCREEN = ['ui.js', 'embed.js', 'notice-text.js', 'offices.js', 'store.js', 'answer.js', '../js/pii_mask.js', 'handoff.js', 'views.js', 'phone-keys.js', 'app.js'];
+const SCREEN = ['ui.js', 'embed.js', 'store.js', 'notice-text.js', 'offices.js', 'answer.js', '../js/pii_mask.js', 'handoff.js', 'views.js', 'phone-keys.js', 'app.js'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const copy = x => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
 const basics = () => ({ console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, setImmediate, queueMicrotask, URL, URLSearchParams, TextEncoder, TextDecoder, performance, Blob, AbortController });
