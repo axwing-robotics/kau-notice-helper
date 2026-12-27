@@ -31,7 +31,7 @@ let calScope = 'end',
 let advice = '',
   choice = '',
   compare = [];
-const hist = [];
+let findSlot = null; // 찾기 화면의 지금 조건을 남긴 최근 검색. 조건만 바꾸는 동안에는 이 기록을 갈아 끼운다
 const prevState = [];
 const linked = () => notice >= 0 && ['context', 'detail', 'prep', 'src', 'files', 'ask', 'event'].includes(phase);
 
@@ -278,10 +278,17 @@ function clearFields() {
   filterSort = 'active';
   filterExpand = false;
   limit = 10;
+  findSlot = null;
+}
+/** 찾기 조건을 최근 검색에 남긴다. 검색어가 같은 동안에는 한 기록을 갈아 끼워, 조건을 고를 때마다 쌓이지 않게 한다 */
+function noteFind() {
+  if (findSlot && findSlot.w === shortText(searchTerm, 100)) dropSearch(findSlot);
+  findSlot = noteSearch({ t: 'find', w: searchTerm, b: filterBoard, s: filterState, o: filterSort, f: fromYear, y: toYear });
 }
 function applyFilters() {
   searchTerm = $('.lookup input')?.value.trim() || '';
   limit = 10;
+  noteFind();
   render();
 }
 function changeFilter(field, value) {
@@ -300,12 +307,14 @@ function changeFilter(field, value) {
 }
 
 /* ───────── 질문 ───────── */
-async function ask(q) {
+/** quiet이면 최근 검색에 남기지 않는다(권하는 질문 단추, 주소로 넘어온 질문). from은 이어 물을 공지 id다(최근 검색에서 다시 물을 때) */
+async function ask(q, { quiet = false, from } = {}) {
   q = q.trim();
   if (!q || pending) return;
   const rid = ++runId,
-    at = linked() ? notice : -1,
     state = { q, wait: true, ids: [] };
+  let at = from === undefined && linked() ? notice : -1;
+  if (!quiet) noteSearch({ t: 'ask', q, id: at >= 0 ? docAt(at).id : from });
   savePage();
   draft = '';
   phase = 'ask';
@@ -316,7 +325,6 @@ async function ask(q) {
     pending = false;
     Object.assign(state, { limit: 8 }, extra, { wait: false });
     notice = state.ids.length === 1 && !state.other ? state.ids[0] : -1;
-    hist.unshift(state);
     render();
   };
   if (!loaded) {
@@ -330,6 +338,12 @@ async function ask(q) {
   const byDate = fixed?.mode === 'list' && (await call('dates', { q }).catch(() => false));
   if (rid !== runId) return;
   if (fixed && !byDate) return finish(fixed);
+  if (from !== undefined) {
+    // 다시 묻는 질문은 그때 읽던 공지를 먼저 받아 온다. 그 공지가 내려갔으면 이어 묻지 않는다
+    at = byDoc.get(from) ?? -1;
+    if (at >= 0) await needDocs([at]);
+    if (rid !== runId) return;
+  }
   const lines = at >= 0 && quotedFields(q, docAt(at));
   if (lines) return finish({ parts: lines, quote: true, ids: [at] });
   render();
@@ -353,8 +367,26 @@ function askField(n) {
   savePage();
   phase = 'ask';
   liveState = { q, wait: false, parts: fieldParts(d, n), quote: true, ids: [j], limit: 8 };
-  hist.unshift(liveState);
   render();
+}
+
+/** 최근 검색을 누르면 그때 조건으로 다시 찾는다 */
+function replay(n) {
+  const e = searches[n];
+  if (!e) return;
+  if (e.t === 'ask') return pending ? toast('앞 질문의 답을 찾고 있어요.') : ask(e.q, { from: e.id || '' });
+  if (e.t === 'find') {
+    clearFields();
+    ({ w: searchTerm, b: filterBoard, s: filterState, o: filterSort, f: fromYear, y: toYear } = e);
+    filterExpand = !!(fromYear || toYear);
+    findSlot = noteSearch(e);
+    return go('find', -1);
+  }
+  const topic = TOPICS.findIndex(([name]) => name === e.a),
+    who = PEOPLE.findIndex(([name]) => name === e.c);
+  if (topic < 0 || who < 0) return (dropSearch(e), render()); // 지금은 없는 주제나 신분이다
+  noteSearch(e);
+  go('counsel', -1, () => ((advice = topic), (choice = who)));
 }
 
 /* ───────── 달력 파일 ───────── */
@@ -419,7 +451,7 @@ const actions = {
   connect: n => connect(n),
   read: n => connect(n, true),
   field: n => askField(n),
-  try: (n, v) => ask(v),
+  try: (n, v) => ask(v, { quiet: true }),
   ask() {
     cancelWait();
     savePage();
@@ -429,16 +461,15 @@ const actions = {
     render();
     $('.talk input')?.focus();
   },
-  history(n) {
-    cancelWait();
-    savePage();
-    phase = 'ask';
-    liveState = hist[n];
-    notice = liveState.ids.length === 1 && !liveState.other ? liveState.ids[0] : -1;
+  replay: n => replay(n),
+  forget() {
+    forgetSearches();
+    findSlot = null;
+    toast('최근 검색을 지웠어요.');
     render();
   },
   advice: n => go('counsel', -1, () => (advice = n)),
-  choose: n => go('counsel', -1, () => (choice = n)),
+  choose: n => go('counsel', -1, () => ((choice = n), noteSearch({ t: 'counsel', a: TOPICS[advice]?.[0], c: PEOPLE[n]?.[0] }))),
   board: (n, v) => openBoard(v),
   siteSearch: () => openBoard('전체', true),
   siteBack() {
@@ -622,8 +653,9 @@ setInterval(checkFresh, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', checkFresh);
 
 theme = recall('theme') === 'dark' ? 'dark' : 'light';
+recallSearches();
 showCase();
 document.fonts.ready.then(fit);
 let ready = boot();
 const firstQuestion = new URLSearchParams(location.search).get('q');
-if (firstQuestion) ask(firstQuestion.slice(0, 350));
+if (firstQuestion) ask(firstQuestion.slice(0, 350), { quiet: true });

@@ -466,6 +466,12 @@ function answerHtml(q, parts, one, quote, d) {
       .join('')
   );
 }
+/** 목록이 어떤 차례인지 한 줄로 알린다. 신청 중이거나 예정인 공지가 없는 목록은 올라온 날 순서와 같다 */
+function orderNote(ids, sort = 'active') {
+  if (ids.length < 2) return '';
+  const active = sort !== 'new' && ids.some(j => stateOrder(docAt(j)) < 2);
+  return `<p class="ordernote">${active ? '신청 중과 신청 예정이 먼저, 나머지는 최신순이에요.' : '최근에 올라온 공지부터 보여요.'}</p>`;
+}
 function searchResult(r) {
   if (!r)
     return (
@@ -482,7 +488,9 @@ function searchResult(r) {
   const out = html => head + '<div class="answerText structured">' + html + '</div>';
   if (r.mode === 'list')
     return out(
-      `<div class="summarybar">제목·부서 ${ids.length.toLocaleString('ko-KR')}건${textLink('refine', '조건 선택')}</div>` + results(ids, r.limit),
+      `<div class="summarybar">제목·부서 ${ids.length.toLocaleString('ko-KR')}건${textLink('refine', '조건 선택')}</div>` +
+        orderNote(ids) +
+        results(ids, r.limit),
     );
   if (r.mode === 'unavailable')
     return out(
@@ -549,7 +557,11 @@ function searchResult(r) {
   if (ids.length > 1) {
     // 물은 것에 바로 답한 글이 있으면 그 글을 먼저 보이고 공지 목록을 잇는다
     const told = parts.find(p => p.tag && !/^\d+$|공지 일정|참고|출처|그 밖|일정 (?:기준|안내)/.test(p.tag) && p.text.length > 11);
-    return out((told ? '<p><b>' + esc(told.tag) + '</b>' + rowText(told.text) + '</p>' : '') + results(ids, r.limit || 8));
+    // 상태가 섞인 목록은 어떤 차례인지 알린다. 서버가 준 차례 그대로인 목록(어제 올라온 글 같은)에는 붙이지 않는다
+    const mixed = new Set(ids.map(k => stateText(docAt(k)))).size > 1 && ids.every((k, i) => !i || byActive(ids[i - 1], k) <= 0);
+    return out(
+      (told ? '<p><b>' + esc(told.tag) + '</b>' + rowText(told.text) + '</p>' : '') + (mixed ? orderNote(ids) : '') + results(ids, r.limit || 8),
+    );
   }
   if (one && !r.quote) parts = contactFirst(r.q, parts);
   const text = parts.length ? answerHtml(r.q, parts, one, one && !r.quote ? d.quote : '', d) : inlineText(r.answer);

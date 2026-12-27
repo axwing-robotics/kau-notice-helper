@@ -104,7 +104,7 @@ function siteArticle(j) {
   return `<article><h3>${esc(d.title)}</h3><small>${esc(d.dept)} &nbsp; ${dots(d.date)}</small><div class="articletext">${
     d.quote === undefined ? waiting : text || `<p>${noBody(d)}</p>`
   }</div><div class="articlefoot">${sourceLink(d)}${d.at?.length ? btn('files:' + j, ic('clip') + '첨부파일 ' + d.at.length + '개', 'outline') : ''}</div>${
-    text ? '<p class="fine">공지에서 뽑은 발췌예요. 전체 글은 학교 원문에서 확인하세요.</p>' : ''
+    text ? '<p class="fine">공지의 일부만 옮긴 글이에요. 전체 내용은 학교 원문에서 확인하세요.</p>' : ''
   }<div class="pair">${btn('siteBack', '목록', 'outline')}${btn('connect:' + j, '이 글에 질문하기', 'primary')}</div></article>`;
 }
 function campus() {
@@ -140,7 +140,7 @@ const heads = {
   src: '근거 확인',
   files: '첨부파일',
   event: '일정 저장',
-  past: '내 대화',
+  past: '최근 검색',
   compare: '두 공지 비교',
   menu: '메뉴',
   about: '이용 안내',
@@ -173,6 +173,21 @@ const bottomNav = () =>
     .join('')}</nav>`;
 
 /* ───────── 첫 화면과 메뉴 ───────── */
+/** 최근 검색 한 줄에 보일 글: [아이콘, 찾은 것, 어디서 어떻게 찾았는지] */
+function searchLabel(e) {
+  if (e.t === 'ask') {
+    const d = e.id ? docAt(byDoc.get(e.id)) : null;
+    return ['chat', e.q, d ? '질문 · ' + d.name : '질문'];
+  }
+  if (e.t === 'counsel') return ['tasks', e.a + ', ' + e.c, '맞춤 상담'];
+  const terms = [
+    e.b !== '전체' && boardName(e.b),
+    e.s !== 'all' && STATES[e.s],
+    (e.f || e.y) && (e.f || '처음') + ' ~ ' + (e.y || '현재') + ' 게시',
+    e.o === 'new' && '최신순',
+  ].filter(Boolean);
+  return ['search', e.w || terms.join(' · '), ['공지 찾기', ...(e.w ? terms : [])].join(' · ')];
+}
 function homeView() {
   const newest = archive.length ? docAt(archive[0]).date : '';
   return `<div class="hello"><div><h2>마하에게<br>물어보세요</h2><p>${
@@ -181,14 +196,16 @@ function homeView() {
       : loadError
         ? '공지 자료를 불러오지 못했어요.'
         : '공지를 불러오고 있어요.'
-  }</p></div><img src="${art.hello}" alt="손을 흔드는 마하"></div><div class="pad welcome"><div class="eyebrow">바로 물어보기</div>${
+  }</p></div><img src="${art.hello}" alt="손을 흔드는 마하"></div><div class="pad welcome"><div class="eyebrow">바로 물어보기${
+    searches.length ? textLink('past', '최근 검색') : ''
+  }</div>${
     loadError ? row('reload', '공지 다시 불러오기', 'refresh') : row('try:장학생', '장학생 모집 공지', 'search')
   }${row('fresh', '새로 올라온 공지', 'doc', newest ? md(newest) : '')}${row('counsel', '내 조건으로 상담하기', 'chat')}</div>`;
 }
 const menuView = () =>
   (notice >= 0 ? row('connect:' + notice, '이 공지에 이어 묻기', 'chat') : '') +
   row('saved', '저장한 공지', 'bookmark') +
-  row('past', '이전 대화', 'chat') +
+  row('past', '최근 검색', 'clock') +
   row('counsel', '맞춤 상담', 'tasks') +
   row('compare', '두 공지 비교', 'columns') +
   row('theme', themeName(), theme === 'dark' ? 'sun' : 'moon') +
@@ -197,7 +214,7 @@ const aboutView = () =>
   title('KAU 공지 도우미') +
   `<p>한국항공대학교 홈페이지에 올라온 공지에서 필요한 내용을 찾아요. 서버가 30분마다 새 공지를 확인하고, 이 화면도 열어 둔 동안 스스로 새로 고쳐요. 지금 자료는 ${checkedText()} 자료예요.</p>` +
   '<p>답은 공지에 적힌 내용에서 찾아요. 공지에 없는 내용은 찾지 못했다고 알려 드려요. 신청 자격이나 금액처럼 중요한 조건은 원문에서 확인하세요.</p>' +
-  '<p>질문은 답을 찾는 팀 서버로 보내고, 서버에는 남기지 않아요. 서버에 닿지 않으면 이 기기에서 찾아요. 대화는 새로고침하면 사라져요. 저장한 공지와 서류 체크는 이 브라우저에만 남아요.</p>' +
+  '<p>질문은 답을 찾는 팀 서버로 보내고, 서버에는 남기지 않아요. 서버에 닿지 않으면 이 기기에서 찾아요. 최근 검색과 저장한 공지, 서류 체크는 이 브라우저에만 남아요. 최근 검색은 메뉴의 최근 검색에서 지울 수 있어요.</p>' +
   '<p>접수나 제출은 대신하지 않아요.</p>' +
   '<small class="credit">공지·홈페이지 이미지: 한국항공대학교 및 각 부서<br>글꼴: Pretendard · SIL OFL 1.1</small>';
 const boardMenuView = () =>
@@ -243,7 +260,7 @@ function findView() {
     'periodpick',
     '',
     `aria-expanded="${filterExpand}"`,
-  )}${btn('clear', '초기화', 'resetlink')}</div>${
+  )}<span class="side">${searches.length ? btn('past', '최근 검색', 'resetlink') : ''}${btn('clear', '초기화', 'resetlink')}</span></div>${
     filterExpand
       ? `<div class="filters2 years">${selectBox('from', '시작 연도', [['', '전체'], ...years], fromYear)}${selectBox('to', '종료 연도', [['', '전체'], ...years], toYear)}</div>`
       : ''
@@ -255,7 +272,7 @@ function findView() {
             'sort:active',
             '신청 중 먼저',
             filterSort !== 'new',
-          )}${nav('sort:new', '최신순', filterSort === 'new')}</div></div>${list.join('')}${ids.length > limit ? btn('moreFind', '공지 더 보기' + ic('down', 16), 'morelist') : ''}`
+          )}${nav('sort:new', '최신순', filterSort === 'new')}</div></div>${orderNote(ids, filterSort)}${list.join('')}${ids.length > limit ? btn('moreFind', '공지 더 보기' + ic('down', 16), 'morelist') : ''}`
         : emptyBox(none, '', outline('clear', '조건 초기화'))
   }</div>`;
 }
@@ -372,6 +389,8 @@ const leftOut = word =>
   new RegExp(
     `(?:${word})(?:\\s*(?:,|·|\\/|및|또는)\\s*[^,.()※*\\n]{2,24}?)*\\s*(?:등|은|는)?\\s*(?:신청|지원|참여|참가|응모|지급)?\\s*(?:불가|제외|할\\s*수\\s*없)|(?:제외\\s*대상|제외자)\\s*[:：][^\\n]*(?:${word})`,
   );
+/** 받침에 맞는 조사를 붙인다. josa('휴학생', '은는')은 '휴학생은' */
+const josa = (word, pair) => word + pair[(word.charCodeAt(word.length - 1) - 0xac00) % 28 ? 0 : 1];
 function counselList() {
   const all = archive.filter(j => TOPICS[advice][1].test(docAt(j).norm));
   const now = all.filter(j => ['open', 'upcoming'].includes(docAt(j).state)).sort(byActive);
@@ -384,7 +403,7 @@ function counselRow(j) {
   const rows = noticeRows(d.quote, { max: 14 }).rows.filter(r => r.k === '대상' || r.k === '자격');
   const out = leftOut(word).test(rows.map(r => r.v).join('\n') || d.quote),
     named = !out && rows.some(r => new RegExp(word).test(r.v));
-  const say = out ? `<p class="who off">${name}은 대상에서 빠진다고 적혀 있어요.</p>` : '';
+  const say = out ? `<p class="who off">${josa(name, '은는')} 대상에서 빠진다고 적혀 있어요.</p>` : '';
   const line = rows.length
     ? rows.map(r => `<p class="who"><b>${esc(r.name)}</b>${rowText(r.v)}</p>`).join('')
     : out
@@ -405,15 +424,25 @@ function counselView() {
     );
   if (!loaded) return page(loading());
   const { now, ids } = counselList();
-  const rows = ids.map(counselRow).sort((a, b) => a.order - b.order);
+  const rows = ids.map(counselRow),
+    who = PEOPLE[choice][0],
+    draw = list => list.map(r => `<div class="calnotice">${r.html}</div>`).join('');
+  // 신청할 수 있는 공지는 대상에 따라 세 묶음으로 나눈다. 묶음 안은 신청 중(마감 가까운 순), 신청 예정 순서 그대로다.
+  // 글을 다 받기 전에는 나누지 않아, 받는 동안 줄이 이리저리 옮겨 다니지 않게 한다
+  const groups = [`대상에 ${josa(who, '이가')} 적힌 공지`, '대상을 직접 확인할 공지', `${josa(who, '은는')} 빠진다고 적힌 공지`]
+    .map((name, n) => ({ name, list: rows.filter(r => r.order === n) }))
+    .filter(g => g.list.length);
+  const split = now && !missing(ids).length && groups.length > 1;
   return page(
-    bubble(TOPICS[advice][0] + ', ' + PEOPLE[choice][0]) +
+    bubble(TOPICS[advice][0] + ', ' + who) +
       (now
-        ? `<div class="summarybar">신청 중이거나 예정인 공지 ${ids.length}건</div>`
+        ? `<div class="summarybar">신청 중이거나 예정인 공지 ${ids.length}건${ids.length > 1 ? `<span>${split ? '묶음마다 ' : ''}신청 중 먼저</span>` : ''}</div>`
         : emptyBox('지금 신청할 수 있는 공지가 없어요.', ids.length ? '가장 최근에 올라온 공지예요.' : '')) +
-      rows.map(r => `<div class="calnotice">${r.html}</div>`).join('') +
+      (split
+        ? groups.map(g => `<h3 class="grouphead">${g.name} ${g.list.length}건</h3>` + draw(g.list)).join('')
+        : draw(now ? rows : rows.sort((a, b) => a.order - b.order))) +
       (missing(ids).length ? waiting : '') +
-      row('counsel', '다른 조건으로 보기', 'refresh'),
+      row('counsel', '조건 초기화', 'refresh'),
   );
 }
 
@@ -478,7 +507,7 @@ const sourceView = (j, d) =>
   title(esc(d.title)) +
   sub(dots(d.date) + ' 게시') +
   (d.quote === undefined ? waiting : `<div class="quote">${evidence(d, prevState.at(-1)?.phase === 'prep' ? '서류' : '')}</div>`) +
-  (d.pic && d.quote ? sub(picNote(d)) : d.quote ? sub('공지에서 뽑은 발췌예요. 전체 글은 학교 원문에 있어요.') : '') +
+  (d.pic && d.quote ? sub(picNote(d)) : d.quote ? sub('공지의 일부만 옮긴 글이에요. 전체 내용은 학교 원문에서 확인하세요.') : '') +
   `<div class="pair">${sourceLink(d)}${d.at?.length ? outline('files:' + j, '첨부파일', 'clip') : outline('saved', '저장한 글', 'bookmark')}</div>` +
   row('connect:' + j, '이 글에 질문하기', 'chat');
 const filesView = (j, d) =>
@@ -507,10 +536,17 @@ function prepView(j, d) {
     srcBtn(j, '준비 서류 근거와 원문')
   );
 }
+/** 최근 검색: 누르면 그때 조건으로 다시 찾는다 */
+function pastRow(e, n) {
+  const [icon, what, how] = searchLabel(e);
+  return btn('replay:' + n, `${ic(icon, 19)}<span><b>${esc(what)}</b><small>${esc(how)}</small></span>${ic('right', 16)}`, 'row past');
+}
 const pastView = () =>
-  title('내 대화') +
-  primary('ask', '새 질문 시작하기', 'plus') +
-  (hist.length ? hist.map((h, n) => row('history:' + n, esc(h.q), 'chat')).join('') : sub('입력한 질문은 이 창에서만 볼 수 있어요.'));
+  searches.length
+    ? `<div class="summarybar">최근 검색 ${searches.length}건${btn('forget', '기록 지우기', 'resetlink')}</div>` +
+      searches.map(pastRow).join('') +
+      sub('이 브라우저에만 남아요. 누르면 같은 조건으로 다시 찾아요.')
+    : emptyBox('최근 검색이 없어요.', '질문하거나 조건을 골라 찾으면 여기에 남아요.', primary('ask', '새 질문 시작하기', 'plus'));
 
 /* ───────── 지금 쪽 ───────── */
 const wholePage = {

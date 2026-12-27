@@ -108,17 +108,18 @@ async function needDocs(keys) {
   }
 }
 
-/* ───────── 이 브라우저에만 남기는 것: 저장한 공지, 서류 체크, 밝기 ───────── */
+/* ───────── 이 브라우저에만 남기는 것: 저장한 공지, 서류 체크, 밝기, 최근 검색 ───────── */
 const saved = new Set();
 const checked = new Set();
-const KEYS = { saved: 'kau:notices:saved', checks: 'kau:notices:checks', theme: 'kau:notices:theme' };
-function keep(name, value) {
+const KEYS = { saved: 'kau:notices:saved', checks: 'kau:notices:checks', theme: 'kau:notices:theme', recent: 'kau:notices:recent' };
+/** quiet이면 못 남겨도 알리지 않는다. 질문할 때마다 알림이 뜨지 않게 최근 검색이 쓴다 */
+function keep(name, value, quiet = false) {
   try {
     localStorage.setItem(KEYS[name], JSON.stringify(value));
     volatile = false;
   } catch {
     volatile = true;
-    toast('이 창을 닫을 때까지만 저장해요.');
+    if (!quiet) toast('이 창을 닫을 때까지만 저장해요.');
   }
 }
 function recall(name) {
@@ -139,6 +140,77 @@ function recallSaved() {
 const BOARDS = ['전체', '일반공지', '학사공지', '장학/대출공지', '행사공지'];
 const boardName = b => (b === '장학/대출공지' ? '장학·대출' : b);
 const STATES = { all: '전체', open: '신청 중', upcoming: '신청 예정', closed: '마감·종료', result: '결과 발표' };
+
+/* ───────── 최근 검색: 직접 친 질문, 찾기 조건, 맞춤 상담 조건. 이 브라우저에만 남고 서버로는 보내지 않는다 ─────────
+ * 질문 { t: 'ask', q, id? }       id는 읽던 공지에 이어 물었을 때 그 공지
+ * 찾기 { t: 'find', w, b, s, o, f, y }  검색어, 게시판, 신청 상태, 차례, 시작 연도, 끝 연도
+ * 상담 { t: 'counsel', a, c }     주제와 신분의 이름 */
+const searches = [];
+const SEARCH_MAX = 20;
+const shortText = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const yearText = v => (/^\d{4}$/.test(v) ? v : '');
+/** 남기거나 읽어 온 기록을 정해진 꼴로 맞춘다. 꼴이 다르거나 조건이 하나도 없으면 null */
+function searchEntry(x) {
+  if (!x || typeof x !== 'object') return null;
+  if (x.t === 'ask') {
+    const q = shortText(x.q, 350);
+    if (!q) return null;
+    return /^\w{1,24}$/.test(x.id) ? { t: 'ask', q, id: x.id } : { t: 'ask', q };
+  }
+  if (x.t === 'find') {
+    const e = {
+      t: 'find',
+      w: shortText(x.w, 100),
+      b: BOARDS.includes(x.b) ? x.b : '전체',
+      s: Object.keys(STATES).includes(x.s) ? x.s : 'all',
+      o: x.o === 'new' ? 'new' : 'active',
+      f: yearText(x.f),
+      y: yearText(x.y),
+    };
+    return e.w || e.b !== '전체' || e.s !== 'all' || e.f || e.y ? e : null;
+  }
+  if (x.t === 'counsel') {
+    const a = shortText(x.a, 20),
+      c = shortText(x.c, 20);
+    return a && c ? { t: 'counsel', a, c } : null;
+  }
+  return null;
+}
+const sameSearch = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const keepSearches = () => keep('recent', searches, true);
+/** 맨 위에 남긴다. 같은 기록이 있으면 위로 올린다 */
+function noteSearch(raw) {
+  const e = searchEntry(raw);
+  if (!e) return null;
+  const at = searches.findIndex(x => sameSearch(x, e));
+  if (at >= 0) searches.splice(at, 1);
+  searches.unshift(e);
+  searches.length = Math.min(searches.length, SEARCH_MAX);
+  keepSearches();
+  return e;
+}
+function dropSearch(e) {
+  const at = searches.indexOf(e);
+  if (at < 0) return;
+  searches.splice(at, 1);
+  keepSearches();
+}
+function forgetSearches() {
+  searches.length = 0;
+  try {
+    localStorage.removeItem(KEYS.recent);
+  } catch {
+    /* 저장소가 막혀 있으면 지울 것도 없다 */
+  }
+}
+function recallSearches() {
+  const list = recall('recent');
+  searches.length = 0;
+  for (const x of Array.isArray(list) ? list : []) {
+    const e = searchEntry(x);
+    if (e && searches.length < SEARCH_MAX && !searches.some(y => sameSearch(y, e))) searches.push(e);
+  }
+}
 const clean = s =>
   String(s || '')
     .toLowerCase()

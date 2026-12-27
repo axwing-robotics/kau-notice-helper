@@ -23,9 +23,10 @@ function element(name) {
   };
 }
 
-/** grab(주소) → { ok, status, body } 로 자료 읽기를 바꿔 끼울 수 있다. server(보낸 본문) → 답 객체를 주면 질문 API 노릇을 한다(없으면 404라 화면이 제 자료로 답한다) */
-async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'data'), search = '', grab, server, wait = true } = {}) {
-  const fetched = [], files = [], els = new Map(), store = new Map(), sent = [];
+/** grab(주소) → { ok, status, body } 로 자료 읽기를 바꿔 끼울 수 있다. server(보낸 본문) → 답 객체를 주면 질문 API 노릇을 한다(없으면 404라 화면이 제 자료로 답한다)
+ *  kept에 앞 화면의 store를 주면 같은 브라우저에서 새로 연 것처럼 남긴 것을 이어받는다 */
+async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'data'), search = '', grab, server, wait = true, kept } = {}) {
+  const fetched = [], files = [], els = new Map(), store = kept || new Map(), sent = [];
   const get = async (url, opt) => {
     fetched.push(String(url));
     const u = String(url).split('?')[0];

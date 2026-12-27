@@ -3711,3 +3711,64 @@ body {
     font-size: 13px;
   }
 }
+
+/* ───────── 목록 차례 안내, 맞춤 상담 묶음 제목, 최근 검색 ───────── */
+.widget .ordernote,
+.widget .answerText p.ordernote {
+  margin: 9px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: keep-all;
+}
+.widget .grouphead {
+  margin: 22px 0 0;
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.5;
+  color: var(--slate);
+  word-break: keep-all;
+}
+.yearpick .side {
+  display: flex;
+  gap: 14px;
+}
+.summarybar .resetlink {
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mid);
+}
+.widget .row.past {
+  align-items: flex-start;
+  padding: 12px 0;
+}
+.widget .row.past svg {
+  flex: none;
+  margin-top: 2px;
+}
+.widget .row.past > span {
+  display: flex;
+  flex-flow: column;
+  gap: 3px;
+  min-width: 0;
+}
+.widget .row.past b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 560;
+  line-height: 1.46;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.widget .row.past small {
+  margin: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

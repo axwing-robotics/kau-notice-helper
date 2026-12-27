@@ -1,6 +1,7 @@
 // 대화 화면(chat/) 시험. 외부 패키지와 브라우저 없이 화면 스크립트를 그대로 돌린다(_screen.js).
 //   C1 정적 검사: CSP, 바깥 주소, 위험한 API, 판 번호   C2 자료 읽기와 첫 화면   C3 나쁜 공지와 질문이 글자로만 나오는지
 //   C4 달력 파일(.ics)에 줄이 끼어들지 않는지   C5 긴 질문   C6 자료를 못 읽었을 때와 다시 읽기   C7 글 나누기   C8 새 자료로 바꾸기
+//   R 최근 검색(질문, 찾기 조건, 맞춤 상담 조건을 이 브라우저에 남기고 다시 찾기)   O 목록 차례 안내와 맞춤 상담 묶음, 화면 문구
 // 실행: node tests/chat_screen_test.js   (KAU_DATA_SLIM=<공개 자료 폴더>로 다른 자료를 쓸 수 있다. VERBOSE=1이면 항목별 출력)
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -169,6 +170,7 @@ function c7() {
   r = rows('제출서류\n\n창업센터 212호에서 진행');
   check('C7 떨어진 줄은 소제목에 묶지 않는다', !r['서류'], JSON.stringify(r));
   const ans = (q, t, quote = '') => N.answerRows(q, N.splitAnswer(t), true, quote);
+  check('C7 따옴표로 옮긴 줄 뒤에 괄호 말이 붙어도 닫는 따옴표만 남지 않는다', !/[“”]/.test(N.splitAnswer('[신청 방법] “4) 지원방법: 재단 홈페이지에서 확인 후 등기우편 접수” (홈페이지 메뉴: ‘항대생활 > 장학 및 대출’). [담당 부서] 학생지원팀').map(p => p.text).join(' ')), '');
   // 무엇을 물었는지 확실할 때만 그 항목이 없다고 말한다
   {
     const CUP = '‘나래 드론 경진대회 참가자 모집’ 공지에서 확인한 내용이에요. [신청방법] 온라인 신청서 제출 [신청기간] 12월 2일(화) ~ 1월 9일(금) (신청 중 · D-15) [참가대상] 학부 재학생 및 휴학생';
@@ -260,8 +262,115 @@ async function served() {
   check('C9 서버 답의 모양이 다르면 이 기기에서 답한다', bad.run('liveState.ids.length') > 0 && !/모양이 다른 답/.test(bad.text()), bad.text().slice(0, 120));
 }
 
+// ───────── R 최근 검색, O 목록 차례 안내와 문구 ─────────
+async function recent() {
+  const KEY = 'kau:notices:recent';
+  const s = await openScreen({ search: NOW });
+  const list = t => JSON.parse(t.store.get(KEY) || '[]');
+  const type = (t, word) => t.run(`document.querySelector('.lookup input').value = ${JSON.stringify(word)}`);
+  check('R1 처음에는 최근 검색이 없고 첫 화면에 그 단추도 없다', s.run('searches.length') === 0 && !/data-act="past"/.test(s.html()), s.text().slice(0, 120));
+  s.run("actionFor('try:장학생')"); await s.until('!pending', 20000);
+  check('R1 권하는 질문 단추는 남기지 않는다', list(s).length === 0, s.store.get(KEY));
+  await s.ask('휴학 신청은 언제까지 하면 돼?');
+  check('R1 직접 친 질문은 남긴다', list(s).length === 1 && list(s)[0].t === 'ask' && list(s)[0].q === '휴학 신청은 언제까지 하면 돼?', s.store.get(KEY));
+  await s.ask('휴학 신청은 언제까지 하면 돼?');
+  check('R1 같은 질문을 또 해도 한 번만 남는다', list(s).length === 1, s.store.get(KEY));
+
+  // 찾기: 검색어가 같은 동안 조건을 바꾸면 한 기록을 갈아 끼운다
+  s.run("actionFor('home')"); s.run("actionFor('find')");
+  type(s, '장학'); s.run("changeFilter('status', 'open')");
+  s.run("changeFilter('kind', '장학/대출공지')");
+  s.run("actionFor('sort:new')");
+  const finds = () => list(s).filter(e => e.t === 'find');
+  check('R2 찾기 조건은 고를 때마다 쌓지 않고 한 기록으로 남긴다', finds().length === 1 && finds()[0].w === '장학' && finds()[0].s === 'open' && finds()[0].b === '장학/대출공지' && finds()[0].o === 'new', s.store.get(KEY));
+  type(s, '근로'); s.run('applyFilters()');
+  check('R2 검색어를 바꾸면 새 기록이다', finds().length === 2 && finds()[0].w === '근로' && finds()[1].w === '장학', s.store.get(KEY));
+  s.run("actionFor('clear')"); type(s, ''); s.run('applyFilters()');
+  check('R2 조건이 하나도 없으면 남기지 않는다', finds().length === 2, s.store.get(KEY));
+
+  // 맞춤 상담: 주제와 신분을 다 고르면 이름으로 남긴다
+  s.run("actionFor('counsel')"); s.run("actionFor('advice:0')");
+  const html = await s.open('choose:2');
+  const topic = s.run('TOPICS[0][0]'), who = s.run('PEOPLE[2][0]');
+  check('R3 맞춤 상담 조건을 이름으로 남긴다', list(s)[0].t === 'counsel' && list(s)[0].a === topic && list(s)[0].c === who, s.store.get(KEY));
+
+  // O 맞춤 상담: 신청 중 → 신청 예정 순서, 대상에 따른 묶음, 되돌아가는 단추의 말
+  check('O1 맞춤 상담에서 처음으로 돌아가는 단추는 초기화라고 적는다', /조건 초기화/.test(html) && !/다른 조건으로/.test(html), s.text(html).slice(-120));
+  const now = s.run('counselList().now'), n = s.run('counselList().ids.length');
+  const blocks = html.split('<h3 class="grouphead">'), order = b => [...b.matchAll(/class="st-(\w+)"/g)].map(m => (m[1] === 'open' ? 0 : 1));
+  const rising = a => a.every((v, i) => !i || a[i - 1] <= v);
+  check('O1 묶음 안의 공지는 신청 중이 먼저, 신청 예정이 다음이다', !now || blocks.every(b => rising(order(b))), blocks.map(b => order(b).join('')).join(' | '));
+  check('O1 여러 건이면 어떤 차례인지 한 줄로 알린다', !now || n < 2 || /신청 중 먼저<\/span>/.test(html), s.text(html).slice(0, 160));
+  check('O1 묶음 제목은 둘 이상으로 나뉠 때만 단다', blocks.length !== 2, blocks.length - 1);
+  check('O1 조사는 받침에 맞춘다', s.run("josa('졸업 예정자', '은는') + josa('휴학생', '은는') + josa('졸업 예정자', '이가') + josa('휴학생', '이가')") === '졸업 예정자는휴학생은졸업 예정자가휴학생이', '');
+
+  // 같은 브라우저에서 새로 열면 그대로 남아 있다
+  const again = await openScreen({ search: NOW, kept: s.store });
+  check('R4 새로 열어도 최근 검색이 남아 있다', again.run('searches.length') === 4 && /data-act="past"[^>]*>최근 검색/.test(again.html()), again.run('JSON.stringify(searches)'));
+  again.run("actionFor('past')");
+  const past = again.html();
+  check('R4 최근 검색 쪽에 질문, 찾기, 상담이 모두 나온다', ['휴학 신청은 언제까지 하면 돼?', '근로', topic + ', ' + who, '공지 찾기', '맞춤 상담', '기록 지우기'].every(w => again.text(past).includes(w)) && (past.match(/data-act="replay:\d+"/g) || []).length === 4, again.text(past).slice(0, 260));
+  const at = t => again.run(`searches.findIndex(e => e.t === ${JSON.stringify(t)})`);
+  again.run(`actionFor('replay:' + searches.findIndex(e => e.t === 'find' && e.w === '장학'))`);
+  check('R5 찾기 기록을 누르면 그때 조건으로 돌아간다', again.run('phase') === 'find' && again.run('[searchTerm, filterBoard, filterState, filterSort].join()') === '장학,장학/대출공지,open,new' && again.run('searches[0].w') === '장학', again.run('[phase, searchTerm, filterBoard, filterState, filterSort].join()'));
+  again.run(`actionFor('replay:${at('counsel')}')`);
+  check('R5 상담 기록을 누르면 그 주제와 신분으로 돌아간다', again.run('phase') === 'counsel' && again.run('advice') === 0 && again.run('choice') === 2, again.run('[phase, advice, choice].join()'));
+  again.run(`actionFor('replay:${at('ask')}')`); await again.until('!pending && liveState', 20000);
+  check('R5 질문 기록을 누르면 다시 묻는다', again.run('phase') === 'ask' && again.run('liveState.q') === '휴학 신청은 언제까지 하면 돼?' && again.run('liveState.ids.length') > 0, again.text().slice(0, 120));
+
+  // 읽던 공지에 이어 물은 질문은 그 공지와 함께 남고, 다시 물을 때도 그 공지에 이어 묻는다
+  const got = [];
+  const linked = await openScreen({ search: NOW, server: async b => { got.push(b); return null; } });
+  await linked.open('detail:0');
+  const id = linked.run('docAt(0).id');
+  linked.run("ask('주차는 어떻게 해?')"); await linked.until('!pending', 20000);
+  check('R6 이어 물은 질문은 읽던 공지와 함께 남긴다', list(linked)[0].id === id && got.at(-1).prev === id, linked.store.get(KEY));
+  const later = await openScreen({ search: NOW, kept: linked.store, server: async b => { got.push(b); return null; } });
+  later.run("actionFor('past')");
+  check('R6 최근 검색에 어느 공지에 물었는지 보인다', later.text().includes('질문 · ' + later.run('docAt(0).name')), later.text().slice(0, 160));
+  later.run("actionFor('replay:0')"); await later.until('!pending && liveState', 20000);
+  check('R6 다시 물을 때도 그 공지에 이어 묻는다', got.at(-1).prev === id && got.at(-1).question === '주차는 어떻게 해?', JSON.stringify(got.at(-1)));
+
+  // 남은 값이 망가졌거나 누가 고쳐 놓았어도 꼴이 맞는 것만 읽고, 글자로만 보인다
+  const X = '"><img src=x onerror=alert(1)>';
+  const junk = new Map([[KEY, JSON.stringify([{ t: 'ask', q: X }, { t: 'ask', q: 'ㄱ'.repeat(5000) }, { t: 'find', w: X, b: '없는 게시판', s: 'x', o: 7, f: '20255', y: null }, { t: 'counsel', a: X, c: X }, { t: 'ask' }, { t: 'find' }, { t: 'zzz', q: 'a' }, null, 7, 'x', [1], { t: 'ask', q: 'ok', id: '../x' }])]]);
+  const dirty = await openScreen({ search: NOW, kept: junk });
+  check('R7 꼴이 다른 기록은 버리고 긴 글은 자른다', dirty.run('searches.length') === 5 && dirty.run('searches.every(e => (e.q || e.w || e.a).length <= 350)') && dirty.run('JSON.stringify(searches[2])') === JSON.stringify({ t: 'find', w: X, b: '전체', s: 'all', o: 'active', f: '', y: '' }) && dirty.run('searches[4].id') === undefined, dirty.run('JSON.stringify(searches).slice(0, 300)'));
+  dirty.run("actionFor('past')");
+  check('R7 남은 글은 글자로만 나온다', !leaks(dirty.html()).length && /&lt;img src=x/.test(dirty.html()), leaks(dirty.html()).slice(0, 3).join(' | '));
+  dirty.run("actionFor('replay:3')");
+  check('R7 지금 없는 주제의 상담 기록은 누르면 지운다', dirty.run('searches.length') === 4 && dirty.run('phase') === 'past', dirty.run('phase'));
+  const broken = await openScreen({ search: NOW, kept: new Map([[KEY, '{"t":']]) });
+  check('R7 읽을 수 없는 값이어도 화면이 열린다', broken.run('loaded') === true && broken.run('searches.length') === 0, '');
+  dirty.run("actionFor('forget')");
+  check('R8 기록 지우기를 누르면 화면과 브라우저에서 모두 지운다', dirty.run('searches.length') === 0 && !dirty.store.has(KEY) && /최근 검색이 없어요/.test(dirty.html()), dirty.text().slice(0, 100));
+  const blocked = await openScreen({ search: NOW });
+  blocked.run("localStorage.setItem = () => { throw new Error('막힘'); }");
+  await blocked.ask('휴학 신청은 언제까지 하면 돼?');
+  check('R8 브라우저에 남기지 못해도 답하고, 이 창에서는 기록이 보인다', blocked.run('liveState.ids.length') > 0 && blocked.run('searches.length') === 1, blocked.text().slice(0, 100));
+
+  // O 찾기 화면과 대화 목록의 차례 안내
+  const f = await openScreen({ search: NOW });
+  f.run("actionFor('find')");
+  check('O2 찾기 화면: 신청 중 먼저일 때 차례를 알린다', /class="ordernote">신청 중과 신청 예정이 먼저, 나머지는 최신순이에요\./.test(f.html()), f.text().slice(0, 200));
+  f.run("actionFor('sort:new')");
+  check('O2 찾기 화면: 최신순일 때 차례를 알린다', /class="ordernote">최근에 올라온 공지부터 보여요\./.test(f.html()) && !/나머지는 최신순/.test(f.html()), f.text().slice(0, 200));
+  await f.ask('장학생');
+  check('O2 대화의 공지 목록에도 차례를 알린다', f.run('liveState.mode') !== 'list' || /class="ordernote"/.test(f.html()), f.text().slice(0, 160));
+  const [o, c] = f.run("(() => { const a = archive.slice().sort(byActive); return [a.find(j => docAt(j).state === 'open'), a.find(j => stateOrder(docAt(j)) === 2)]; })()");
+  const draw = ids => f.run(`searchResult({ q: '물음', ids: ${JSON.stringify(ids)}, limit: 8, parts: [] })`);
+  if (o !== undefined && c !== undefined) {
+    check('O2 상태가 섞인 답 목록은 차례를 알린다', /class="ordernote"/.test(draw([o, c])), f.text(draw([o, c])).slice(0, 120));
+    check('O2 서버가 준 차례 그대로인 목록에는 붙이지 않는다', !/class="ordernote"/.test(draw([c, o])), f.text(draw([c, o])).slice(0, 120));
+  }
+  // O 발췌 문구
+  const src = await f.open('src:0');
+  check('O3 근거 화면의 아래 문구', !f.run('docAt(0).quote') || f.run('!!docAt(0).pic') || /공지의 일부만 옮긴 글이에요\. 전체 내용은 학교 원문에서 확인하세요\./.test(src), f.text(src).slice(-160));
+  check('O3 옛 문구가 화면 코드에 남아 있지 않다', !/뽑은 발췌|다른 조건으로 보기|이전 대화|내 대화/.test(bare(SCREEN.map(x => rd('chat/' + x)).join('\n'))));
+}
+
 (async () => {
-  try { c1(); c7(); await screen(); await served(); await drawn(); await edges(); } catch (e) { check('시험 실행 중 예외 없음', false, e && e.stack); }
+  try { c1(); c7(); await screen(); await served(); await drawn(); await edges(); await recent(); } catch (e) { check('시험 실행 중 예외 없음', false, e && e.stack); }
   done('chat_screen_test');
   process.exit(process.exitCode || 0);
 })();

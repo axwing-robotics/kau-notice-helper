@@ -433,11 +433,12 @@ function splitAnswer(s) {
   let depth = 0,
     from = 0,
     tag = '';
+  // 따옴표로 옮긴 한 줄은 따옴표를 벗긴다. 뒤에 괄호로 덧붙인 말이 있어도 같다(닫는 따옴표만 남지 않게)
   const push = to => {
     const text = s
       .slice(from, to)
       .trim()
-      .replace(/^“([^“”]*)”\.?$/, '$1');
+      .replace(/^“([^“”]*)”(\s*\([^()]*\))?\.?$/, '$1$2');
     if (text) out.push({ tag, text });
   };
   for (let i = 0; i < s.length; i++) {
