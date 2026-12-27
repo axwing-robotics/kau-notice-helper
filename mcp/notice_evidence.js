@@ -2,7 +2,7 @@
 // Only read a local, operator-supplied index. A query can never provide a file path or a URL to fetch.
 const fs = require('fs');
 const path = require('path');
-const { lookup } = require('./attachment_lookup');
+const { lookup, lessonContext } = require('./attachment_lookup');
 const offices = require('../chat/offices.js');
 let cached;
 function officeAnswer(st, q) {
@@ -145,6 +145,7 @@ function withEvidence(st, q, asOf, r, prev) {
             : '그 분반과 날짜에 해당하는 수업 주제를 첨부에서 확인하지 못했어요. 강의계획서의 날짜와 반을 확인해 주세요.';
         return {
           kind: 'near',
+          lesson: lessonContext(q, d),
           answer: text,
           answerParts: [{ tag: '', text }],
           cards: [st.agent.card(st.agent.byId.get(d.id), asOf.date, asOf.hm, {})],
@@ -167,6 +168,12 @@ function withEvidence(st, q, asOf, r, prev) {
         { tag: '첨부 근거', text: ref },
       ],
       cards: [card],
+      lesson: course
+        ? lessonContext(
+            q,
+            docs.find(row => row.id === d.id),
+          )
+        : undefined,
       sourceIds: [d.id],
       attachment,
     };

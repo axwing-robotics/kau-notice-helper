@@ -14,13 +14,65 @@ const loading = () =>
     ? emptyBox('공지 자료를 불러오지 못했어요.', '인터넷 연결을 확인한 뒤 다시 시도해 주세요.', outline('reload', '다시 불러오기', 'refresh'))
     : '<p class="muted" role="status">공지를 불러오고 있어요.</p>';
 
-/** 공지 한 줄. 상태와 날짜, 제목, 부서를 보여 준다 */
-function record(j, when = '', tail = '') {
+// 날짜를 한국 시각의 달력 날짜끼리 비교한다. 게시일이나 행사일을 마감일로 쓰지 않는다.
+const noticeDay = s => {
+  if (!/^\d{4}-\d\d-\d\d$/.test(s)) return '';
+  const day = new Date(s);
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === s ? s : '';
+};
+const noticeHm = t => (typeof t === 'string' && /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(t) ? t.padStart(5, '0') : '');
+const noticeTime = (day, hm = '') => (day ? `<time datetime="${day}${hm ? 'T' + hm + '+09:00' : ''}">${dots(day)}${hm ? ' ' + hm : ''}</time>` : '');
+const noticePost = d => (noticeDay(d.date) ? `<span class="notice-post">게시 ${noticeTime(d.date)}</span>` : '');
+
+function noticeDate(d, scope = '') {
+  const application = ['open', 'upcoming', 'closed'].includes(d.state);
+  const start = application ? noticeDay(d.start) : '',
+    end = application ? noticeDay(d.end) : '';
+  const { date, hm } = clock();
+  const past = (day, time) => day < date || (day === date && !!time && time < hm);
+  const beg = noticeHm(d.beg),
+    tm = noticeHm(d.tm);
+  const closed = d.state === 'closed' || (end && past(end, tm));
+  const before = start > date || (start === date && beg > hm);
+  const showStart = start && (scope === 'start' || (!scope && !closed && (before || !end)));
+  let label,
+    value,
+    state,
+    left = '';
+  if (!scope && showStart && end && !closed) {
+    const opening = noticeDate(d, 'start');
+    const closing = noticeDate(d, 'end');
+    return { ...closing, html: opening.html + closing.html };
+  }
+  if (showStart) {
+    label = '신청 시작';
+    value = noticeTime(start, beg);
+    state = before ? 'upcoming' : 'info';
+  } else if (end) {
+    label = closed ? '마감' : '마감일';
+    value = noticeTime(end, tm);
+    state = closed ? 'closed' : before ? 'upcoming' : 'open';
+    if (!closed) {
+      const days = (Date.parse(end) - Date.parse(date)) / 86400000;
+      left = ` <span class="date-left">${days ? 'D-' + days : 'D-day'}</span>`;
+    }
+  } else {
+    const status = d.state === 'rolling' ? '상시' : stateText(d);
+    const prefix = status === '게시' ? '' : `<strong>${status}</strong> · `;
+    return { posted: true, html: `<span class="date-line">${prefix}${noticePost(d)}</span>` };
+  }
+  const html = `<span class="date-line"><strong class="st-${state}">${label}</strong> ${value}${left}</span>`;
+  return { html, left, past: showStart ? past(start, beg) : closed };
+}
+
+/** 공지 한 줄. 최신순에서는 대표 날짜가 게시일이 아닐 때만 게시일을 덧붙인다. */
+function record(j, scope = '', showPosted = false) {
   const d = docAt(j);
   if (!d) return '';
-  return `<div class="resultItem"><button type="button" class="resultMain" data-act="detail:${j}"><span class="resmeta"><strong class="st-${d.state}">${stateText(d)}</strong>${esc(
-    when || dateText(d),
-  )}</span><b>${esc(d.title)}</b><small>${boardName(d.board)} · ${esc(d.dept || '한국항공대학교')}${tail}</small></button>${isave(j)}</div>`;
+  const when = noticeDate(d, scope);
+  const noTime = scope && !noticeHm(scope === 'start' ? d.beg : d.tm);
+  const tail = noTime ? ' · 시각 미표기' : showPosted && !when.posted && noticeDay(d.date) ? ' · ' + noticePost(d) : '';
+  return `<div class="resultItem"><button type="button" class="resultMain" data-act="detail:${j}"><span class="resmeta">${when.html}</span><b>${esc(d.title)}</b><small>${boardName(d.board)} · ${esc(d.dept || '한국항공대학교')}${tail}</small></button>${isave(j)}</div>`;
 }
 const results = (ids, max, more = 'more') =>
   ids
@@ -39,10 +91,10 @@ function tools(j) {
     : d.at?.length
       ? primary('files:' + j, '첨부 ' + d.at.length + '개', 'clip')
       : aLink(d.url, '학교 원문' + ic('open', 17), 'primary') || primary('src:' + j, '공지 원문', 'book');
-  const left = ['open', 'upcoming'].includes(d.state) && d.end;
+  const left = ['open', 'upcoming'].includes(d.state) && noticeDay(d.end) && !noticeDate(d, 'end').past;
   return `<div class="pair">${main}${left ? outline('event:' + j, '일정 저장', 'calendar') : outline('connect:' + j, '이어 묻기', 'chat')}</div>${srcBtn(
     j,
-    esc(d.dept || d.board) + ' 공지 근거 · ' + longMD(d.date),
+    esc(d.dept || d.board) + ' 공지 근거' + (noticeDay(d.date) ? ' · ' + noticePost(d) : ''),
   )}`;
 }
 
@@ -87,21 +139,35 @@ function siteRows() {
     list
       .slice(0, siteLimit)
       .map(j => {
-        const d = docAt(j);
+        const d = docAt(j),
+          when = noticeDate(d);
         return btn(
           'read:' + j,
-          `<span>${shortBoard(d.board)}</span><strong>${esc(d.title)}</strong><span>${esc(d.dept)}</span><span>${dots(d.date)}</span>`,
+          `<span>${shortBoard(d.board)}</span><strong>${esc(d.title)}${when.posted ? '' : when.html}</strong><span>${esc(d.dept)}</span><span class="site-post"><span>게시</span> ${noticeTime(noticeDay(d.date))}</span>`,
           'siterow',
         );
       })
       .join('') + (list.length > siteLimit ? btn('siteMore', '공지 더 보기' + ic('down', 16), 'morelist') : '')
   );
 }
+/** digest가 계산한 기간만 다시 그린다. 공지에서 읽은 항목과 본문은 그대로 둔다. */
+function noticeField(d, row) {
+  if (!row.period && !row.rounds) return rowText(row.v);
+  const period = () => (noticeDay(d.start) ? noticeDate(d, 'start').html : '') + noticeDate(d, 'end').html;
+  if (row.period) return period();
+  return row.rounds
+    .map(x => {
+      const name = x.n + x.unit + ': ';
+      if (dated(d) && d.start === x.start && d.end === x.end) return name + period();
+      return name + noticeTime(noticeDay(x.start), noticeHm(x.bt)) + ' ~ ' + noticeTime(noticeDay(x.end), noticeHm(x.et));
+    })
+    .join('<br>');
+}
 function siteArticle(j) {
   const d = docAt(j);
   const { list, lines } = digest(d);
-  const text = list.map(r => `<p><b>${esc(r.name)}</b>${rowText(r.v)}</p>`).join('') + lines.map(x => `<p>${rowText(x)}</p>`).join('');
-  return `<article><h3>${esc(d.title)}</h3><small>${esc(d.dept)} &nbsp; ${dots(d.date)}</small><div class="articletext">${
+  const text = list.map(r => `<p><b>${esc(r.name)}</b>${noticeField(d, r)}</p>`).join('') + lines.map(x => `<p>${rowText(x)}</p>`).join('');
+  return `<article><h3>${esc(d.title)}</h3><small>${esc(d.dept)} &nbsp; ${noticePost(d)}</small><div class="articletext">${
     d.quote === undefined ? waiting : text || `<p>${noBody(d)}</p>`
   }</div><div class="articlefoot">${sourceLink(d)}${d.at?.length ? btn('files:' + j, ic('clip') + '첨부파일 ' + d.at.length + '개', 'outline') : ''}</div>${
     text ? '<p class="fine">공지의 일부만 옮긴 글이에요. 전체 내용은 학교 원문에서 확인하세요.</p>' : ''
@@ -122,7 +188,7 @@ function campus() {
   }</h2>${
     reading
       ? siteArticle(chosen)
-      : `<div class="bnav">${tabs}</div>${upper === 'search' ? search : ''}<div class="sitetable"><div class="thead"><span>구분</span><span>제목</span><span>작성 부서</span><span>등록일</span></div><div class="siterows">${siteRows()}</div></div>`
+      : `<div class="bnav">${tabs}</div>${upper === 'search' ? search : ''}<div class="sitetable"><div class="thead"><span>구분</span><span>제목</span><span>작성 부서</span><span>게시일</span></div><div class="siterows">${siteRows()}</div></div>`
   }</div></div></div>`;
 }
 
@@ -148,14 +214,16 @@ const heads = {
   boardmenu: '게시판 선택',
 };
 const head = () =>
-  `<div class="handle"></div><div class="widgethead">${
-    phase === 'start' ? `<img alt="" class="miniavatar" src="${art.face}">` : btn('back', ic('left', 22), 'ico', '이전 화면')
-  }<b>${heads[phase]}</b><div class="flex"></div>${btn(phase === 'menu' ? 'back' : 'menu', ic('menu', 19) + '메뉴', 'headmenu', phase === 'menu' ? '메뉴 닫기' : '메뉴 열기')}${btn(
-    'enlarge',
-    ic(tall ? 'panel' : 'expand'),
-    'ico',
-    tall ? '기본 크기' : '창 넓히기',
-  )}${btn('hide', ic('close', 21), 'ico', '공지 도우미 접기')}</div>`;
+  `<div class="widgethead">${
+    isTabRoot(phase) ? `<img alt="" class="miniavatar" src="${art.face}">` : btn('back', ic('left', 22), 'ico', '이전 화면')
+  }<b>${heads[phase]}</b><div class="flex"></div>${
+    phase === 'menu' ? '' : btn('menu', popupView() ? ic('menu', 19) + '메뉴' : ic('menu', 22), 'headmenu', '메뉴 열기')
+  }${
+    popupView()
+      ? btn('enlarge', ic(tall ? 'panel' : 'expand'), 'ico', tall ? '기본 크기' : '창 넓히기') +
+        btn('hide', ic('close', 21), 'ico', '공지 도우미 접기')
+      : ''
+  }</div>`;
 const NO_ENTRY = ['agenda', 'find', 'saved', 'menu', 'about', 'boardmenu', 'compare', 'handoff'];
 const entry = () =>
   NO_ENTRY.includes(phase)
@@ -170,7 +238,10 @@ const bottomNav = () =>
     ['agenda', 'calendar', '일정', 'agenda'],
     ['saved', 'bookmark', '저장함', 'saved'],
   ]
-    .map(([a, icon, label, on]) => nav(a, ic(icon, 20) + `<span>${label}</span>`, phase === on))
+    .map(([a, icon, label, root]) => {
+      const on = activeTab() === root;
+      return btn(a, ic(icon, 20) + `<span>${label}</span>`, on ? 'on' : '', '', `aria-pressed="${on}"${on ? ' aria-current="page"' : ''}`);
+    })
     .join('')}</nav>`;
 
 /* ───────── 첫 화면과 메뉴 ───────── */
@@ -185,7 +256,7 @@ function searchLabel(e) {
     e.b !== '전체' && boardName(e.b),
     e.s !== 'all' && STATES[e.s],
     (e.f || e.y) && (e.f || '처음') + ' ~ ' + (e.y || '현재') + ' 게시',
-    e.o === 'new' && '최신순',
+    e.o === 'active' ? '마감 임박순' : '최신순',
   ].filter(Boolean);
   return ['search', e.w || terms.join(' · '), ['공지 찾기', ...(e.w ? terms : [])].join(' · ')];
 }
@@ -197,26 +268,24 @@ function homeView() {
       : loadError
         ? '공지 자료를 불러오지 못했어요.'
         : '공지를 불러오고 있어요.'
-  }</p></div><img src="${art.hello}" alt=""></div><div class="pad welcome"><div class="eyebrow">바로 물어보기${
-    searches.length ? textLink('past', '최근 검색') : ''
-  }</div>${
-    loadError ? row('reload', '공지 다시 불러오기', 'refresh') : row('try:장학생', '장학생 모집 공지', 'search')
-  }${row('fresh', '새로 올라온 공지', 'doc', newest ? md(newest) : '')}${row('counsel', '내 조건으로 상담하기', 'chat')}</div>`;
+  }</p></div><img src="${art.hello}" alt=""></div><div class="pad welcome"><div class="eyebrow">바로 가기${textLink('past', '최근 검색')}</div>${
+    loadError ? row('reload', '공지 다시 불러오기', 'refresh') : row('fresh', '새로 올라온 공지', 'doc', noticeTime(noticeDay(newest)))
+  }${row('counsel', '맞춤 상담', 'chat')}${row('compare', '두 공지 비교', 'columns')}${row('handoff:-1', 'AI 비서에게 맡기기', 'tasks')}
+  <small class="prototype">엑스윙 학생 팀 시제품 · 학교 공식 서비스가 아닙니다</small></div>`;
 }
 const menuView = () =>
-  (notice >= 0 ? row('connect:' + notice, '이 공지에 이어 묻기', 'chat') : '') +
-  row('saved', '저장한 공지', 'bookmark') +
-  row('past', '최근 검색', 'clock') +
-  row('counsel', '맞춤 상담', 'tasks') +
-  row('compare', '두 공지 비교', 'columns') +
-  row('handoff:' + notice, 'AI 비서에게 맡기기', 'tasks') +
-  row('theme', themeName(), theme === 'dark' ? 'sun' : 'moon') +
-  row('about', '이용 안내', 'info');
+  btn(
+    'theme:menu',
+    ic('moon', 19) + '<span>다크 모드</span><i aria-hidden="true"></i>',
+    'row theme-switch',
+    '',
+    `role="switch" aria-checked="${theme === 'dark'}"`,
+  ) + row('about', '이용 안내', 'info');
 const aboutView = () =>
   title('KAU 공지 도우미') +
   `<p>한국항공대학교 홈페이지에 올라온 공지에서 필요한 내용을 찾아요. 서버가 30분마다 새 공지를 확인하고, 이 화면도 열어 둔 동안 스스로 새로 고쳐요. 지금 자료는 ${checkedText()} 자료예요.</p>` +
   '<p>답은 공지에 적힌 내용에서 찾아요. 공지에 없는 내용은 찾지 못했다고 알려 드려요. 신청 자격이나 금액처럼 중요한 조건은 원문에서 확인하세요.</p>' +
-  '<p>질문은 답을 찾는 팀 서버로 보내고, 서버에는 남기지 않아요. 서버에 닿지 않으면 이 기기에서 찾아요. 최근 검색과 저장한 공지, 서류 체크는 이 브라우저에만 남아요. 최근 검색은 메뉴의 최근 검색에서 지울 수 있어요.</p>' +
+  '<p>질문은 답을 찾는 팀 서버로 보내고, 서버에는 남기지 않아요. 서버에 닿지 않으면 이 기기에서 찾아요. 최근 검색과 저장한 공지, 서류 체크는 이 브라우저에만 남아요. 홈의 최근 검색에서 기록을 지울 수 있어요.</p>' +
   '<p>접수나 제출은 대신하지 않아요.</p>' +
   '<small class="credit">공지·홈페이지 이미지: 한국항공대학교 및 각 부서<br>글꼴: Pretendard · SIL OFL 1.1</small>';
 const boardMenuView = () =>
@@ -236,47 +305,58 @@ function queryIndex() {
       (!toYear || year <= +toYear)
     );
   });
-  return filterSort === 'new' ? ids : ids.sort(byActive); // archive는 이미 최신순이다
+  return sortFind(ids, filterSort);
+}
+function filterPanel() {
+  if (!filterDraft) return '';
+  const { kind, status, from, to } = filterDraft;
+  const years = new Set(archive.map(j => docAt(j).date.slice(0, 4)));
+  if (from) years.add(from);
+  if (to) years.add(to);
+  const options = [
+    ['', '전체'],
+    ...[...years]
+      .sort()
+      .reverse()
+      .map(y => [y, y + '년']),
+  ];
+  const boards = BOARDS.map(b => [b, boardName(b)]);
+  return `<div class="filters2">${selectBox('kind', '공지 종류', boards, kind)}${selectBox('status', '신청 상태', Object.entries(STATES), status)}</div>
+    <div class="filters2" role="group" aria-label="게시 연도">${selectBox('from', '시작 연도', options, from)}${selectBox('to', '종료 연도', options, to)}</div>
+    <div class="filterActions">${btn('filterReset', '초기화', 'resetlink')}${outline('filterClose', '닫기')}${primary('filterApply', '적용')}</div>`;
+}
+function filterChips() {
+  const labels = {
+    kind: boardName(filterBoard),
+    status: STATES[filterState],
+    from: fromYear + '년부터',
+    to: toYear + '년까지',
+  };
+  const chips = Object.entries(currentFilters())
+    .filter(([field, value]) => value !== filterDefaults[field])
+    .map(([field]) => btn('filterRemove:' + field, esc(labels[field]) + ic('close', 15), 'filterChip', labels[field] + ' 필터 해제'));
+  return chips.length ? `<div class="filterChips" role="group" aria-label="적용한 필터">${chips.join('')}</div>` : '';
 }
 function findView() {
   const ids = loaded ? queryIndex() : [];
-  const years = [...new Set(archive.map(j => docAt(j).date.slice(0, 4)))].map(y => [y, y + '년']);
   const none =
     filterBoard === '행사공지' && filterState === 'open' && !searchTerm ? '현재 신청할 수 있는 행사가 없어요.' : '선택한 조건에 맞는 공지가 없어요.';
-  // 최신순에서는 신청 날짜가 적힌 공지에도 올라온 날을 함께 적는다
-  const posted = d => (filterSort === 'new' && dateText(d) !== dots(d.date) ? ' · ' + longMD(d.date) + ' 게시' : '');
-  const list = ids.slice(0, limit).map(j => record(j, '', posted(docAt(j))));
-  return `<div class="pad finder"><form class="lookup" role="search"><input type="search" enterkeyhint="search" aria-label="공지 제목 또는 부서" placeholder="공지 제목 또는 부서" value="${esc(
+  const list = ids.slice(0, limit).map(j => record(j, '', filterSort === 'new'));
+  const toggle = btn('filters', '필터' + ic('down', 16), 'filterToggle', '', `aria-expanded="${!!filterDraft}" aria-controls="find-filters"`);
+  const recent = searches.length ? btn('past', '최근 검색', 'resetlink') : '';
+  const order = nav('sort:new', '최신순', filterSort === 'new') + nav('sort:active', '마감 임박순', filterSort === 'active');
+  const summary = `<div class="summarybar"><div class="findCount">공지 ${ids.length.toLocaleString('ko-KR')}건${recent}</div>
+    <div class="order" role="group" aria-label="공지 정렬">${order}</div></div>`;
+  return `<div class="pad finder"><div class="findTools"><form class="lookup" role="search"><input type="search" enterkeyhint="search" aria-label="공지 제목 또는 부서" placeholder="공지 제목 또는 부서" value="${esc(
     searchTerm,
-  )}" maxlength="100"><button type="submit" aria-label="공지 검색 실행" class="ico">${ic('search', 20)}</button></form><div class="filters2">${selectBox(
-    'kind',
-    '공지 종류',
-    BOARDS.map(b => [b, boardName(b)]),
-    filterBoard,
-  )}${selectBox('status', '신청 상태', Object.entries(STATES), filterState)}</div><div class="yearpick">${btn(
-    'yearToggle',
-    ic('calendar', 16) +
-      '게시 연도 · ' +
-      (fromYear || toYear ? (fromYear || '처음') + ' ~ ' + (toYear || '현재') : '전체') +
-      ic(filterExpand ? 'up' : 'down', 15),
-    'periodpick',
-    '',
-    `aria-expanded="${filterExpand}"`,
-  )}<span class="side">${searches.length ? btn('past', '최근 검색', 'resetlink') : ''}${btn('clear', '초기화', 'resetlink')}</span></div>${
-    filterExpand
-      ? `<div class="filters2 years">${selectBox('from', '시작 연도', [['', '전체'], ...years], fromYear)}${selectBox('to', '종료 연도', [['', '전체'], ...years], toYear)}</div>`
-      : ''
-  }${
-    !loaded
-      ? loading()
-      : ids.length
-        ? `<div class="summarybar">공지 ${ids.length.toLocaleString('ko-KR')}건<div class="order" role="group" aria-label="차례">${nav(
-            'sort:active',
-            '신청 중 먼저',
-            filterSort !== 'new',
-          )}${nav('sort:new', '최신순', filterSort === 'new')}</div></div>${orderNote(ids, filterSort)}${list.join('')}${ids.length > limit ? btn('moreFind', '공지 더 보기' + ic('down', 16), 'morelist') : ''}`
-        : emptyBox(none, '', outline('clear', '조건 초기화'))
-  }</div>`;
+  )}" maxlength="100"><button type="submit" aria-label="공지 검색 실행" class="ico">${ic('search', 20)}</button></form>${toggle}</div>
+    <div id="find-filters" role="group" aria-label="공지 필터"${filterDraft ? '' : ' hidden'}>${filterPanel()}</div>${filterChips()}${loaded ? summary : recent}${
+      !loaded
+        ? loading()
+        : ids.length
+          ? list.join('') + (ids.length > limit ? btn('moreFind', '공지 더 보기' + ic('down', 16), 'morelist') : '')
+          : emptyBox(none, '', outline('clear', '조건 초기화'))
+    }</div>`;
 }
 
 /* ───────── 저장함 ───────── */
@@ -294,13 +374,14 @@ function savedView() {
 /* ───────── 캘린더 ───────── */
 function calendarView() {
   if (!loaded) return `<div class="pad calendar">${loading()}</div>`;
+  const { date: today } = clock();
   const [y, m] = calMonth.split('-').map(Number),
     last = new Date(Date.UTC(y, m, 0)).getUTCDate(),
     offset = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   const map = new Map();
   for (const j of archive) {
     const d = docAt(j);
-    if (!['open', 'upcoming', 'closed'].includes(d.state) || !d[calScope].startsWith(calMonth)) continue;
+    if (!['open', 'upcoming', 'closed'].includes(d.state) || !d[calScope]?.startsWith(calMonth) || !noticeDay(d[calScope])) continue;
     const key = +d[calScope].slice(8);
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(j);
@@ -334,12 +415,12 @@ function calendarView() {
     .map(t => `<small>${t}</small>`)
     .join(
       '',
-    )}${cells}</div>${active ? `<div class="summarybar">${m}월 ${active}일 ${calScope === 'end' ? '마감' : '시작'}<span>${past ? '지난 일정' : ''}</span></div>` : ''}${
+    )}${cells}</div>${active ? `<div class="summarybar">${dots(day(active))} ${calScope === 'end' ? '마감' : '신청 시작'}<span>${past ? '지난 일정' : ''}</span></div>` : ''}${
     all.length
       ? all
           .map(
             j =>
-              `<div class="calnotice">${record(j, docAt(j)[calScope === 'end' ? 'tm' : 'beg'] || '시각 미표기')}${past ? '' : btn('calfile:' + j, ic('plus', 15) + '달력에 추가', 'link')}</div>`,
+              `<div class="calnotice">${record(j, calScope)}${noticeDate(docAt(j), calScope).past ? '' : btn('calfile:' + j, ic('plus', 15) + '달력에 추가', 'link')}</div>`,
           )
           .join('')
       : sub(active ? '이날 등록된 일정이 없어요.' : '이달에 확인된 일정이 없어요.')
@@ -356,11 +437,10 @@ function eventView(j) {
   return (
     cue('한국 시간 &nbsp;·&nbsp; 달력에 추가') +
     title(esc(d.name)) +
-    `<div class="largeDate">${md(e.date)} ${wk(e.date)}요일</div>` +
+    `<div class="largeDate">${noticeTime(noticeDay(e.date))} ${wk(e.date)}요일</div>` +
     facts([
-      ['일정', e.stage],
-      ['연도', e.date.slice(0, 4) + '년'],
-      ['시각', e.tm || '종일로 저장'],
+      ['일정', e.stage + (noticeDate(d, detailKind === 'start' ? 'start' : 'end').left || '')],
+      ['시각', noticeHm(e.tm) || '종일로 저장'],
     ]) +
     primary('ics:' + j, '달력 파일 받기', 'download') +
     sub('파일을 열어 캘린더에 추가하세요. 알림은 캘린더에서 설정할 수 있어요.') +
@@ -496,18 +576,20 @@ function contextView(j) {
     here = upper === 'read' && chosen === j;
   return `<div class="pad connected"><div class="contexttop">${ic('doc', 16)}${here ? '읽고 있는 공지' : '연결된 공지'}<span>${esc(d.dept)}</span></div><div class="contexttitle"><h2>${esc(
     d.name,
-  )}</h2>${isave(j)}</div><div class="askline"><img src="${art.face}" alt=""><p>이 글에서 어떤 점이 궁금하세요?</p></div>${
+  )}</h2>${isave(j)}</div>${noticeDate(d).html}<div class="askline"><img src="${art.face}" alt=""><p>이 글에서 어떤 점이 궁금하세요?</p></div>${
     d.quote === undefined ? waiting : choices([...askFirst(d), ['detail:' + j, '이 공지 요약해 줘']])
   }${srcBtn(j, '공지 근거와 원문')}${KauHand.link(j)}</div>`;
 }
 const articleView = (j, d) =>
   `<div class="detailhead"><div>${cue(boardName(d.board) + ' · ' + esc(d.dept))}${title(esc(d.name))}</div>${isave(j)}</div>${
-    d.quote === undefined ? waiting : smartDetail(d) + tools(j)
+    d.quote === undefined
+      ? noticeDate(d).html + waiting
+      : (d.state === 'upcoming' && !d.end ? noticeDate(d).html : '') + smartDetail(d, r => noticeField(d, r)) + tools(j)
   }${row('connect:' + j, '이 글에 질문하기', 'chat')}`;
 const sourceView = (j, d) =>
   cue(boardName(d.board) + ' &nbsp;·&nbsp; ' + esc(d.dept)) +
   title(esc(d.title)) +
-  sub(dots(d.date) + ' 게시') +
+  sub(noticePost(d)) +
   (d.quote === undefined ? waiting : `<div class="quote">${evidence(d, prevState.at(-1)?.phase === 'prep' ? '서류' : '')}</div>`) +
   (d.pic && d.quote ? sub(picNote(d)) : d.quote ? sub('공지의 일부만 옮긴 글이에요. 전체 내용은 학교 원문에서 확인하세요.') : '') +
   `<div class="pair">${sourceLink(d)}${d.at?.length ? outline('files:' + j, '첨부파일', 'clip') : outline('saved', '저장한 글', 'bookmark')}</div>` +
@@ -529,7 +611,8 @@ function prepView(j, d) {
   if (d.quote === undefined) return title(esc(d.name)) + waiting;
   const { groups, notes, forms } = paperInfo(d);
   return (
-    cue(esc(d.dept) + (['open', 'upcoming'].includes(d.state) && d.end ? ' · ' + dateText(d) : '')) +
+    cue(esc(d.dept)) +
+    (['open', 'upcoming'].includes(d.state) ? noticeDate(d).html : '') +
     title(esc(d.name)) +
     groups.map(g => checks(d, g.name, g.items)).join('') +
     notes.map(t => `<p>${rowText(t)}</p>`).join('') +

@@ -41,7 +41,7 @@
     launcher.setAttribute('aria-expanded', 'false');
     launcher.setAttribute('aria-controls', 'panel');
     const avatar = element('img');
-    avatar.src = new URL('assets/maha_face.jpg', chatURL).href;
+    avatar.src = new URL('../assets/app_icon.svg', chatURL).href;
     avatar.alt = '';
     launcher.prepend(avatar);
     const panel = element('dialog');

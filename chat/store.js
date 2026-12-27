@@ -231,6 +231,27 @@ function byActive(x, y) {
     a.state === 'open' ? (a.end || '9').localeCompare(b.end || '9') : a.state === 'upcoming' ? (a.start || '9').localeCompare(b.start || '9') : 0;
   return stateOrder(a) - stateOrder(b) || near || b.date.localeCompare(a.date);
 }
+/** 찾기 전용. 대화의 byActive와 달리 신청 예정도 시작일 대신 마감일로 비교한다. */
+function sortFind(ids, order) {
+  const newest = (a, b) => docAt(b).date.localeCompare(docAt(a).date);
+  if (order === 'new') return ids.sort(newest);
+  const { date, hm } = clock(); // 한국 시각 또는 시연용 기준 시각을 한 번만 읽는다.
+  const now = Date.parse(`${date}T${hm}+09:00`);
+  const deadlines = new Map();
+  for (const id of ids) {
+    const { state, end, tm } = docAt(id);
+    // 행사 종료일과 조기 마감 공지는 신청 기한이 아니다. 시각 미표기는 그날 맨 뒤로 둔다.
+    if ((state !== 'open' && state !== 'upcoming') || !end || end < date) continue;
+    const closing = tm ? String(tm).padStart(5, '0') : '23:59:59';
+    const due = Date.parse(`${end}T${closing}+09:00`);
+    if (due >= now) deadlines.set(id, due); // 신청 상태 계산과 같이 마감 분까지 포함한다.
+  }
+  return ids.sort((a, b) => {
+    const first = deadlines.get(a) ?? Infinity,
+      second = deadlines.get(b) ?? Infinity;
+    return first === second ? newest(a, b) : first - second;
+  });
+}
 function sortSubset(keys, q) {
   const ok = keys.filter(k => docAt(k) && seasonOK(docAt(k), q));
   if (ok.length > 1 && !/어제|올라온|게시|지난|종료/.test(q)) ok.sort(byActive);

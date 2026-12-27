@@ -463,4 +463,13 @@ function lookup(input = {}) {
   if (answer.length + quote.length > 360 || unsafe(answer) || unsafe(quote)) return null;
   return { id: d.id, answer, filename: fold(top.f.name), url: top.f.url, page, quote };
 }
-module.exports = { lookup };
+// 시간표에서 다시 물을 때 날짜와 분반만 넘긴다. 앞 질문 원문을 서버에 쌓지 않는다.
+function lessonContext(q, doc) {
+  const x = intent(q);
+  if (!x || x.type !== 'topic' || !x.day || !doc || !Array.isArray(doc.files)) return;
+  const choices = [...new Set(doc.files.filter(sourceOK).flatMap(f => groups(f.name)).map(g => g.toUpperCase()))].sort();
+  if (choices.length < 2 || choices.length > 8) return;
+  const { md, year } = x.day;
+  return { id: doc.id, choices, year, month: Math.floor(md / 100), day: md % 100 };
+}
+module.exports = { lookup, lessonContext };

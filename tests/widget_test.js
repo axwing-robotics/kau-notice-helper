@@ -166,6 +166,7 @@ p.sheet.fire('load');
 const root = p.host.shadowRoot,
   button = root.get('button'),
   dialog = root.get('dialog');
+check('팝업 단추가 배포에 들어 있는 아이콘을 쓴다', button.get('img')?.src === origin + '/services/kau/assets/app_icon.svg' && read('assets/app_icon.svg').includes('<svg'));
 check('열기 전 프레임 없음', !dialog.get('iframe') && button.attrs.get('aria-expanded') === 'false');
 check(
   '화면 읽기 도구에 연결되는 이름과 역할',

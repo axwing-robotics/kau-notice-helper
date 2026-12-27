@@ -168,6 +168,7 @@ async function ask({ q, prev, date, hm, api, fixed }) {
       ids,
       office: s.office,
       attachment: s.attachment,
+      lesson: s.lesson,
       schedule: s.schedule,
       answer: s.answer,
       parts: s.parts,

@@ -85,17 +85,17 @@ function digest(d, max = 6) {
   const list = [];
   if (isDated && !rounds?.list.some(x => x.start === d.start && x.end === d.end)) {
     const when = d.start ? roundText({ start: d.start, end: d.end, bt: d.beg, et: d.tm }) : longMD(d.end) + (d.tm ? ' ' + d.tm : '') + '까지';
-    list.push({ k: '기간', name: keyOf(d.label || '')?.name || '기간', v: when });
+    list.push({ k: '기간', name: keyOf(d.label || '')?.name || '기간', v: when, period: true });
   }
-  if (rounds) list.push({ k: '기간', name: rounds.name, v: roundLines(rounds) });
+  if (rounds) list.push({ k: '기간', name: rounds.name, v: roundLines(rounds), rounds: rounds.list });
   const { rows, rest } = noticeRows(d.quote, { period: isDated, max });
   list.push(...rows.filter(r => !rounds || r.k !== '기간').map(r => ({ k: r.k, name: r.name, v: r.v })));
   return { list, lines: rows.length ? [] : plainLines(rest, d.title), found: rows.length > 0 };
 }
-function smartDetail(d) {
+function smartDetail(d, renderField = r => rowText(r.v)) {
   const { list, lines, found } = digest(d);
   return (
-    (list.length ? '<div class="digest">' + facts(list.map(r => [esc(r.name), rowText(r.v)])) + '</div>' : '') +
+    (list.length ? '<div class="digest">' + facts(list.map(r => [esc(r.name), renderField(r)])) + '</div>' : '') +
     lines.map(x => '<p>' + rowText(x) + '</p>').join('') +
     (found || lines.length ? '' : '<p>' + (d.quote ? '자세한 내용은 공지 근거에서 확인하세요.' : noBody(d)) + '</p>') +
     (d.slip && dated(d) ? sub(slipNote(d)) : '') +
@@ -450,6 +450,15 @@ function searchResult(r) {
           : sub('확인된 학과 사무실 번호가 없어요. 다른 부서 번호로 대신하지 않아요.')) +
         aLink(href, (o ? o.source : '학과 홈페이지 열기') + ic('open', 17), 'primary'),
     );
+  }
+  if (one && !r.attachment && r.lesson?.id === d?.id && Array.isArray(r.lesson.choices)) {
+    const choices = r.lesson.choices.filter(g => /^(?:[A-Z]|\d{1,2})$/.test(g)).slice(0, 8);
+    if (choices.length > 1) {
+      const links = choices.map(g => outline('try:' + g + '반', g + '반'));
+      const rows = [];
+      while (links.length) rows.push('<div class="pair">' + links.splice(0, 3).join('') + '</div>');
+      return contextLine(j) + out('<p>' + esc(r.answer) + '</p>' + rows.join('')) + tools(j);
+    }
   }
   if (r.attachment && one) {
     const a = r.attachment;

@@ -17,13 +17,14 @@ let notice = -1, // 도우미 창에 연결한 공지
   liveState = null, // 지금 보는 대화
   pending = false,
   runId = 0;
+const filterDefaults = { kind: '전체', status: 'all', from: '', to: '' };
 let searchTerm = '',
-  filterBoard = '전체',
-  filterState = 'all',
-  filterSort = 'active',
+  filterBoard = filterDefaults.kind,
+  filterState = filterDefaults.status,
+  filterSort = 'new',
   fromYear = '',
   toYear = '',
-  filterExpand = false,
+  filterDraft = null, // 필터를 열어 둔 동안만 쓰는 값. 적용 전에는 목록과 기록을 바꾸지 않는다.
   limit = 10;
 let calScope = 'end',
   calMonth = today.slice(0, 7),
@@ -33,9 +34,14 @@ let advice = '',
   compare = [];
 let findSlot = null; // 찾기 화면의 지금 조건을 남긴 최근 검색. 조건만 바꾸는 동안에는 이 기록을 갈아 끼운다
 const prevState = [];
+const isTabRoot = name => ['start', 'find', 'agenda', 'saved'].includes(name);
+const activeTab = () => (isTabRoot(phase) ? phase : prevState[0]?.phase || 'start');
+const tabScroll = new Map();
 const linked = () => notice >= 0 && ['context', 'detail', 'prep', 'src', 'files', 'ask', 'event'].includes(phase);
 
 /* ───────── 그리기 ───────── */
+// 실제 삽입 창은 폭이 좁아도 접을 수 있는 팝업이다.
+const popupView = () => !!kauPanel || view === 'pc';
 function showCase(at = 0) {
   if (kauPanel) {
     $('#studio').className = 'popup';
@@ -50,15 +56,17 @@ function showCase(at = 0) {
     phone ? '' : '<div class="pczoom" role="group" aria-label="홈페이지 예시 확대"></div>'
   }<div class="play"><div class="machine ${phone ? 'phone' : 'pcframe'}"><div class="screen">${
     phone ? phoneStatus() : ''
-  }<div class="window">${campus()}<div class="overlay"></div></div></div></div></div></div>`;
+  }<div class="window">${phone ? '' : campus()}<div class="overlay"></div></div></div></div></div></div>`;
+  if (phone) $('.sidefoot button')?.remove();
   render(at);
   fit();
 }
 function render(at = 0) {
   const over = $('.overlay');
   if (!over) return;
+  // 홈페이지 예시에서 접거나 키운 뒤 휴대폰으로 돌아와도 대화는 항상 화면을 채운다.
+  if (!popupView()) hidden = tall = false;
   if (kauPanel) kauPanel.size(tall);
-  else $('.campus').inert = !hidden && view === 'mobile';
   over.className = 'overlay' + (hidden ? ' closed' : '') + (tall ? ' big' : '');
   over.innerHTML = hidden
     ? btn('hide', `<img alt="" src="${art.face}">${upper === 'read' ? '이 공지에 질문' : '공지 도우미'}`, 'launcher')
@@ -88,9 +96,8 @@ async function loadNeeds() {
   refreshView();
 }
 function updateCampus(at = 0) {
-  if (kauPanel) return;
+  if (kauPanel || view !== 'pc') return;
   $('.campus').outerHTML = campus();
-  $('.campus').inert = !hidden && view === 'mobile';
   $('.campus').scrollTop = at;
 }
 function updateSteps() {
@@ -155,21 +162,40 @@ function fit() {
 }
 
 /* ───────── 쪽 이동 ─────────
- * 앞 쪽은 prevState에 쌓고 브라우저 기록에도 같은 깊이로 남겨, 휴대폰의 뒤로 가기가 화면 안의 뒤로 가기와 같게 움직인다.
- * 기록에는 처음 연 자리부터 센 깊이(kau)를 적어 두고, 화면 깊이와 다르면 그 차이만큼만 옮기거나 더한다.
- * 옮기는 동안에는 기록을 건드리지 않으므로, 빠르게 겹쳐 눌러도 이 화면 밖으로 나가지 않는다 */
-let moving = 0; // 기록을 우리가 직접 옮기기 시작한 시각. 옮기는 중이 아니면 0
-// 팝업의 이동은 대화창 안에서만 관리한다. 홈페이지의 뒤로 가기 기록을 늘리지 않는다.
-if (!kauPanel) history.replaceState({ kau: 0 }, '');
-const trailDepth = () => history.state?.kau || 0;
-function matchTrail() {
+ * 탭 네 개는 같은 첫 자리다. 하위 화면의 실제 부모만 prevState에 넣고,
+ * 브라우저에는 탭과 깊이만 남긴다. 팝업은 바깥 페이지의 기록을 쓰지 않는다. */
+let moving = false;
+function replaceRoot(root) {
+  const url = new URL(location.href);
+  url.searchParams.delete('q'); // 주소로 받은 질문을 뒤로 가거나 새로 고칠 때 다시 보내지 않는다
+  if (root === 'start') url.searchParams.delete('tab');
+  else url.searchParams.set('tab', root);
+  history.replaceState({ kau: 0, kauTab: root }, '', url.href);
+}
+function initialRoute() {
   if (kauPanel) return;
-  if (Date.now() - moving < 800) return;
-  const gap = prevState.length - trailDepth();
-  if (gap < 0) {
-    moving = Date.now();
-    history.go(gap);
-  } else while (trailDepth() < prevState.length) history.pushState({ kau: trailDepth() + 1 }, '');
+  const params = new URLSearchParams(location.search),
+    root = params.get('tab');
+  if (isTabRoot(root)) phase = root;
+  // 하위 화면에서 새로 고쳤다면 복원할 부모가 없으므로 우리 탭의 첫 자리로 맞춘다.
+  const depth = history.state?.kau;
+  if (history.state?.kauTab === phase && Number.isSafeInteger(depth) && depth > 0 && depth < history.length) matchTrail();
+  else replaceRoot(phase);
+  return params.get('q')?.slice(0, 350);
+}
+function matchTrail() {
+  if (kauPanel || moving) return;
+  const root = activeTab(),
+    depth = history.state?.kau || 0;
+  // 뒤로 가는 중 다른 탭에서 바로 글을 열어도, 이전 탭의 첫 자리까지 먼저 돌아간다.
+  const target = history.state?.kauTab === root ? prevState.length : 0;
+  if (depth > target) {
+    moving = true;
+    history.go(target - depth);
+    return;
+  }
+  if (history.state?.kauTab !== root) replaceRoot(root);
+  for (let n = depth + 1; n <= prevState.length; n++) history.pushState({ kau: n, kauTab: root }, '');
 }
 function savePage() {
   prevState.push({
@@ -180,32 +206,39 @@ function savePage() {
   });
   matchTrail();
 }
-function clearTrail() {
+function clearTrail(root) {
+  const first = prevState[0];
+  if (first && !first.hidden) tabScroll.set(first.phase, first.scroll);
+  else if (!hidden && isTabRoot(phase)) tabScroll.set(phase, $('.widget .scroll')?.scrollTop || 0);
   prevState.length = 0;
+  phase = root;
   matchTrail();
 }
 /** 앞 쪽으로 돌아간다. 화면의 뒤로 단추, Esc, 브라우저의 뒤로 가기가 모두 여기로 온다 */
 function back() {
+  if (!prevState.length) {
+    if (!isTabRoot(phase)) begin();
+    return;
+  }
   cancelWait();
   const p = prevState.pop();
-  if (!p) return begin();
   ({ phase, notice, detailKind, liveState, hidden, advice, choice, delegation } = p);
   ({ board, upper, chosen, siteLimit, siteWord } = p);
   updateCampus(p.siteAt);
   render(p.scroll);
   matchTrail();
 }
-window.addEventListener('popstate', e => {
+function onTrailPop(e) {
   if (kauPanel) return;
   const to = e.state?.kau || 0;
   if (moving || to >= prevState.length) {
-    // 우리가 옮긴 것이거나, 앞으로 가기처럼 되살릴 화면이 없는 곳이다. 깊이만 다시 맞춘다
-    moving = 0;
+    moving = false;
     return matchTrail();
   }
   prevState.length = to + 1;
   back();
-});
+}
+window.addEventListener('popstate', onTrailPop);
 
 function cancelWait() {
   if (!pending) return;
@@ -219,6 +252,7 @@ const showChat = () => {
   if (smallPC() && pane === 'board') pane = 'chat';
 };
 function go(next, j = notice, change) {
+  if (isTabRoot(next)) return begin(next, change, true);
   cancelWait();
   savePage();
   phase = next;
@@ -233,20 +267,17 @@ function retry(j) {
   const d = docAt(j);
   if (d?.failed) d.quote = undefined;
 }
-function begin() {
+/** 탭을 바꿔도 찾기 조건과 달력은 유지한다. 새 조건으로 찾아 들어갈 때만 맨 위에서 시작한다. */
+function begin(root = 'start', change, resetScroll = !!change) {
   cancelWait();
-  clearTrail();
-  phase = 'start';
-  notice = chosen = -1;
-  hidden = tall = false;
-  upper = siteWord = draft = detailKind = advice = choice = '';
-  siteLimit = 15;
-  board = '전체';
+  clearTrail(root);
+  notice = -1;
+  detailKind = advice = choice = '';
   liveState = delegation = null;
   $('#toast').classList.remove('show');
-  if (smallPC() && pane === 'board') pane = 'both';
-  updateCampus();
-  render();
+  change?.();
+  showChat();
+  render(resetScroll ? 0 : tabScroll.get(root));
 }
 /** 공지 하나를 연결한다. 게시판에서 고른 글은 게시판에도 펼친다 */
 function connect(j, site = false) {
@@ -268,59 +299,100 @@ function connect(j, site = false) {
 function openBoard(name, word = false) {
   const keepClosed = hidden || view === 'mobile' || word;
   cancelWait();
-  clearTrail();
+  clearTrail('start');
   board = name;
   upper = word ? 'search' : '';
   siteWord = '';
   siteLimit = 15;
   notice = chosen = -1;
-  phase = 'start';
   hidden = keepClosed;
   if (smallPC() && pane === 'chat') pane = 'board';
   updateCampus();
   render();
   $('.searchBoard')?.focus();
 }
+const currentFilters = () => ({ kind: filterBoard, status: filterState, from: fromYear, to: toYear });
+function setFilters(fields) {
+  ({ kind: filterBoard, status: filterState, from: fromYear, to: toYear } = fields);
+  filterDraft = null;
+}
 function clearFields() {
-  fromYear = toYear = searchTerm = '';
-  filterBoard = '전체';
-  filterState = 'all';
-  filterSort = 'active';
-  filterExpand = false;
+  setFilters(filterDefaults);
+  searchTerm = '';
+  filterSort = 'new';
   limit = 10;
   findSlot = null;
 }
 /** 찾기 조건을 최근 검색에 남긴다. 검색어가 같은 동안에는 한 기록을 갈아 끼워, 조건을 고를 때마다 쌓이지 않게 한다 */
 function noteFind() {
+  // 마지막 칩을 지워 조건이 없어져도 직전 검색 기록까지 지우지는 않는다.
+  if (!searchTerm && Object.entries(currentFilters()).every(([key, value]) => value === filterDefaults[key])) {
+    findSlot = null;
+    return;
+  }
   if (findSlot && findSlot.w === shortText(searchTerm, 100)) dropSearch(findSlot);
   findSlot = noteSearch({ t: 'find', w: searchTerm, b: filterBoard, s: filterState, o: filterSort, f: fromYear, y: toYear });
 }
-function applyFilters() {
-  searchTerm = $('.lookup input')?.value.trim() || '';
+function applyFilters(fields) {
+  setFilters(fields || currentFilters());
+  searchTerm = $('.lookup input')?.value.trim() ?? searchTerm;
   limit = 10;
   noteFind();
   render();
 }
-function changeFilter(field, value) {
-  if (field === 'kind') filterBoard = value;
-  if (field === 'status') filterState = value;
-  if (field === 'from') {
-    fromYear = value;
-    if (toYear && value > toYear) toYear = value;
-  }
-  if (field === 'to') {
-    toYear = value;
-    if (value && fromYear > value) fromYear = value;
-  }
-  applyFilters();
-  $(`[data-field="${field}"]`)?.focus({ preventScroll: true });
+// 검색창의 입력과 스크롤을 그대로 둔 채 필터 부분만 연다.
+function toggleFilters(open) {
+  filterDraft = open ? currentFilters() : null;
+  const panel = $('#find-filters');
+  if (!panel) return;
+  panel.hidden = !open;
+  panel.innerHTML = filterPanel();
+  $('.filterToggle')?.setAttribute('aria-expanded', String(open));
+  if (!open) focusFilter();
 }
+// 공통 클릭 처리에서 사라진 단추 대신 머리글로 옮긴 초점을 필터로 돌린다.
+const focusFilter = () => queueMicrotask(() => $('.filterToggle')?.focus());
+function syncFilterFields() {
+  for (const field of $$('#find-filters select')) field.value = filterDraft[field.dataset.field];
+}
+function changeFilter(field, value) {
+  if (!Object.hasOwn(filterDefaults, field)) return;
+  const fields = filterDraft || currentFilters();
+  fields[field] = value;
+  if (fields.from && fields.to && fields.from > fields.to) {
+    if (field === 'from') fields.to = value;
+    else fields.from = value;
+  }
+  if (filterDraft) syncFilterFields();
+  else applyFilters(fields);
+}
+// 팝업의 Esc 닫기보다 먼저, 열려 있는 필터만 취소한다.
+window.addEventListener(
+  'keydown',
+  e => {
+    if (phase !== 'find' || hidden || !filterDraft || e.key !== 'Escape' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    toggleFilters(false);
+  },
+  true,
+);
 
 /* ───────── 질문 ───────── */
+// 분반만 답하면 방금 물은 날짜를 채워 질문한다. 주제나 날짜를 새로 적었다면 그대로 보낸다.
+function completeLesson(q, link, d) {
+  if (!link || link.id !== d?.id || !Array.isArray(link.choices) || !link.choices.length) return q;
+  const m = /^(?:그럼\s*|그러면\s*)?([a-z]|\d{1,2})\s*(?:분반|반|조)(?:으로|은|는|이요|요|이야|입니다|이에요|도)?[?？!.~]*$/i.exec(q);
+  if (!m || !Number.isInteger(link.month) || link.month < 1 || link.month > 12 || !Number.isInteger(link.day) || link.day < 1 || link.day > 31)
+    return q;
+  const yr = Number.isInteger(link.year) && link.year >= 1900 && link.year <= 2199 ? link.year + '년 ' : '';
+  return m[1].toUpperCase() + '반 ' + yr + link.month + '월 ' + link.day + '일 수업 주제';
+}
 /** quiet이면 최근 검색에 남기지 않는다(권하는 질문 단추, 주소로 넘어온 질문). from은 이어 물을 공지 id다(최근 검색에서 다시 물을 때) */
 async function ask(q, { quiet = false, from } = {}) {
   q = q.trim();
   if (!q || pending) return;
+  if (from === undefined && phase === 'ask' && linked()) q = completeLesson(q, liveState?.lesson, docAt(notice));
   const rid = ++runId,
     state = { q, wait: true, ids: [] };
   let at = from === undefined && linked() ? notice : -1;
@@ -371,6 +443,7 @@ async function ask(q, { quiet = false, from } = {}) {
       ids: r.server ? ids : sortSubset(ids, q),
       page: r.page,
       attachment: r.attachment,
+      lesson: r.lesson,
       schedule: r.schedule,
       server: !!r.server,
     });
@@ -397,11 +470,11 @@ function replay(n) {
   if (!e) return;
   if (e.t === 'ask') return pending ? toast('앞 질문의 답을 찾고 있어요.') : ask(e.q, { from: e.id || '' });
   if (e.t === 'find') {
-    clearFields();
-    ({ w: searchTerm, b: filterBoard, s: filterState, o: filterSort, f: fromYear, y: toYear } = e);
-    filterExpand = !!(fromYear || toYear);
-    findSlot = noteSearch(e);
-    return go('find', -1);
+    return tab('find', () => {
+      clearFields();
+      ({ w: searchTerm, b: filterBoard, s: filterState, o: filterSort, f: fromYear, y: toYear } = e);
+      findSlot = noteSearch(e);
+    });
   }
   const topic = TOPICS.findIndex(([name]) => name === e.a),
     who = PEOPLE.findIndex(([name]) => name === e.c);
@@ -445,19 +518,20 @@ function calendarFile(j) {
 
 /* ───────── 누르기 ───────── */
 const tab = (name, change) => {
+  if (isTabRoot(name)) return begin(name, change);
   if (phase !== name || hidden) return go(name, -1, change);
   change?.();
   render();
 };
 const actions = {
-  home: () => (clearFields(), begin()),
+  home: () => tab('start'),
   back,
   demo: (n, v, at) => actionFor(['home', 'find', 'agenda', 'saved', 'counsel'][n], at),
   find: () => tab('find'),
   fresh: () => tab('find', () => (clearFields(), (filterSort = 'new'))),
   saved: () => tab('saved'),
   past: () => tab('past'),
-  agenda: () => tab('agenda', () => ((calScope = 'end'), (calSel = 0), (calMonth = today.slice(0, 7)))),
+  agenda: () => tab('agenda'),
   counsel: () => tab('counsel', () => (advice = choice = '')),
   compare: () => tab('compare', () => pickCompare(prevState.at(-1)?.notice)),
   menu: () => go('menu'),
@@ -499,7 +573,7 @@ const actions = {
   siteBack() {
     // 목록에서 바로 온 글이면 보던 자리로, 아니면 지금 게시판 목록으로
     if (prevState.at(-1)?.upper !== 'read' && prevState.length) return back();
-    savePage();
+    if (!isTabRoot(phase)) savePage();
     upper = '';
     chosen = -1;
     updateCampus();
@@ -517,11 +591,12 @@ const actions = {
     keepSaved();
     render(at);
   },
-  theme(n, v, at) {
+  theme() {
     theme = theme === 'dark' ? 'light' : 'dark';
     keep('theme', theme);
-    $('#bar').innerHTML = topBrand();
-    render(at);
+    if (!kauPanel) $('#bar').innerHTML = topBrand();
+    $('.theme-switch')?.setAttribute('aria-checked', String(theme === 'dark'));
+    updateSteps();
   },
   mobile: (n, v, at) => changeView('mobile', at),
   pc: (n, v, at) => changeView('pc', at),
@@ -534,18 +609,34 @@ const actions = {
     fit();
   },
   hide() {
+    if (!popupView()) return;
     if (kauPanel) return kauPanel.close();
     hidden = !hidden;
     if (hidden && pane === 'chat') pane = 'both';
     render();
   },
   enlarge(n, v, at) {
+    if (!popupView()) return;
     tall = !tall;
     render(at);
   },
   ics: n => calendarFile(n),
   clear: () => (clearFields(), render()),
-  yearToggle: () => ((filterExpand = !filterExpand), applyFilters()),
+  filters: () => toggleFilters(!filterDraft),
+  filterClose: () => toggleFilters(false),
+  filterReset() {
+    filterDraft = { ...filterDefaults };
+    syncFilterFields();
+  },
+  filterApply() {
+    applyFilters(filterDraft);
+    focusFilter();
+  },
+  filterRemove(n, field) {
+    if (!Object.hasOwn(filterDefaults, field)) return;
+    applyFilters({ ...currentFilters(), [field]: filterDefaults[field] });
+    focusFilter();
+  },
   sort: (n, v) => ((filterSort = v), applyFilters()),
   refine() {
     const word = liveState.keyword;
@@ -640,7 +731,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-  actionFor(hidden ? 'hide' : tall ? 'enlarge' : phase === 'start' ? 'hide' : 'back');
+  actionFor(hidden ? 'hide' : tall ? 'enlarge' : isTabRoot(phase) ? 'hide' : 'back');
 });
 window.addEventListener('resize', fit);
 
@@ -680,10 +771,10 @@ if (!kauPanel?.blocked) {
   document.addEventListener('visibilitychange', checkFresh);
   theme = recall('theme') === 'dark' ? 'dark' : 'light';
   recallSearches();
+  const firstQuestion = initialRoute();
   showCase();
   document.fonts.ready.then(fit);
   ready = boot();
   kauPanel?.ready();
-  const firstQuestion = new URLSearchParams(location.search).get('q');
-  if (firstQuestion) ask(firstQuestion.slice(0, 350), { quiet: true });
+  if (firstQuestion) ask(firstQuestion, { quiet: true });
 }

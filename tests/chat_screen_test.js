@@ -14,7 +14,8 @@ const NOW = '?asof=2026-12-24&hm=20:00';
 
 // ───────── C1 정적 검사 ─────────
 function c1() {
-  const html = rd('chat/index.html'), css = rd('chat/chat.css'), font = rd('chat/assets/font/pretendard.css');
+  const styles = ['chat.css','home-full.css','find-panel.css','date-line.css','phone-keys.css'];
+  const html = rd('chat/index.html'), css = styles.map(f => rd('chat/' + f)).join('\n'), font = rd('chat/assets/font/pretendard.css');
   const csp = (html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/) || [])[1] || '';
   const dir = n => (csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1).join(' ');
   const scripts = [...html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map(m => m[1]), v = (html.match(/data-v="(\d+)"/) || [])[1];
@@ -26,7 +27,7 @@ function c1() {
   check('C1 바깥 주소에서 스크립트, 모양, 그림을 불러오지 않는다', !/<(?:script|link|img)[^>]*(?:src|href)="(?:https?:)?\/\//.test(html) && !/url\(\s*["']?(?:https?:)?\/\//.test(css + font) && !/@import/.test(css));
   check('C1 원문으로 나갈 때 이 화면 주소를 넘기지 않는다', /name="referrer"\s+content="no-referrer"/.test(html));
   check('C1 화면 스크립트가 차례대로 모두 있다', scripts.map(s => s.split('?')[0]).join() === SCREEN.join() && scripts.every(s => fs.existsSync(path.join(P, 'chat', s.split('?')[0]))), scripts.join(' '));
-  check('C1 판 번호가 모두 같다', !!v && [...html.matchAll(/\?v=(\d+)"/g)].every(m => m[1] === v) && (html.match(/\?v=/g) || []).length === SCREEN.length + 1, v);
+  check('C1 판 번호가 모두 같다', !!v && [...html.matchAll(/\?v=(\d+)"/g)].every(m => m[1] === v) && (html.match(/\?v=/g) || []).length === SCREEN.length + styles.length && styles.every(f => html.includes('href="' + f + '?v=' + v + '"')), v);
   check('C1 화면이 돌지 못할 때 보이는 안내가 있다', /class="fallback"/.test(html) && /https:\/\/www\.kau\.ac\.kr/.test(html));
   const BAD = [/insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new\s+Function\s*\(/, /set(?:Timeout|Interval)\s*\(\s*['"`]/, /document\.cookie/, /sendBeacon/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /srcdoc/];
   for (const f of SCREEN.concat('worker.js')) {
@@ -64,7 +65,7 @@ async function screen() {
   check('C2 자료를 읽는다', s.run('loaded') === true && s.run('archive.length') > 5000, s.run('archive.length'));
   check('C2 자료는 data/ 아래 파일과 갱신 상태만 읽는다', s.fetched.every(u => /^\.\.\/(?:data\/[\w/-]+\.json|refresh-status)(?:\?|$)/.test(u)), s.fetched.join(' '));
   check('C2 첫 화면에 공지 건수가 보인다', new RegExp(s.run('archive.length').toLocaleString('ko-KR') + '건').test(s.text()), s.text().slice(0, 80));
-  for (const a of ['agenda', 'find', 'saved', 'counsel', 'menu', 'about']) { const h = await s.open(a); check('C2 화면이 열린다: ' + a, s.text(h).length > 20 && !/undefined|NaN|\[object/.test(s.text(h)), s.text(h).slice(0, 120)); }
+  for (const a of ['agenda', 'find', 'saved', 'counsel', 'menu', 'about']) { const h = await s.open(a); check('C2 화면이 열린다: ' + a, (a === 'menu' ? /role="switch"/.test(h) && /다크 모드/.test(h) && /이용 안내/.test(h) && (h.match(/<button/g) || []).length === 2 : s.text(h).length > 20) && !/undefined|NaN|\[object/.test(s.text(h)), s.text(h).slice(0, 120)); }
   const before = s.fetched.length;
   await s.ask('휴학 신청은 언제까지 하면 돼?');
   check('C2 질문에 답하고 근거 공지를 단다', s.run('liveState.ids.length') > 0 && /근거/.test(s.text()), s.text().slice(0, 160));
@@ -268,7 +269,7 @@ async function recent() {
   const s = await openScreen({ search: NOW });
   const list = t => JSON.parse(t.store.get(KEY) || '[]');
   const type = (t, word) => t.run(`document.querySelector('.lookup input').value = ${JSON.stringify(word)}`);
-  check('R1 처음에는 최근 검색이 없고 첫 화면에 그 단추도 없다', s.run('searches.length') === 0 && !/data-act="past"/.test(s.html()), s.text().slice(0, 120));
+  check('R1 처음에는 기록이 비어 있어도 홈에서 최근 검색을 열 수 있다', s.run('searches.length') === 0 && /data-act="past"/.test(s.html()) && /최근 검색이 없어요/.test(s.run('pastView()')), s.text().slice(0, 120));
   s.run("actionFor('try:장학생')"); await s.until('!pending', 20000);
   check('R1 권하는 질문 단추는 남기지 않는다', list(s).length === 0, s.store.get(KEY));
   await s.ask('휴학 신청은 언제까지 하면 돼?');
@@ -278,11 +279,13 @@ async function recent() {
 
   // 찾기: 검색어가 같은 동안 조건을 바꾸면 한 기록을 갈아 끼운다
   s.run("actionFor('home')"); s.run("actionFor('find')");
-  type(s, '장학'); s.run("changeFilter('status', 'open')");
+  type(s, '장학'); s.run("actionFor('filters')"); s.run("changeFilter('status', 'open')");
   s.run("changeFilter('kind', '장학/대출공지')");
-  s.run("actionFor('sort:new')");
+  check('R2 적용 전에는 아직 기록하지 않는다', list(s).every(e => e.t !== 'find'));
+  s.run("actionFor('filterApply')");
+  s.run("actionFor('sort:active')");
   const finds = () => list(s).filter(e => e.t === 'find');
-  check('R2 찾기 조건은 고를 때마다 쌓지 않고 한 기록으로 남긴다', finds().length === 1 && finds()[0].w === '장학' && finds()[0].s === 'open' && finds()[0].b === '장학/대출공지' && finds()[0].o === 'new', s.store.get(KEY));
+  check('R2 찾기 조건은 고를 때마다 쌓지 않고 한 기록으로 남긴다', finds().length === 1 && finds()[0].w === '장학' && finds()[0].s === 'open' && finds()[0].b === '장학/대출공지' && finds()[0].o === 'active', s.store.get(KEY));
   type(s, '근로'); s.run('applyFilters()');
   check('R2 검색어를 바꾸면 새 기록이다', finds().length === 2 && finds()[0].w === '근로' && finds()[1].w === '장학', s.store.get(KEY));
   s.run("actionFor('clear')"); type(s, ''); s.run('applyFilters()');
@@ -312,7 +315,7 @@ async function recent() {
   check('R4 최근 검색 쪽에 질문, 찾기, 상담이 모두 나온다', ['휴학 신청은 언제까지 하면 돼?', '근로', topic + ', ' + who, '공지 찾기', '맞춤 상담', '기록 지우기'].every(w => again.text(past).includes(w)) && (past.match(/data-act="replay:\d+"/g) || []).length === 4, again.text(past).slice(0, 260));
   const at = t => again.run(`searches.findIndex(e => e.t === ${JSON.stringify(t)})`);
   again.run(`actionFor('replay:' + searches.findIndex(e => e.t === 'find' && e.w === '장학'))`);
-  check('R5 찾기 기록을 누르면 그때 조건으로 돌아간다', again.run('phase') === 'find' && again.run('[searchTerm, filterBoard, filterState, filterSort].join()') === '장학,장학/대출공지,open,new' && again.run('searches[0].w') === '장학', again.run('[phase, searchTerm, filterBoard, filterState, filterSort].join()'));
+  check('R5 찾기 기록을 누르면 그때 조건으로 돌아간다', again.run('phase') === 'find' && again.run('[searchTerm, filterBoard, filterState, filterSort].join()') === '장학,장학/대출공지,open,active' && again.run('searches[0].w') === '장학', again.run('[phase, searchTerm, filterBoard, filterState, filterSort].join()'));
   again.run(`actionFor('replay:${at('counsel')}')`);
   check('R5 상담 기록을 누르면 그 주제와 신분으로 돌아간다', again.run('phase') === 'counsel' && again.run('advice') === 0 && again.run('choice') === 2, again.run('[phase, advice, choice].join()'));
   again.run(`actionFor('replay:${at('ask')}')`); await again.until('!pending && liveState', 20000);
@@ -352,7 +355,7 @@ async function recent() {
   // O 찾기 화면과 대화 목록의 차례 안내
   const f = await openScreen({ search: NOW });
   f.run("actionFor('find')");
-  check('O2 찾기 화면: 신청 중 먼저일 때 차례를 알린다', /class="ordernote">신청 중과 신청 예정이 먼저, 나머지는 최신순이에요\./.test(f.html()), f.text().slice(0, 200));
+  check('O2 최신순이 기본이고 안내 문구가 중복되지 않는다', f.run("filterSort === 'new' && queryIndex().join() === archive.join()") && /마감 임박순/.test(f.html()) && !/신청 중 먼저|ordernote|최근에 올라온 공지부터/.test(f.html()), f.text().slice(0, 200));
   const told = ids => f.text(f.run(`orderNote(${JSON.stringify(ids)})`));
   const sorted = f.run('archive.slice().sort(byActive)'), rank = j => f.run(`stateOrder(docAt(${j}))`);
   const [a0, a1, a2] = [0, 1, 2].map(n => sorted.filter(j => rank(j) === n).slice(0, 2));
@@ -361,10 +364,11 @@ async function recent() {
     check('O2 차례 안내는 목록에 든 상태만 말한다', got[0] === '마감이 가까운 공지부터 보여요.' && got[1] === '신청이 먼저 열리는 공지부터 보여요.' && got[2] === '신청 중이 먼저, 신청 예정이 다음이에요.' && got[3] === '신청 중이 먼저, 나머지는 최신순이에요.' && got[4] === '신청 예정이 먼저, 나머지는 최신순이에요.' && got[5] === '최근에 올라온 공지부터 보여요.', got.join(' | '));
   }
   f.run("changeFilter('status', 'open')");
-  check('O2 찾기 화면: 신청 중만 고르면 나머지를 말하지 않는다', f.run('archive.filter(j => docAt(j).state === "open").length') < 2 || (/class="ordernote">마감이 가까운 공지부터 보여요\./.test(f.html()) && !/나머지는/.test(f.html())), f.text().slice(0, 200));
+  f.run("actionFor('sort:active')");
+  check('O2 신청 중 결과를 기한이 가까운 차례로 읽는다', f.run(`queryIndex().every((j,i,a) => docAt(j).state === 'open' && (!i || (docAt(a[i-1]).end || '9999') <= (docAt(j).end || '9999')))`) && !/ordernote/.test(f.html()), f.text().slice(0, 200));
   f.run("changeFilter('status', 'all')");
   f.run("actionFor('sort:new')");
-  check('O2 찾기 화면: 최신순일 때 차례를 알린다', /class="ordernote">최근에 올라온 공지부터 보여요\./.test(f.html()) && !/나머지는 최신순/.test(f.html()), f.text().slice(0, 200));
+  check('O2 최신순 복원과 정렬 선택 표시', f.run('queryIndex().join() === archive.join()') && /data-act="sort:new"[^>]*aria-pressed="true"/.test(f.html()) && !/ordernote|최근에 올라온 공지부터/.test(f.html()), f.text().slice(0, 200));
   await f.ask('장학생');
   check('O2 대화의 공지 목록에도 차례를 알린다', f.run('liveState.mode') !== 'list' || /class="ordernote"/.test(f.html()), f.text().slice(0, 160));
   const [o, c] = f.run("(() => { const a = archive.slice().sort(byActive); return [a.find(j => docAt(j).state === 'open'), a.find(j => stateOrder(docAt(j)) === 2)]; })()");

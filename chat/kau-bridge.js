@@ -1767,9 +1767,27 @@
     };
   }
 
+  // 서류를 내는 동작과 의문형 어미만 남은 질문은 새 공지의 제목이 아니다.
+  // 전체 문장에서 문법 요소를 지우고도 명사나 다른 조건이 남으면 앞 공지로 묶지 않는다.
+  function continuationField(rawQ, prev) {
+    if (!prev || !prev.id || typeof rawQ !== 'string' || rawQ.length > 72) return '';
+    const s = rawQ.replace(/[\s?!？.,~]+/g, '').replace(/^(?:그럼|그러면|그리고|그런데|혹시)/, '')
+      .replace(/^(?:(?:이|그|해당|위)공지(?:에서|의|는|에)?|여기서|그거|이거)/, '');
+    const form = /^([가-힣]{2,10}(?:서|서식|양식|계획안|제출물))(?:는|은|의)?(?:분량|몇(?:쪽|장|매|페이지)|쪽수|페이지수)(?:까지|이내|제한)?(?:은|는|이|가)?(?:야|이야|예요|인가요?|이죠|인지|알려줘|알려주세요)?$/.exec(s);
+    if (form && [prev.body, prev.title, ...(prev.att || []).map(a => a.n)].some(x => String(x || '').replace(/\s/g, '').includes(form[1]))) return 'length';
+    const day = s.replace(/^(?:[a-z]|\d{1,2})(?:분반|반|조)(?:은|는|의)?/i, '');
+    if (/^(?:\d{4}년)?\d{1,2}(?:월|[./])\d{1,2}일?(?:에|의)?(?:[a-z]반)?(?:수업|강의|교육)?(?:내용|주제)(?:가|는|이|은)?(?:뭐야?|뭔가요|알려줘|알려주세요)?$/i.test(day) && (prev.att || []).some(a => /(?:class|section|분반)[ _-]*[a-z0-9]/i.test(a.n))) return 'course';
+    if (!/(?:제출|보내|접수|어디|방법|절차|기한|마감|언제|올려|내면|내야)/.test(s)) return '';
+    const rest = s.replace(/(?:신청서|지원서|제출물|접수처|제출처|구비서류|첨부파일|자료|서류|파일|신청|제출|접수|방법|절차|경로|장소|기한|기간|마감일?|언제까지|언제|어디에서(?!류)|어디로|어디에다?|어디서|어디|어떻게|보내|보낼|내야|내면|내지|내|올려|올리|알려주세요|알려줘|인지|인가요?|이에요|이야|예요|할까요?|하면|해야|하나요?|하는지|해요?|되나요?|되죠|되지|될까요?|돼요?|면|야|은|는|을|를|이|가|에|도|좀|요)/g, '');
+    if (rest) return '';
+    if (/기한|기간|마감|언제/.test(s) && /제출|접수|신청/.test(s)) return 'deadline';
+    return /어디|어떻게|방법|절차|경로|장소|제출처|접수처/.test(s) && /서류|파일|자료|제출|접수처|보내|올려|올리|내면|내야|신청서|지원서/.test(s) ? 'route' : '';
+  }
+
   /* Detects multi-turn deictic / facet continuation vs topic switch (never hijacks queries with a new subject noun or calendar/list browse intent!) */
   function isFollowUpToPreviousTurn(rawQ, prevCard) {
     if (!prevCard || !prevCard.id) return false;
+    if (continuationField(rawQ, prevCard)) return true;
     const q = normalizeColloquialQuery(rawQ);
     const qWithoutCallerStatus = q.replace(/(?:군\s*)?휴학\s*중(?:에|인데|이라|이라도)?|복학\s*예정(?:인데|이라|자)?|재학\s*중(?:에|인데)?|졸업\s*예정(?:인데|자)?|초과\s*학기(?:인데|생)?/g, ' ');
     const newSubjectTokens = extractSubjectTokens(qWithoutCallerStatus);
@@ -2478,6 +2496,35 @@
         });
         const hydrated = await hydrateDocsAndBuildCards(targetDocs, today, hm, rawQ);
         const topH = hydrated[0] || prevCard;
+        const field = continuationField(rawQ, targetDocs[0]);
+        if (targetDocs.length === 1 && (field === 'route' || field === 'deadline')) {
+          const doc = targetDocs[0];
+          const kind = /신청서|지원서|신청\s*(?:방법|절차|기간|마감)/.test(rawQ) ? '신청' : /접수처|접수\s*(?:방법|기간)/.test(rawQ) ? '접수' : '제출';
+          // 본문 속 동사가 아니라 줄의 항목명을 비교한다. 접수와 제출 경로가 다른 경우가 있다.
+          const label = /^(?:[•·□○*\-]|(?:\d{1,2}|[가-하])[.)])?\s*(?:서류\s*)?(제출|접수|신청)\s*(방법|장소|경로|절차|처|기한|기간|마감|일시)\s*[:：]\s*(.+)$/;
+          const picks = [], labels = new Set();
+          if (field === 'deadline') {
+            for (const period of (doc.per || [])) {
+              const name = String(period.label || '').trim();
+              if (period.role !== 'apply' || !name.endsWith(kind) || !period.text || !/\d{1,2}\s*[월.\/-]/.test(period.text)) continue;
+              const text = String(period.text).trim().replace(/^.{1,24}?\s*[:：]\s*/, old => old.includes(kind) ? '' : old);
+              if (!labels.has(name) && text.length < 140) { labels.add(name); picks.push({ tag: name, text }); }
+            }
+          }
+          if (!picks.length) {
+            for (const line of (topH._excerptLines || [])) {
+              const m = label.exec(line);
+              if (!m || m[1] !== kind || m[3].length < 2 || m[3].length > 340 || /0[1]([016-9])[- .]?\d{3,4}[- .]?\d{4}|\d{6}-\d{7}|(?:교수|명단|학번|개인정보).{0,40}@/i.test(m[3])) continue;
+              if ((field === 'deadline') !== /기한|기간|마감|일시/.test(m[2])) continue;
+              if (field === 'deadline' && !/\d{1,2}\s*[월.\/-]/.test(m[3])) continue;
+              if (!labels.has(m[3])) { labels.add(m[3]); picks.push({tag: kind + (m[2] === '처' ? '' : ' ') + m[2], text: m[3]}); }
+            }
+          }
+          const joined = picks.map(p => '[' + p.tag + '] ' + p.text).join('\n');
+          if (joined && joined.length <= 360 && picks.length <= 3) {
+            return { kind: 'found', q: rawQ, asOf: today, asOfTime: hm, cards: [topH], sourceIds: [doc.id], answer: joined, answerParts: picks };
+          }
+        }
         const seedForHelpers = rawQ + ' ' + (topH ? (topH.title || '') : '');
         const followMenus = matchPortalMenus(seedForHelpers);
         const followAdvisors = matchAdvisorContacts({ q: seedForHelpers, cards: hydrated });

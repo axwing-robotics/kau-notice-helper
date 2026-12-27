@@ -26,7 +26,7 @@ async function main() {
   }
   const setClipboard = () => run(`globalThis.copied=[];globalThis.navigator={clipboard:{writeText:async text=>copied.push(text)}};`);
   setClipboard();
-  check('메뉴에 맡기기 단추', (await s.open('menu')).includes('data-act="handoff:-1"'));
+  check('홈에 맡기기 단추', s.html().includes('data-act="handoff:-1"'));
   const pathStart = s.fetched.length;
   await s.open('handoff:-1');
   const weekly = preview();
@@ -92,7 +92,9 @@ async function main() {
   );
   check('단일 공지 답에서 바로 진입', s.html().includes('data-act="' + open + '"'));
   await s.open('menu');
-  check('메뉴도 보고 있던 공지 유지', s.html().includes('data-act="' + open + '"'));
+  check('메뉴는 맡기기를 중복 표시하지 않음', !s.html().includes('data-act="' + open + '"'));
+  await s.open('back');
+  check('메뉴를 닫으면 보던 공지와 맡기기 단추가 유지됨', run('phase === "ask" && notice === ' + j) && s.html().includes('data-act="' + open + '"'));
   await s.open(open);
   const answered = preview();
   check('답의 근거 항목만 전달하고 질문 제외', answered.includes('신청 대상: 학부 재학생') && !/비공개질문|홍길동/.test(answered));

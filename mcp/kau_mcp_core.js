@@ -490,6 +490,7 @@ async function answerQuestion(args) {
   const screen = { answer, parts: (r && r.answerParts) || null, ids: shown.slice(0, 12).map(c => c.id), kind: String((r && r.kind) || ''), page: (r && r.page) || null };
   if (r.office) screen.office=r.office;
   if (r.attachment) screen.attachment = r.attachment;
+  if (r.lesson) screen.lesson = r.lesson;
   if (r.schedule) screen.schedule = r.schedule;
   const details = pickSources(r, answer, st.agent && st.agent.byId);
   // 화면은 '가까운 공지'를 카드로 따로 보여 주지만 API는 출처를 비운다. 출처 없이 가까운 공지를 보여 준다고 말하지 않게 한다
