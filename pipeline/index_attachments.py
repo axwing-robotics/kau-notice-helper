@@ -29,6 +29,15 @@ UNSAFE = re.compile(r'\b\d{6}\s*[- ]\s*[1-8]\d{6}\b|(?:^|\D)(?:01[016789]|050\d)
 def allowed(url):
     return bool(isinstance(url,str) and URL.fullmatch(url))
 
+def template_name(name):
+    # Keep all privacy checks. Discard a form's trailing revision date instead of publishing the digits.
+    m=re.search(r'(?<!\d)(20\d{6})(?=\.(?:hwpx?|pdf)$)',name,re.I)
+    if m and re.search(r'양식|서식|신청서|지원서',name):
+        try: dt.datetime.strptime(m[1],'%Y%m%d')
+        except ValueError: return name
+        return name[:m.start()].rstrip()+name[m.end():]
+    return name
+
 def candidates(docs, since):
     for d in sorted(docs, key=lambda d:d.get('date',''), reverse=True):
         if d.get('code') not in ('s1101','s1201') or d.get('date','') < since: continue
@@ -37,6 +46,7 @@ def candidates(docs, since):
         seen=set()
         for a in d.get('att') or []:
             name=' '.join(str(a.get('n') or '').split())[:110]; url=a.get('u')
+            name=template_name(name)
             if not name or SKIP.search(re.sub(r'\s+', '',name)) or UNSAFE.search(name): continue
             if not allowed(url) or url in seen: continue
             seen.add(url)

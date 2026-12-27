@@ -31,6 +31,16 @@ function officeAnswer(st, q) {
     office: { office, school, unit: title },
   };
 }
+function sameName(raw, display) {
+  const name = String(raw || '')
+    .trim()
+    .replace(/\s+/g, ' ');
+  if (name === display) return true;
+  const m = /(?:^|\D)(20\d{2})(\d{2})(\d{2})(?=\.(?:hwpx?|pdf)$)/i.exec(name);
+  if (!m || !/양식|서식|신청서|지원서/.test(name)) return false;
+  const date = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return date.toISOString().slice(0, 10) === m.slice(1).join('-') && name.replace(/\s*20\d{6}(?=\.(?:hwpx?|pdf)$)/i, '') === display;
+}
 function privateIndex(st) {
   const file = process.env.KAU_ATTACHMENTS || path.join(st.dir, 'attachments.json');
   if (!process.env.KAU_ATTACHMENTS && !(st.data.corpus.meta && !st.data.corpus.meta.slim)) return [];
@@ -60,18 +70,7 @@ function privateIndex(st) {
     const d = catalog.get(item.id);
     if (!d || !['s1101', 's1201'].includes(d.code) || item.title !== d.title || item.date !== d.date) continue;
     // An old, withdrawn or replaced attachment is not evidence for the latest version of a notice.
-    const files = item.files.filter(
-      f =>
-        f &&
-        Array.isArray(d.att) &&
-        d.att.some(
-          a =>
-            a.u === f.url &&
-            String(a.n || '')
-              .trim()
-              .replace(/\s+/g, ' ') === f.name,
-        ),
-    );
+    const files = item.files.filter(f => f && Array.isArray(d.att) && d.att.some(a => a.u === f.url && sameName(a.n, f.name)));
     if (files.length) docs.push({ id: d.id, title: d.title, date: d.date, files });
   }
   cached = { key, docs };
