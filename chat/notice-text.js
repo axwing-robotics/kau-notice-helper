@@ -11,6 +11,47 @@ const titleText = s =>
     .replace(/^[\s○●◆◇■□▶▷★☆※♣*]+/, '')
     .replace(/[\s○●◆◇■□▶▷★☆♣*]+$/, '')
     .trim();
+/* 목록과 큰 제목에 쓰는 짧은 이름. 앞의 [부서]와 뒤의 '안내'처럼 뜻을 바꾸지 않는 꾸밈말만 뗀다.
+ * live(신청 중이거나 예정)면 학년도와 학기도 뗀다. 지난 글은 언제 것인지 알아야 하므로 남긴다 */
+const TERM = '(?:20\\d\\d|\\d\\d)\\s*(?:학년도|년도|년)';
+const HALF = '(?:제?\\s*[12]\\s*학기|동계|하계|상반기|하반기|전기|후기)';
+const TERM_IN = new RegExp(TERM + '(?:\\s*' + HALF + ')?');
+const TERM_AT = new RegExp(
+  '^(?:' + TERM + '(?:도)?\\s*[,.]?\\s*(?:' + HALF + '|[1-9]\\d?\\s*월)?|\\d\\d-[12]\\s*학기|20\\d\\d(?=\\s)|' + HALF + '(?=\\s))\\s*',
+);
+const ROUND_AT = /^(?:제\s*)?\d{1,3}\s*회\s+(?=\S)/;
+const SIDE_NOTE =
+  /(?:접수|신청|제출|납부|모집)?\s*(?:기간|기한|마감|일자)|까지|온라인|오프라인|수정|추가|변경|업데이트|update|재공지|재안내|필독|중요|긴급|첨부|링크|상시|선착순|[~∼]|\d{1,2}\s*[./월]\s*\d{1,2}/i;
+const TAIL_NOTE =
+  /\s*(?:에\s*대한|에\s*관한|관련|및)?\s*(?:재?안내(?:\s*(?:공지|드립니다))?|안내문|공지(?:사항)?|공고(?:문)?|알림|알려\s*드립니다)\s*[.!~]*$/;
+/* 제목 앞에 붙는 부서나 말머리. '[(주)회사] 행사'처럼 안에 괄호가 또 있어도 짝이 맞는 데까지 뗀다 */
+const HEAD_TAG =
+  /^(?:\s*(?:\[[^\]]{1,40}\]|［[^］]{1,40}］|【[^】]{1,40}】|〔[^〕]{1,40}〕|<[^>]{1,40}>|＜[^＞]{1,40}＞|\([^()]{1,40}\)|（[^（）]{1,40}）)\s*)+(?=\S)/;
+function briefTitle(title, live) {
+  const full = String(title || '')
+    .normalize('NFC')
+    .replace(/\s+/g, ' ')
+    .trim();
+  let s = full
+    .replace(HEAD_TAG, m => (live ? '' : (m.match(TERM_IN)?.[0] || '') + ' '))
+    // 따옴표와 낫표는 벗기되, 뒤 낱말과 붙어 버리지 않게 띄운다('…2027」경진대회'). 조사는 그대로 잇는다
+    .replace(/[「『“"‘']([^「」『』“”"‘’']{2,60})[」』”"’'](\s*)(?=(.{0,3}))/g, (m, x, gap, next) =>
+      gap || !/^[가-힣A-Za-z0-9]/.test(next) || /^(?:은|는|이|가|을|를|의|에|와|과|로|도)(?:\s|$)/.test(next) ? x + gap : x + ' ',
+    )
+    .replace(/_[^\s_]{2,40}$/, '')
+    .replace(/\((?:재|사|주)\)\s*/g, '')
+    .replace(/\s*[[(（［]([^()[\]（）［］]*)[\])）］]/g, (m, x) => (SIDE_NOTE.test(x) || (live && /20\d\d\s*(?:년|학년도)/.test(x)) ? '' : m))
+    .trim();
+  if (live) s = s.replace(TERM_AT, '').replace(ROUND_AT, '');
+  // '집중호우에 따른 안내'에서 '안내'를 떼면 말이 끊긴다
+  const cut = s.replace(TAIL_NOTE, '');
+  s = (/(?:따른|위한|의한|하는|되는|있는|없는|할|될|된|의|및)$/.test(cut) ? s : cut)
+    .replace(/\s*[-–:,·/~]+$/, '')
+    .replace(/^[-–:,·/~]+\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s.replace(/[^가-힣A-Za-z0-9]/g, '').length >= 4 ? s : full;
+}
 const squash = s => String(s || '').replace(/\s+/g, '');
 const WORDS =
   '수강신청|계절학기|신청|접수|모집|제출|지원|응모|공모|등록|납부|추천|예약|투표|참가|참여|선발|교육|행사|특강|시험|운영|대회|강연|설명회|진행|실시|개최|활동|체험|공연|수강|이용|적용|시행|조사|관람|수령|입주|입사|응시|장학생|장학금|장학|이수|휴학|복학|전과|재입학|평가|점검|공사|프로그램|봉사|작업|구비|필요|첨부|기타|관련|상세|주요|교내|세부|근로|인턴|실습|채용|파견|멘토링|멘토|캠프|동아리|발급|조회|확인|대여|반납|상담|검사|접종|훈련|강의|과정|지급|수혜|시상|서류|및|추가|재학생|신입생|학점교류|대출|환불|취소|변경|정정|휴복학|참석|방문|우편|온라인|인터넷|1차|2차|3차';
@@ -465,7 +506,7 @@ const NOT_MONEY = /학점|평점|성적|점수|기간|기한|인원|정원|시�
 // 질문이 묻는 항목
 const ASKED = [
   ['문의', /문의|전화|연락처|연락할|담당|메일/],
-  ['서류', /서류|준비물|제출물|양식|서식|챙겨|챙길|지참|보여\s?(?:줘야|주면)|(?:뭘|무엇을|뭐)\s?(?:내|제출|준비)/],
+  ['서류', /서류|준비물|제출물|양식|서식|챙겨(?!\s?주)|챙길|지참|보여\s?(?:줘야|주면)|(?:뭘|무엇을|뭐)\s?(?:내|제출|준비)/],
   ['제출처', /제출처|접수처|어디(?:에서?|로|서)?[\s,]*(?:내|제출|접수)/],
   [
     '방법',
@@ -620,6 +661,13 @@ function answerRows(q, parts, one, quote, title = '') {
     notes = [],
     rows = [];
   const loose = [];
+  /** '유형1(방문) 장학금'에서 이름 앞에 붙은 구분 */
+  const kindOf = (tag, name) => {
+    const t = unmark(tag).trim();
+    return name && t.length > name.length + 1 && t.endsWith(name) && /[)\d]\s*$/.test(t.slice(0, -name.length))
+      ? t.slice(0, -name.length).trim()
+      : '';
+  };
   const put = (k, name, raw, pre = '') => {
     let v = tidyValue(raw, 420),
       later = '';
@@ -782,7 +830,7 @@ function answerRows(q, parts, one, quote, title = '') {
         return;
       }
       const v = i === 0 && own.length ? own[0].v : (i ? '' : lead) + seg,
-        pre = own[0]?.pre || (i ? '' : f?.pre) || '';
+        pre = own[0]?.pre || (i ? '' : f?.pre || kindOf(tag, name)) || '';
       if (inner || (i && rows.length === before)) {
         inner = false;
         if (!headingOnly(v)) put(k, name === '공지 내용' ? '' : name, v, pre);
@@ -1010,6 +1058,7 @@ if (typeof module !== 'undefined')
     answerRows,
     mergeSaidDate,
     titleText,
+    briefTitle,
     noticeRows,
     plainLines,
     showLines,

@@ -7,7 +7,7 @@
     'Apple SD Gothic Neo',
     'Malgun Gothic',
     sans-serif;
-  color: #162235;
+  color: #191f28;
   word-break: keep-all;
   text-align: left;
 }
@@ -26,7 +26,7 @@ a {
 }
 button {
   border: none;
-  background: #063782;
+  background: #1a5fe0;
   color: white;
   font-weight: 640;
   min-height: 48px;
@@ -56,7 +56,7 @@ a:focus-visible {
 }
 @media (hover: hover) {
   button:hover {
-    background: #052953;
+    background: #1550c2;
   }
 }
 dialog {
@@ -65,8 +65,8 @@ dialog {
   --kau-b: 0px;
   position: fixed;
   inset: auto var(--edge) calc(var(--kau-b) + var(--edge)) auto;
-  width: min(398px, 100vw - 2 * var(--edge));
-  height: min(680px, var(--kau-h) - 2 * var(--edge));
+  width: min(402px, 100vw - 2 * var(--edge));
+  height: min(686px, var(--kau-h) - 2 * var(--edge));
   max-width: none;
   max-height: none;
   margin: 0;
@@ -74,9 +74,9 @@ dialog {
   overflow: hidden;
   overscroll-behavior: contain;
   background: white;
-  color: #162235;
+  color: #191f28;
   border: 0;
-  border-radius: 20px;
+  border-radius: 26px;
   box-shadow:
     0 6px 36px #06275933,
     0 0 0 1px #10264912;
@@ -107,7 +107,7 @@ p {
   margin: 0;
 }
 dialog button {
-  border-radius: 8px;
+  border-radius: 16px;
   padding: 0 24px;
 }
 iframe {

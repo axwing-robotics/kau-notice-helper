@@ -14,7 +14,7 @@ const NOW = '?asof=2026-12-24&hm=20:00';
 
 // ───────── C1 정적 검사 ─────────
 function c1() {
-  const styles = ['chat.css','home-full.css','find-panel.css','date-line.css','phone-keys.css'];
+  const styles = ['chat.css','panel.css','phone-keys.css'];
   const html = rd('chat/index.html'), css = styles.map(f => rd('chat/' + f)).join('\n'), font = rd('chat/assets/font/pretendard.css');
   const csp = (html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/) || [])[1] || '';
   const dir = n => (csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1).join(' ');
@@ -47,7 +47,7 @@ function c1() {
 }
 
 // 화면 HTML에 우리가 만들지 않은 태그, 이벤트 속성, 바깥 주소가 있는지 본다
-const TAGS = new Set('section,header,div,p,h1,h2,h3,span,b,small,strong,em,mark,button,svg,path,img,a,form,input,label,select,option,details,summary,ul,li,ol,dl,dt,dd,table,thead,tbody,tr,th,td,article,nav,aside,time,br,hr,i,progress,main,footer'.split(','));
+const TAGS = new Set('section,header,div,p,h1,h2,h3,span,b,small,strong,em,mark,button,svg,path,circle,rect,img,a,form,input,label,select,option,details,summary,ul,li,ol,dl,dt,dd,table,thead,tbody,tr,th,td,article,nav,aside,time,br,hr,i,progress,main,footer'.split(','));
 function leaks(html) {
   const out = [];
   for (const m of html.matchAll(/<\/?([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g)) {
@@ -307,13 +307,13 @@ async function recent() {
   const blocks = html.split('<h3 class="grouphead">'), order = b => [...b.matchAll(/class="st-(\w+)"/g)].map(m => (m[1] === 'open' ? 0 : 1));
   const rising = a => a.every((v, i) => !i || a[i - 1] <= v);
   check('O1 묶음 안의 공지는 신청 중이 먼저, 신청 예정이 다음이다', !now || blocks.every(b => rising(order(b))), blocks.map(b => order(b).join('')).join(' | '));
-  check('O1 여러 건이면 어떤 차례인지 한 줄로 알린다', !now || n < 2 || /신청 중 먼저<\/span>/.test(html), s.text(html).slice(0, 160));
+  check('O1 여러 건이면 어떤 차례인지 한 줄로 알린다', !now || n < 2 || /신청 중인 공지가 먼저 나와요\./.test(s.text(html)), s.text(html).slice(0, 160));
   check('O1 묶음 제목은 둘 이상으로 나뉠 때만 단다', blocks.length !== 2, blocks.length - 1);
   check('O1 조사는 받침에 맞춘다', s.run("josa('졸업 예정자', '은는') + josa('휴학생', '은는') + josa('졸업 예정자', '이가') + josa('휴학생', '이가')") === '졸업 예정자는휴학생은졸업 예정자가휴학생이', '');
 
   // 같은 브라우저에서 새로 열면 그대로 남아 있다
   const again = await openScreen({ search: NOW, kept: s.store });
-  check('R4 새로 열어도 최근 검색이 남아 있다', again.run('searches.length') === 4 && /data-act="past"[^>]*>최근 검색/.test(again.html()), again.run('JSON.stringify(searches)'));
+  check('R4 새로 열어도 최근 검색이 남아 있다', again.run('searches.length') === 4 && /data-act="past"[^>]*>(?:<[^>]*>)*최근 검색/.test(again.html().replace(/<svg[\s\S]*?<\/svg>/g, '')), again.run('JSON.stringify(searches)'));
   again.run("actionFor('past')");
   const past = again.html();
   check('R4 최근 검색 쪽에 질문, 찾기, 상담이 모두 나온다', ['휴학 신청은 언제까지 하면 돼?', '근로', topic + ', ' + who, '공지 찾기', '맞춤 상담', '기록 지우기'].every(w => again.text(past).includes(w)) && (past.match(/data-act="replay:\d+"/g) || []).length === 4, again.text(past).slice(0, 260));
@@ -380,6 +380,14 @@ async function recent() {
   if (o !== undefined && c !== undefined) {
     check('O2 상태가 섞인 답 목록은 차례를 알린다', /class="ordernote"/.test(draw([o, c])), f.text(draw([o, c])).slice(0, 120));
     check('O2 서버가 준 차례 그대로인 목록에는 붙이지 않는다', !/class="ordernote"/.test(draw([c, o])), f.text(draw([c, o])).slice(0, 120));
+  }
+  // 모두 신청 중인 답 목록은 마감이 가까운 공지부터. 올라온 차례를 물은 목록과 상태가 섞인 목록은 받은 차례 그대로 둔다
+  const openOnes = f.run("archive.filter(j => docAt(j).state === 'open').sort(byActive).slice(0, 5)");
+  if (openOnes.length > 2) {
+    const back = openOnes.slice().reverse(), shown = (q, ids) => [...f.run(`searchResult({ q: ${JSON.stringify(q)}, ids: ${JSON.stringify(ids)}, limit: 8, parts: [] })`).matchAll(/data-act="detail:(\d+)"/g)].map(m => +m[1]).join();
+    check('O2 신청 중인 공지만 든 답 목록은 마감이 가까운 순', shown('물음', back) === openOnes.join(), shown('물음', back));
+    check('O2 올라온 차례를 물으면 받은 차례 그대로', shown('최근 올라온 공지', back) === back.join(), shown('최근 올라온 공지', back));
+    if (c !== undefined) check('O2 상태가 섞이면 받은 차례 그대로', shown('물음', [c, ...back]) === [c, ...back].join(), shown('물음', [c, ...back]));
   }
   // O 발췌 문구
   const src = await f.open('src:0');

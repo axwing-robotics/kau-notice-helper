@@ -99,10 +99,19 @@ function takeRecords(records) {
       tm: tm || '',
       beg: beg || '',
     });
-    Object.assign(docs[k], { periods, label, pic, body, slip, stage: '신청 마감', norm: alias(name) });
+    Object.assign(docs[k], { periods, label, pic, body, slip, stage: '신청 마감', norm: alias(name), brief: '' });
     archive.push(k);
   }
+  // 신청 중이거나 예정인 공지끼리 짧은 이름이 겹치면 원래 제목으로 돌린다
+  const live = archive.map(docAt).filter(isLive),
+    names = live.map(briefOf);
+  live.forEach((d, n) => {
+    if (names.indexOf(names[n]) !== names.lastIndexOf(names[n])) d.brief = d.title;
+  });
 }
+const isLive = d => d.state === 'open' || d.state === 'upcoming';
+/** 목록과 큰 제목에 쓰는 짧은 이름. 원래 제목은 근거 카드와 게시판에서 그대로 보인다 */
+const briefOf = d => (d.brief ||= briefTitle(d.title, isLive(d)));
 /** 처음 읽거나 새 자료로 바꾼다. 새로 생긴 공지의 자리를 돌려준다 */
 async function openData() {
   const known = new Set(byDoc.keys());

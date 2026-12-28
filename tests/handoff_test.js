@@ -46,7 +46,7 @@ async function main() {
   const j = run('archive.find(k => docAt(k).state === "open" && docAt(k).body) ?? archive[0]');
   const doc = run('docAt(' + j + ')');
   const open = 'handoff:' + j;
-  for (const action of ['read', 'detail', 'src', 'prep', 'files', 'event']) {
+  for (const action of ['read', 'detail', 'src']) {
     const html = await s.open(action + ':' + j);
     check('공지별 진입: ' + action, html.includes('data-act="' + open + '"'));
   }
@@ -90,15 +90,15 @@ async function main() {
   run(
     `go('ask', ${j}, () => {liveState={ids:[${j}],q:'비공개질문 내 실명은 홍길동',parts:[{tag:'신청 대상',text:'학부 재학생'},{tag:'신청 안내',text:'비공개질문 내 실명은 홍길동'}]}})`,
   );
-  check('단일 공지 답에서 바로 진입', s.html().includes('data-act="' + open + '"'));
-  await s.open('menu');
-  check('메뉴는 맡기기를 중복 표시하지 않음', !s.html().includes('data-act="' + open + '"'));
-  await s.open('back');
-  check('메뉴를 닫으면 보던 공지와 맡기기 단추가 유지됨', run('phase === "ask" && notice === ' + j) && s.html().includes('data-act="' + open + '"'));
+  check('답 화면에는 근거 단추, 맡기기는 근거 시트에', s.html().includes('data-act="src:' + j + '"') && !s.html().includes('data-act="' + open + '"'));
+  await s.open('src:' + j);
+  check('답의 근거 시트에서 바로 진입', run('phase === "src" && notice === ' + j) && s.html().includes('data-act="' + open + '"'));
   await s.open(open);
   const answered = preview();
   check('답의 근거 항목만 전달하고 질문 제외', answered.includes('신청 대상: 학부 재학생') && !/비공개질문|홍길동/.test(answered));
   await s.open('back');
+  await s.open('back');
+  check('두 번 뒤로 가면 보던 답', run('phase === "ask" && notice === ' + j));
   run(`go('ask', ${j}, () => {liveState={ids:[${j}],q:'학생의 원래 비공개 질문',attachment:{name:'Workshop Group D.pdf',page:3,quote:'4/9 Topic: Local expressions'}}})`);
   await s.open(open);
   const excerptPrompt = preview();

@@ -149,15 +149,16 @@ const KauHand = (() => {
     ].join('\n');
   }
   function open(j) {
-    const was = phase === 'menu' ? prevState.at(-1)?.phase : phase;
-    const answer = was === 'ask' && liveState?.ids?.length === 1 && liveState.ids[0] === j ? liveState : null;
+    // 근거 시트에서 맡기면 그 아래 답변을 함께 넘긴다
+    const from = isSheet(phase) ? prevState.findLast(p => !isSheet(p.phase)) : { phase, liveState };
+    const answer = from?.phase === 'ask' && from.liveState?.ids?.length === 1 && from.liveState.ids[0] === j ? from.liveState : null;
     if (j >= 0 && (!docAt(j) || !source(docAt(j)))) return toast('학교 원문 주소를 확인할 수 없어요.');
     go('handoff', j, () => {
       delegation = { answer, ready: null };
     });
   }
   const connection = () =>
-    `<div class="delegate-connect"><h3>내 비서에서 최신 공지 조회하기</h3>${sub('MCP를 지원하는 비서의 도구 설정에 아래 주소를 추가하세요. 로그인 없이 공개 공지만 읽어요.')}<div class="delegate-url" tabindex="0">${esc(endpoint())}</div>${outline('handCopy:mcp', 'MCP 주소 복사', 'clip')}<a class="delegate-guide" href="../agent/#mcp" target="_blank" rel="noopener noreferrer">연결 방법과 사용 예시${ic('open', 16)}</a></div>`;
+    `<div class="delegate-connect"><h3>내 비서에서 최신 공지 조회하기</h3>${sub('MCP를 지원하는 비서의 도구 설정에 아래 주소를 추가하세요. 로그인 없이 공개 공지만 읽어요.')}<div class="delegate-url" tabindex="0">${esc(endpoint())}</div>${outline('handCopy:mcp', 'MCP 주소 복사')}<a class="delegate-guide" href="../agent/#mcp" target="_blank" rel="noopener noreferrer">연결 방법과 사용 예시${ic('open', 16)}</a></div>`;
   function view() {
     if (!loaded) return sub('공지 자료를 불러와야 요청문을 만들 수 있어요.') + connection();
     const d = docAt(notice);
@@ -165,10 +166,10 @@ const KauHand = (() => {
     if (!delegation.ready) delegation.ready = prepare(notice, delegation.answer);
     const h = delegation.ready;
     if (!h || h.built !== dataStamp.built || (h.id && (!archive.includes(notice) || h.id !== d?.id))) {
-      return sub('공지 자료가 바뀌었어요. 최신 공지에서 다시 시작해 주세요.') + primary('find', '공지 찾기', 'search') + connection();
+      return sub('공지 자료가 바뀌었어요. 최신 공지에서 다시 시작해 주세요.') + primary('find', '공지 찾기') + connection();
     }
     const intro = h.id
-      ? cue('선택한 공지') +
+      ? '<p class="basis">선택한 공지</p>' +
         title(esc(h.data['제목'])) +
         `<div class="delegate-tasks" role="group" aria-label="맡길 일">${task.map(([label], i) => nav('handTask:' + i, label, i === h.task)).join('')}</div>`
       : title('이번 주 마감 정리') +
@@ -179,8 +180,10 @@ const KauHand = (() => {
       '<h3 class="delegate-label">복사할 내용</h3>' +
       `<div class="delegate-preview" role="region" aria-label="요청문 미리 보기" tabindex="0">${esc(prompt(h))}</div>` +
       sub('자동 전송하지 않아요. 개인정보가 없는지 확인한 뒤, 복사해서 쓰는 AI 비서에 붙여넣으세요.') +
-      primary('handCopy:task', '요청문 복사', 'clip') +
-      connection()
+      connection() +
+      '<div class="cta">' +
+      primary('handCopy:task', '요청문 복사') +
+      '</div>'
     );
   }
   function choose(n) {
@@ -210,7 +213,7 @@ const KauHand = (() => {
       toast('자동 복사가 막혀 있어요. 글을 직접 복사해 주세요.');
     }
   }
-  const link = j => (source(docAt(j)) ? row('handoff:' + j, 'AI 비서에게 맡기기', 'tasks') : '');
+  const link = j => (source(docAt(j)) ? btn('handoff:' + j, '<span>AI 비서에게 맡기기</span>' + ic('right', 18, 2.2), 'switchrow') : '');
   return { source, safeText, open, link, view, choose, copy, prompt };
 })();
 let delegation = null;

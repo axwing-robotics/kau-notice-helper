@@ -84,7 +84,8 @@ async function browser(search = now, { embed = false, trail = [] } = {}) {
 async function main() {
   const s = await browser();
   const { run, at, press, pop } = s;
-  const scroll = run("$('.widget .scroll')");
+  const scroll = run("$('.widget .scroll')"),
+    menu = () => run("actionFor('menu')");
   at('start', 'home', 0);
   for (const tab of ['find', 'agenda', 'saved', 'home', 'find', 'find']) {
     press(tab);
@@ -100,10 +101,11 @@ async function main() {
   press('find');
   check('홈을 거쳐도 검색어와 정렬, 펼친 목록, 읽던 자리 유지', before === run('[searchTerm,filterSort,limit].join()') && scroll.scrollTop === 245);
   const j = s.html().match(/data-act="detail:(\d+)"/)[1];
-  press('save:' + j);
   press('detail:' + j);
   await s.until('!missing(needs()).length');
   at('detail', 'find', 1);
+  press('save:' + j);
+  check('저장해도 같은 화면', run('phase') === 'detail' && run('saved.has(' + j + ')'));
   scroll.scrollTop = 128;
   press('src:' + j);
   at('src', 'find', 2);
@@ -119,7 +121,7 @@ async function main() {
   check('찾기 위치 복원', scroll.scrollTop === 245);
   press('saved');
   press('detail:' + j);
-  press('menu');
+  menu(); // 하위 화면에는 메뉴 단추가 없지만 불려도 자리를 잃지 않는다
   at('menu', 'saved', 2);
   const info = 'about';
   press(info);
@@ -130,7 +132,7 @@ async function main() {
   at('detail', 'saved', 1, '메뉴를 닫고 원래 공지에서 위임');
   press('handoff:' + j);
   at('handoff', 'saved', 2);
-  press('menu');
+  menu();
   at('menu', 'saved', 3, '위임 중 메뉴');
   pop(-2);
   at('detail', 'saved', 1, '브라우저 두 단계 복귀');
@@ -141,16 +143,17 @@ async function main() {
   at('menu', 'agenda', 1, '빠른 전환');
   pop();
   at('agenda', 'agenda', 0);
-  press('calmonth:1');
+  press('calmove:1');
   press('calmode:start');
-  press('calday:12');
+  const day = run('dayPlus(calFrom, 12)');
+  press('calday:' + day);
   scroll.scrollTop = 88;
   press('menu');
-  press('find');
+  run("actionFor('find')");
   at('find', 'find', 0, '하위 화면에서 다른 탭');
   check('다른 탭에서 돌아와도 찾기 위치 유지', scroll.scrollTop === 245);
   press('agenda');
-  check('달력 월, 기준, 선택일, 스크롤 유지', run('[calMonth,calScope,calSel].join()') === '2027-01,start,12' && scroll.scrollTop === 88);
+  check('달력 다섯 주, 기준, 선택일, 스크롤 유지', run('[calFrom,calScope,calSel].join()') === run('dayPlus(weekStart(clock().date), 35)') + ',start,' + day && scroll.scrollTop === 88);
   press('home');
   at('start', 'home', 0, '최근 검색은 홈에서 열기');
   press('past');
@@ -164,13 +167,13 @@ async function main() {
   press('home');
   s.submit('장학생');
   at('ask', 'home', 1);
-  press('saved');
+  run("actionFor('saved')");
   await new Promise(resolve => setImmediate(resolve));
   at('saved', 'saved', 0, '답변 대기 중 탭 전환');
   check('이전 질문은 중단', run('!pending && liveState === null'));
   run("actionFor('pc'); actionFor('read:' + archive[0])");
   at('context', 'saved', 1, '게시판의 공지에 질문');
-  press('find');
+  run("actionFor('find')");
   run("actionFor('siteBack')");
   at('find', 'find', 0, '게시판 목록 복귀 때 탭 중복 방지');
   run("actionFor('back')");

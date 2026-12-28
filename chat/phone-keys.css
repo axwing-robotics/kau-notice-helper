@@ -6,13 +6,11 @@
   flex: 1 1 0;
   min-height: 0;
 }
-.phone .screen.has-phone-keys .overlay .widget.fusion {
-  height: 100%;
-  border-radius: 0;
-  padding-bottom: 0;
+.phone .screen.has-phone-keys .widget {
+  --foot: 8px;
 }
-.phone .screen.has-phone-keys .widget:after,
-.phone .screen.has-phone-keys :is(.handle, .railnav, .launcher) {
+.phone .screen.has-phone-keys .widget::after,
+.phone .screen.has-phone-keys .railnav {
   display: none;
 }
 .phone .phone-keys {
@@ -88,7 +86,7 @@
 }
 .phone-keys .enter,
 .phone-keys [aria-pressed='true'] {
-  background: var(--navy, #123c79);
+  background: #1a5fe0;
   color: white;
 }
 .phone-keys button:focus-visible {
@@ -153,12 +151,23 @@
     transition: none;
   }
 }
+/* 탭이 숨은 동안에는 자판 바로 위의 글이 옅어진다 */
+.phone .has-phone-keys .page:has(> .railnav)::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 20px;
+  background: linear-gradient(transparent, var(--page));
+  pointer-events: none;
+}
 /* 작아진 목록에서도 검색칸은 남기고 조건은 위로 스크롤해 다시 볼 수 있게 한다. */
 .phone .has-phone-keys .finder .lookup {
   position: sticky;
   top: 0;
   z-index: 1;
-  box-shadow: 0 6px 0 var(--panel);
+  box-shadow:
+    0 6px 0 var(--page),
+    inset 0 0 0 2px var(--main);
 }
 @media (max-width: 590px) and (max-height: 650px) {
   .studio.mobile #stage:has(.has-phone-keys) {

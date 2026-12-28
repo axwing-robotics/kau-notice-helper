@@ -56,9 +56,14 @@ async function main() {
   check('정렬 전환으로 원자료의 순서가 바뀌지 않는다', ids() === latest && run('archive.every((id, i) => id === i)') && !/ordernote/.test(html()));
   type('  모형 실습  ');
   act('filters');
-  check('필터 하나 아래 네 선택란과 각 이름', (html().match(/<select /g) || []).length === 4 &&
-    ['공지 종류', '신청 상태', '시작 연도', '종료 연도'].every(label => html().includes(`aria-label="${label}"`)) &&
-    /aria-expanded="true"/.test(html()) && /초기화/.test(html()) && /닫기/.test(html()) && /적용/.test(html()));
+  const label = name => html().includes(`aria-label="${name}"`);
+  check('필터 하나 아래 네 조건: 상태와 종류는 단추, 연도는 선택란', ['신청 상태', '공지 종류', '게시 연도', '시작 연도', '종료 연도'].every(label) &&
+    (html().match(/<select /g) || []).length === 2 && (html().match(/data-act="pick:status:/g) || []).length === run('Object.keys(STATES).length') &&
+    (html().match(/data-act="pick:kind:/g) || []).length === run('BOARDS.length') && /aria-expanded="true"/.test(html()) && /초기화/.test(html()) && /닫기/.test(html()));
+  check('적용 단추에 지금 조건의 건수', /data-act="filterApply"[^>]*>15건 보기/.test(html()) && run('applyText()') === '15건 보기');
+  act('pick:status:rolling');
+  check('조건을 누르면 건수만 바뀐다', run('applyText()') === '1건 보기' && run('filterDraft.status') === 'rolling' && ids() === latest);
+  act('pick:status:all');
   change('status', 'open');
   change('kind', '학사공지');
   change('from', '2031');

@@ -35,11 +35,14 @@ async function main() {
   await reopened.open(toggle);
   check('다시 끄면 밝은 화면 복원', checked(reopened, false) && reopened.run(`document.documentElement.dataset.theme === 'light'`));
   await s.open('about');
-  check('이용 안내에서도 휴대폰 창 조작 없음', full() && acts(head()).at(-1) === 'menu' && !/data-act="(?:hide|enlarge)"/.test(head()));
+  check('이용 안내에서도 휴대폰 창 조작 없음', full() && acts(head()).join() === 'back');
   await s.open('home');
   s.run('window.innerWidth = 1280');
   await s.open('pc');
-  check('홈페이지 예시에는 게시판과 팝업 조작 유지', studio().includes('class="campus"') && ['hide', 'enlarge'].every(a => acts(head()).includes(a)));
+  check('홈페이지 예시에는 게시판과 접기 단추 유지', studio().includes('class="campus"') && acts(head()).join() === 'menu,hide');
+  await s.open('menu');
+  check('창 넓게 보기는 팝업의 메뉴 안에', acts(s.html()).includes('enlarge') && acts(head()).join() === 'back,hide');
+  await s.open('home');
   await s.open('enlarge');
   check('홈페이지 예시에서 확대', s.run('tall') && overlay().includes(' tall"'));
   await s.open('hide');

@@ -2,6 +2,7 @@
 'use strict';
 let view = 'mobile', // 'mobile' 휴대폰 보기, 'pc' 홈페이지 예시
   phase = 'start', // 도우미 창에 보이는 쪽
+  drawn = '', // 방금 그린 쪽. 시트가 새로 열릴 때만 움직임을 준다
   hidden = false, // 도우미 창을 접었는지
   tall = false, // 창을 넓혔는지
   pane = 'both', // 좁은 화면에서 홈페이지 예시의 어느 쪽을 키웠는지
@@ -27,8 +28,8 @@ let searchTerm = '',
   filterDraft = null, // 필터를 열어 둔 동안만 쓰는 값. 적용 전에는 목록과 기록을 바꾸지 않는다.
   limit = 10;
 let calScope = 'end',
-  calMonth = today.slice(0, 7),
-  calSel = 0;
+  calFrom = '', // 일정에 보이는 다섯 주의 첫날(일요일). 비어 있으면 이번 주부터
+  calSel = '';
 let advice = '',
   choice = '',
   compare = [];
@@ -70,8 +71,13 @@ function render(at = 0) {
   over.className = 'overlay' + (hidden ? ' closed' : '') + (tall ? ' big' : '');
   over.innerHTML = hidden
     ? btn('hide', `<img alt="" src="${art.face}">${upper === 'read' ? '이 공지에 질문' : '공지 도우미'}`, 'launcher')
-    : `<section class="widget fusion state-${phase}${tall ? ' tall' : ''}" aria-label="공지 도우미">${head()}<div class="scroll" aria-live="polite">${contentView()}</div>${entry()}${bottomNav()}</section>`;
-  if (!hidden) $('.widget .scroll').scrollTop = at;
+    : `<section class="widget state-${phase}${tall ? ' tall' : ''}${isSheet(phase) && phase !== drawn ? ' rising' : ''}" aria-label="공지 도우미">${frame()}</section>`;
+  drawn = hidden ? '' : phase;
+  if (!hidden) {
+    $('.widget .scroll').scrollTop = at;
+    const under = isSheet(phase) && $('.under .scroll');
+    if (under) under.scrollTop = prevState.findLast(p => !isSheet(p.phase))?.scroll || 0;
+  }
   if (smallPC()) zoomPC();
   updateSteps();
   loadNeeds();
@@ -83,10 +89,20 @@ function refreshView(withBoard = upper === 'read') {
     const at = box.scrollTop;
     box.innerHTML = contentView();
     box.scrollTop = at;
-  }
+  } else if (box && phase === 'start') $('.homebody').innerHTML = homeBody(); // 질문을 쓰는 동안에도 아래 카드는 새로 그린다
+  if (isSheet(phase) && $('.sheethead b')) $('.sheethead b').textContent = sheetName();
   if (withBoard && !document.activeElement?.matches('.searchBoard')) updateCampus($('.campus')?.scrollTop || 0);
   updateSteps();
   loadNeeds();
+}
+/** 이어 물은 대화에서 방금 물은 말이 맨 위에 오게 한다 */
+function showTurn() {
+  const box = $('.widget .scroll'),
+    turn = $$('.widget .turn').at(-1);
+  if (!box || !turn || !liveState?.before?.length) return;
+  const view = box.getBoundingClientRect(),
+    k = view.height / box.offsetHeight || 1; // 휴대폰 틀은 화면에 맞춰 줄여 그린다
+  box.scrollTop += (turn.getBoundingClientRect().top - view.top) / k - 8;
 }
 async function loadNeeds() {
   if (!loaded) return;
@@ -94,6 +110,7 @@ async function loadNeeds() {
   if (!list.length) return;
   await needDocs(list);
   refreshView();
+  if (phase === 'ask') showTurn();
 }
 function updateCampus(at = 0) {
   if (kauPanel || view !== 'pc') return;
@@ -110,7 +127,9 @@ function updateSteps() {
   if (fold) fold.innerHTML = ic(hidden ? 'chat' : 'doc', 16) + (hidden ? '대화창 열기' : '게시판 보기');
   updateStamp();
   document.documentElement.dataset.theme = theme;
-  $('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#1e252f' : '#ffffff');
+  // 휴대폰 브라우저의 위쪽 띠도 지금 화면의 바탕색을 따른다
+  const home = phase === 'start';
+  $('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? (home ? '#101013' : '#17171c') : home ? '#f2f4f6' : '#ffffff');
 }
 const updateStamp = () => $$('.checkedAt').forEach(x => (x.textContent = checkedText() + ' · 신청과 제출은 학교에서'));
 
@@ -340,20 +359,30 @@ function applyFilters(fields) {
   noteFind();
   render();
 }
-// 검색창의 입력과 스크롤을 그대로 둔 채 필터 부분만 연다.
+// 검색창의 입력과 스크롤을 그대로 둔 채 필터 시트만 올린다. 열린 동안 뒤 화면은 눌리지 않는다.
 function toggleFilters(open) {
   filterDraft = open ? currentFilters() : null;
   const panel = $('#find-filters');
   if (!panel) return;
+  if (open) searchTerm = $('.lookup input')?.value.trim() ?? searchTerm;
   panel.hidden = !open;
   panel.innerHTML = filterPanel();
+  for (const x of $$('.widget .widgethead, .findbody, .railnav')) if (!panel.contains(x)) x.inert = open;
   $('.filterToggle')?.setAttribute('aria-expanded', String(open));
-  if (!open) focusFilter();
+  if (open) panel.querySelector('.sheethead button')?.focus({ preventScroll: true });
+  else focusFilter();
 }
 // 공통 클릭 처리에서 사라진 단추 대신 머리글로 옮긴 초점을 필터로 돌린다.
-const focusFilter = () => queueMicrotask(() => $('.filterToggle')?.focus());
+const focusFilter = () => queueMicrotask(() => $('.filterToggle')?.focus({ preventScroll: true }));
+/** 고른 값과 '몇 건 보기'만 바꾼다. 시트를 다시 그리면 읽던 자리와 초점을 잃는다 */
 function syncFilterFields() {
   for (const field of $$('#find-filters select')) field.value = filterDraft[field.dataset.field];
+  for (const b of $$('#find-filters [data-act^="pick:"]')) {
+    const [, field, value] = b.dataset.act.split(':');
+    b.setAttribute('aria-pressed', String(filterDraft[field] === value));
+  }
+  const go = $('#find-filters .primary');
+  if (go) go.textContent = applyText();
 }
 function changeFilter(field, value) {
   if (!Object.hasOwn(filterDefaults, field)) return;
@@ -388,16 +417,18 @@ function completeLesson(q, link, d) {
   const yr = Number.isInteger(link.year) && link.year >= 1900 && link.year <= 2199 ? link.year + '년 ' : '';
   return m[1].toUpperCase() + '반 ' + yr + link.month + '월 ' + link.day + '일 수업 주제';
 }
+/** 지금까지의 문답. 길어지면 앞에서부터 덜어 낸다 */
+const talked = () => (liveState ? [...(liveState.before || []), liveState].slice(-8) : []);
 /** quiet이면 최근 검색에 남기지 않는다(권하는 질문 단추, 주소로 넘어온 질문). from은 이어 물을 공지 id다(최근 검색에서 다시 물을 때) */
 async function ask(q, { quiet = false, from } = {}) {
   q = q.trim();
   if (!q || pending) return;
   if (from === undefined && phase === 'ask' && linked()) q = completeLesson(q, liveState?.lesson, docAt(notice));
   const rid = ++runId,
-    state = { q, wait: true, ids: [] };
+    state = { q, wait: true, ids: [], before: phase === 'ask' ? talked() : [] };
   let at = from === undefined && linked() ? notice : -1;
   if (!quiet) noteSearch({ t: 'ask', q, id: at >= 0 ? docAt(at).id : from });
-  savePage();
+  if (phase !== 'ask') savePage();
   draft = '';
   phase = 'ask';
   liveState = state;
@@ -408,6 +439,7 @@ async function ask(q, { quiet = false, from } = {}) {
     Object.assign(state, { limit: 8 }, extra, { wait: false });
     notice = state.ids.length === 1 && !state.other ? state.ids[0] : -1;
     render();
+    showTurn();
   };
   if (!loaded) {
     render();
@@ -429,6 +461,7 @@ async function ask(q, { quiet = false, from } = {}) {
   const lines = at >= 0 && quotedFields(q, docAt(at));
 
   render();
+  showTurn();
   try {
     const r = await call('ask', { q, prev: at >= 0 ? docAt(at).id : '', api: ASK_URL, fixed: !!fixedClock });
     if (rid !== runId) return;
@@ -456,12 +489,14 @@ async function ask(q, { quiet = false, from } = {}) {
 function askField(n) {
   const j = notice,
     d = docAt(j),
-    q = askFirst(d).find(([a]) => a === 'field:' + n)?.[1];
-  if (!q) return;
-  savePage();
+    q = d?.quote && askables(d).find(([a]) => a === 'field:' + n)?.[1];
+  if (!q || pending) return;
+  const before = phase === 'ask' ? talked() : [];
+  if (phase !== 'ask') savePage();
   phase = 'ask';
-  liveState = { q, wait: false, parts: fieldParts(d, n), quote: true, ids: [j], limit: 8 };
+  liveState = { q, wait: false, parts: fieldParts(d, n), quote: true, ids: [j], limit: 8, before };
   render();
+  showTurn();
 }
 
 /** 최근 검색을 누르면 그때 조건으로 다시 찾는다 */
@@ -529,6 +564,7 @@ const actions = {
   demo: (n, v, at) => actionFor(['home', 'find', 'agenda', 'saved', 'counsel'][n], at),
   find: () => tab('find'),
   fresh: () => tab('find', () => (clearFields(), (filterSort = 'new'))),
+  openings: () => tab('find', () => (clearFields(), (filterState = 'open'), (filterSort = 'active'))),
   saved: () => tab('saved'),
   past: () => tab('past'),
   agenda: () => tab('agenda'),
@@ -541,11 +577,10 @@ const actions = {
   about: () => go('about', -1),
   boardmenu: () => go('boardmenu', -1),
   detail: n => go('detail', n),
-  prep: n => go('prep', n),
   src: n => go('src', n),
   files: n => go('files', n),
-  event: n => go('event', n, () => (detailKind = 'end')),
-  calfile: n => go('event', n, () => (detailKind = calScope)),
+  event: n => go('event', n, () => (detailKind = canAdd(docAt(n), 'end') ? 'end' : 'start')),
+  eventkind: (n, v, at) => ((detailKind = v), render(at)),
   connect: n => connect(n),
   read: n => connect(n, true),
   field: n => askField(n),
@@ -595,7 +630,7 @@ const actions = {
     theme = theme === 'dark' ? 'light' : 'dark';
     keep('theme', theme);
     if (!kauPanel) $('#bar').innerHTML = topBrand();
-    $('.theme-switch')?.setAttribute('aria-checked', String(theme === 'dark'));
+    $('.switchrow[data-act^="theme"]')?.setAttribute('aria-checked', String(theme === 'dark'));
     updateSteps();
   },
   mobile: (n, v, at) => changeView('mobile', at),
@@ -628,6 +663,10 @@ const actions = {
     filterDraft = { ...filterDefaults };
     syncFilterFields();
   },
+  pick(n, v) {
+    const cut = v.indexOf(':');
+    changeFilter(v.slice(0, cut), v.slice(cut + 1));
+  },
   filterApply() {
     applyFilters(filterDraft);
     focusFilter();
@@ -646,16 +685,14 @@ const actions = {
   },
   moreFind: (n, v, at) => ((limit += 12), render(at)),
   more: (n, v, at) => ((liveState.limit += 10), render(at)),
-  calmonth(n) {
-    const d = new Date(calMonth + '-01T00:00:00Z');
-    d.setUTCMonth(d.getUTCMonth() + n);
-    calMonth = d.toISOString().slice(0, 7);
-    calSel = 0;
+  calmove(n) {
+    calFrom = dayPlus(calFrom || weekStart(clock().date), n * 35);
+    calSel = '';
     render();
   },
-  calday: n => ((calSel = n), render()),
-  caltoday: () => ((calMonth = today.slice(0, 7)), (calSel = +today.slice(8)), render()),
-  calmode: (n, v) => ((calScope = v), (calSel = 0), render()),
+  calday: (n, v, at) => ((calSel = v), render(at)),
+  caltoday: () => ((calFrom = calSel = ''), render()),
+  calmode: (n, v) => ((calScope = v), (calSel = ''), render()),
   reload() {
     loadError = false;
     ready = boot();
