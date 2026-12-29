@@ -118,6 +118,7 @@ node tests/question_shape_test.js            # 질문 꼴 다듬기와 공지 �
 node tests/school_calendar_test.js           # 학사일정으로 답하기. 자료 파일 없이 돈다
 node tests/about_notice_test.js              # 보던 공지에 이어 묻기, 없는 항목, 다른 공지로 넘어가기, 인사말. 지어낸 공지로 답 엔진과 화면을 함께 돌린다
 node tests/open_count_test.js                # 지금 신청할 수 있는 공지를 첫 화면, 찾기, 답이 같은 수로 세는지. 날짜와 게시판을 바꿔 가며 견준다
+node tests/short_topic_test.js              # 짧은 질문에 낱말만 비슷한 다른 공지로 답하지 않는지, 맞는 공지가 있는 질문은 막지 않는지. 지어낸 공지로 돌린다
 node tests/date_regression.js                # 공지에서 읽은 신청기간을 정답표와 견주기
 node tests/contest_answer_test.js            # 대회 공지의 상금, 단계별 일정, 남은 일정. 지어낸 공지로 답 엔진 전체를 돌린다
 node tests/round_menu_test.js                # 아직 안 올라온 회차, 오래된 공지 알림, 홈페이지 메뉴 안내, 식당 운영. 지어낸 공지로 답 엔진 전체를 돌린다

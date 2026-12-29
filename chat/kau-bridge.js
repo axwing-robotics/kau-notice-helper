@@ -4630,6 +4630,20 @@
       tel: ['전산정보전략팀', /무선\s*네트워크/, '전산정보전략팀'],
     },
     {
+      ask: /^(?!.*(?:공모|모집|제출|접수)).*(?:(?:학교|항공대|교내|[Kk][Aa][Uu])\s*(?:이메일|메일|[Ee]-?[Mm]ail)|웹\s*메일)(?:\s*(?:계정|주소|아이디))?(?:을|를|은|는|이|가)?\s*(?:$|[?？]|어떻게|어디|만들|만드|신청|발급|가입|로그인|접속|비밀\s*번호|비번|쓰|써|사용|있|주소)/,
+      menu: '웹메일',
+      title: /웹\s*메일|메일\s*(?:계정|시스템|서비스)/,
+      text: '학교 메일은 홈페이지 ‘웹메일’에서 쓸 수 있어요. 계정이 없거나 접속이 안 되면 전산정보전략팀에 물어보세요.',
+      tel: ['전산정보전략팀', /메일|[Oo]ffice/, '전산정보전략팀'],
+    },
+    {
+      ask: /비행\s*교육원(?:에서|에는|에|의|은|는|이|가|을|를)?\s*(?:$|[?？]|모집|입과|입학|과정|교육비|비용|가격|얼마|어디|위치|전화|연락처|신청|지원|들어|가려|어떻게|홈페이지|언제)/,
+      menu: '비행교육원',
+      https: true,
+      title: /비행\s*교육원/,
+      text: '비행교육원의 과정과 모집 안내는 홈페이지 ‘비행교육원’에서 확인해 주세요.',
+    },
+    {
       ask: /(?:[Mm][Ss]\s*)?(?:오피스|[Oo]ffice)\s*(?:365)?[^.?!]{0,10}(?:무료|설치|계정|받|쓸|사용|이용|다운)/,
       menu: 'IT공지사항',
       title: /[Oo]ffice|오피스/,
@@ -4684,7 +4698,7 @@
     const menus = loadedCtx && loadedCtx.DATA && loadedCtx.DATA.menus;
     if (!Array.isArray(menus) || via === 'followup' || res.kind === 'external_univ') return null;
     const s = STANDING_ASKS.find(function (x) { return x.ask.test(rawQ); });
-    const m = s && menus.find(function (x) { return x && x.title === s.menu && SAFE_KAU_URL_RE.test(x.url || ''); });
+    const m = s && menus.find(function (x) { return x && x.title === s.menu && SAFE_KAU_URL_RE.test(x.url || '') && (!s.https || /^https:/.test(x.url)); });
     if (!m || (!s.place && res.reader && res.reader.inBody)) return null;   // 물은 값이 적힌 공지를 이미 찾았다
     const flat = function (t) { return String(t || '').replace(/[^가-힣a-zA-Z0-9]/g, ''); };
     const id = res.reader && res.reader.mode === 'single' && Array.isArray(res.sourceIds) ? res.sourceIds[0] : '';
