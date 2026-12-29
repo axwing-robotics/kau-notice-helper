@@ -167,7 +167,7 @@ function usedRow() {
   if (!r || r.wait || r.ids?.[0] !== notice || r.ids.length !== 1 || r.page || r.schedule || r.attachment || r.mode) return null;
   const d = docAt(notice),
     parts = r.parts?.length ? r.parts : splitAnswer(r.answer) || [];
-  const a = layAnswer(r.q, r.quote ? parts : contactFirst(r.q, parts), true, r.quote ? '' : d.quote || '', d);
+  const a = layAnswer(r.q, r.quote || r.about ? parts : contactFirst(r.q, parts), true, r.quote || r.about ? '' : d.quote || '', d, r.about);
   return a.rows[0] || null;
 }
 const sheetName = () => {

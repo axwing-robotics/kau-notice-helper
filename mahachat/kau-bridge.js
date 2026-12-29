@@ -1784,10 +1784,106 @@
     return /어디|어떻게|방법|절차|경로|장소|제출처|접수처/.test(s) && /서류|파일|자료|제출|접수처|보내|올려|올리|내면|내야|신청서|지원서/.test(s) ? 'route' : '';
   }
 
+  /* ───────── 대화말 ─────────
+   * 인사, 고맙다는 말, 맞장구, 이 도우미가 무엇인지 묻는 말은 공지를 찾지 않고 짧게 답한다.
+   * 글 전체가 그런 말일 때만 그렇다. 뒤에 물은 것이 있으면 앞의 대화말만 떼고 물은 것에 답한다 */
+  const TALK_WORDS = [
+    ['hello', '안녕(?:하(?:세요|세여|십니까|신가요))?|안뇽|하이|헬로우?|ㅎㅇ|반갑습니다|반가워요?|처음뵙겠습니다|좋은아침(?:이에요|입니다)?|hello|hi|hey'],
+    ['thanks', '감사(?:합니다|합니당|해요|드려요|드립니다)?|고맙(?:습니다|네요?|다)|고마워요?|땡큐|땡스|ㄱㅅ|ㄳ|수고(?:하세요|하셨습니다|했어요?|했습니다)?|도움이?(?:됐|되었)(?:어요?|습니다)|thanks|thankyou|thx'],
+    ['bye', '안녕히(?:계세요|가세요)|잘(?:가|있어)요?|바이바이|바이|빠이|(?:다음에|나중에|또)(?:봐|올게)요?|bye'],
+    ['ok', '네네|네|넵|넹|옙|예|응응|응|엉|어|ㅇㅇ|ㅇㅋ|오케이|오키|오케|ok|okay|알겠(?:습니다|어요?|네요?)|알았(?:습니다|어요?)|그렇(?:군요?|구나|네요?)|그래요?|좋(?:아요?|네요?|습니다)|굿|굳|good|확인(?:했|됐)(?:습니다|어요?)|이해(?:했|됐)(?:습니다|어요?)|아하|오호|오|아|와|우와|헐|대박|됐(?:어요?|습니다)|괜찮(?:아요?|습니다)|맞(?:아요?|네요?|습니다)|[ㅋㅎㅠㅜ]+'],
+    ['sorry', '미안(?:해요?|합니다)?|죄송(?:해요?|합니다)?'],
+    ['wrong', '아니(?:에요|야|요|오)?|아닌데요?|틀렸(?:어요?|는데요?|네요?|습니다)|틀린(?:거|것)같(?:아요?|은데요?)|잘못(?:됐어요?|된(?:거|것)같아요?)|이상(?:해요?|한데요?|하네요?)|(?:그게|그거|이게|이거)(?:아니(?:에요|야|라고?요?)|아닌데요?)|모르겠(?:어요?|네요?|습니다)|별로(?:예요|야|네요?)?|답답(?:해요?|하네요?)|(?:이|방금)?(?:답변?|내용)이?(?:이상(?:해요?|한데요?|하네요?)|틀렸(?:어요?|는데요?|네요?|습니다)|틀린(?:거|것)같(?:아요?|은데요?)|잘못됐(?:어요?|네요?)|아니(?:야|에요))'],
+    ['', '정말로?|진짜로?|너무|아주|매우|많이|덕분에|일단|오늘도?|친절하게'],
+  ].map(function (x) { return [x[0], new RegExp('^(?:네|넵|예|아|오|앗|응)?(?:' + x[1] + ')$', 'i')]; });
+  const R_TALK_JOIN = /(thank|잘|틀린\s*(?:거|것)|틀린|잘못된\s*(?:거|것)|잘못된|좋은|처음|그게|그거|이게|이거|도움이?|안녕히|다음에|나중에|또|(?:(?:이|방금)\s*)?(?:답변?|내용)이?)\s+(?=\S)/gi;
+  // 붙여 쓴 꼴로 본다. 앞의 '너는', '챗봇은' 따위는 있어도 되고 없어도 된다
+  const TALK_ASK = (function () {
+    const YOU = '(?:너|넌|너는|니|네|당신은?|챗봇은?|이챗봇은?|도우미는?|공지도우미는?|여기는?|여긴|여기서|이걸로|이사이트는?)?', END = '(?:요|어|야|예요|이에요|니|나요|인가요|습니까)?';
+    const all = function (s) { return new RegExp('^(?:' + s + ')$', 'i'); };
+    return [
+      ['maker', all('(?:너|널|이거|이걸|이챗봇은?|챗봇은?|도우미는?|이사이트는?|이앱은?)?(?:를|을|은|는)?누가(?:만들었|만든(?:거|건)|개발했|개발한(?:거|건))(?:지)?(?:알려줘)?' + END + '|(?:만든(?:사람|이|팀|곳)|개발자|제작자)(?:은|는|이|가)?(?:누구)?' + END + '|(?:학교)?(?:공식)(?:서비스|챗봇|사이트)(?:이)?' + END + '|who(?:made|built|created)(?:you|this)')],
+      ['who', all('(?:너|넌|너는|니|당신은?|챗봇은?)(?:누구|뭐|정체가뭐|뭐하는(?:애|챗봇|봇|거|앱|곳|사이트|놈)?)' + END + '|누구(?:세요|신가요|십니까)|(?:너|니|네|너의|챗봇)?이름이?(?:뭐|뭔가|무엇|어떻게되)' + END + '|자기소개(?:해줘|해주세요|해봐|부탁해)?' + END + '|(?:who|what)areyou|what(?:s|is)yourname')],
+      ['can', all(YOU + '(?:(?:뭐|뭘|무엇을?|무얼|어떤(?:걸|거|것을?)|무슨일을?)(?:를)?(?:할수있|할줄(?:아|알)|해줄수있|도와줄수있|물어볼수있|물어보면(?:돼|되)|알려줄수있|알려줄래|해줘)|할수있는(?:게|거|것이?|일이?)(?:뭐|뭐가있|무엇|알려줘)?)(?:는지)?(?:알려줘|알려주세요)?' + END + '|' + YOU + '(?:사용|이용)(?:법|방법)(?:을|은|이|좀)*(?:알려줘|알려주세요|뭐|어떻게돼|어떻게되)?' + END + '|도움말|도와(?:줘|주세요)|질문(?:예시|예)(?:좀)?(?:알려줘|보여줘)?|whatcanyoudo|howdoiusethis|howcaniusethis|help(?:me)?')],
+      ['how', all(YOU + '어떻게(?:써|쓰는거|쓰면돼|쓰면되|쓰나|쓰|사용해|사용하|이용해|이용하|물어봐|물어보면돼|물어보면되)' + END)],
+      ['sure', all('(?:이거|그거|이게|그게|답이?|방금답이?|이답이?)?(?:확실(?:해|한거|한가)|사실이|사실인가|정확(?:해|한거|한가)|믿어도(?:돼|되)|믿을수있|믿을만(?:해|한가)|맞는거|맞는(?:답|정보|말)이?)' + END)],
+    ];
+  })();
+  const TALK_SAY = {
+    hello: ['안녕하세요. 학교 공지에서 찾고 싶은 것을 물어봐 주세요. 신청 기간, 필요한 서류, 문의처처럼 궁금한 것을 말하듯이 적으면 돼요.', 'Hello. Ask me about KAU notices, such as application dates, required documents or contacts.'],
+    thanks: ['도움이 됐다니 다행이에요. 더 궁금한 것이 있으면 이어서 물어봐 주세요.', 'You are welcome. Feel free to ask a follow-up question.'],
+    bye: ['네, 또 궁금한 것이 생기면 물어봐 주세요.', 'Goodbye. Come back whenever you have a question about KAU notices.'],
+    ok: ['네, 더 궁금한 것이 있으면 이어서 물어봐 주세요.'],
+    sorry: ['괜찮아요. 궁금한 것이 있으면 편하게 물어봐 주세요.'],
+    wrong: ['찾던 답이 아니었다면 공지 이름이나 찾는 내용을 조금 더 적어 주세요. 다시 찾아볼게요. 학교 원문은 답 아래 출처에서 열 수 있어요.'],
+    who: ['한국항공대 홈페이지에 올라온 공지를 찾아 답하는 공지 도우미예요. 찾은 공지에 적힌 내용으로만 답하고, 공지에 없는 것은 없다고 말해요.', 'I am a notice helper that answers from the notices on the KAU website. If something is not in a notice, I say so.'],
+    maker: ['한국항공대 학생 팀 엑스윙이 만들었어요. 학교가 운영하는 공식 서비스는 아니에요.', 'I was made by Xwing, a student team at KAU. This is not an official university service.'],
+    can: ['학교 공지를 찾아 신청 기간과 마감, 대상, 필요한 서류, 신청 방법, 문의처를 알려 드려요. 이번 주에 마감되는 공지처럼 여러 공지를 한 번에 찾을 수도 있고, 답을 본 뒤 서류나 마감을 이어서 물어도 돼요.', 'I find KAU notices and tell you application dates, eligibility, required documents, how to apply and contacts. You can also ask follow-up questions about a notice.'],
+    sure: ['학교 공지에 적힌 내용을 찾아 답해요. 답 아래 출처를 누르면 학교 원문과 견줘 볼 수 있어요.'],
+  };
+  const talkText = function (raw) {
+    return String(raw == null ? '' : raw).normalize('NFC').toLowerCase().replace(/['’]/g, '').replace(/[^0-9a-z가-힣ㄱ-ㅎㅏ-ㅣ]+/g, ' ').replace(/(?<=[가-힣a-z0-9])(?=[ㅋㅎㅠㅜ])|(?<=[ㅋㅎㅠㅜ])(?=[가-힣a-z0-9])/g, ' ').trim().replace(R_TALK_JOIN, function (m) { return m.replace(/\s+/g, ''); });
+  };
+  const talkKind = function (w) { const hit = TALK_WORDS.find(function (x) { return x[1].test(w); }); return hit ? hit[0] || 'more' : ''; };
+  /* 글 전체가 대화말이면 그 종류, 아니면 '' */
+  function smallTalk(raw) {
+    if (typeof raw !== 'string' || raw.length > 60) return '';
+    const words = talkText(raw).split(' ').filter(Boolean), kinds = [];
+    if (!words.length) return /\p{Extended_Pictographic}/u.test(raw) ? 'ok' : '';
+    while (words.length) { const k = talkKind(words[0]); if (!k) break; kinds.push(k); words.shift(); }
+    if (words.length) { const rest = words.join(''), hit = TALK_ASK.find(function (x) { return x[1].test(rest); }); return hit ? hit[0] : ''; }
+    // '진짜?', '맞아?'는 답이 맞는지 되묻는 말이다
+    if (/[?？]\s*$/.test(raw) && /^(?:(?:이거|그거|이게|그게)\s*)?(?:진짜로?|정말로?|맞아요?|맞나요?|맞습니까)\s*[?？]+\s*$/.test(raw.trim())) return 'sure';
+    return ['thanks', 'wrong', 'sorry', 'bye', 'hello', 'ok'].find(function (k) { return kinds.includes(k); }) || '';
+  }
+  const R_TALK_LEAD = /^\s*(?:(?:안녕하세요|안녕하세여|안녕하십니까|안녕|감사합니다|감사해요|고맙습니다|고마워요?|반갑습니다|네|넵|넹|응|아하|오케이|알겠(?:습니다|어요?)|알았어요?|그렇(?:군요|구나)|좋아요?)(?=[\s!?.~,…]|$)[\s!?.~,…]*)+/;
+  /* 물은 말 앞에 붙은 대화말을 뗀다('감사합니다 그럼 서류는 뭐예요?') */
+  const withoutLead = function (raw) { const t = String(raw), m = R_TALK_LEAD.exec(t), rest = m ? t.slice(m[0].length) : ''; return rest.replace(/[^가-힣a-z0-9]/gi, '').length >= 2 ? rest : t; };
+  /* '다른 공지 알려줘', '이거 말고 다른 장학금 있어?', '비슷한 거 더 없어?'는 지금 신청할 수 있는 다른 공지를 달라는 말이다.
+   * 무엇을 달라는지 말하지 않았으면 읽고 있던 공지(seen)와 같은 종류로 찾고, 그 공지는 목록에서 뺀다 */
+  const R_NOT_THIS = /^(?:(?:그럼|그러면|혹시|또)\s+)?(?:이거|그거|이것|그것|이건|그건|(?:이|그|위|방금|지금)\s*(?:본\s*)?(?:공지|글|거|것|장학금|공모전|대회|행사|특강|프로그램))\s*(?:이?외에는?|말고는?|빼고는?|제외하고)\s*/;
+  const R_OTHER = /^(?:(?:그럼|그러면|혹시|또)\s+)?(?:또\s*)?(다른|비슷한|유사한|딴)\s*(?:(교내|학내|교외|외부)\s*)?(거|것|건|게|공지(?:사항)?|글|장학금|장학생|장학|공모전|경진대회|대회|해커톤|행사|특강|설명회|프로그램|교육|캠프|멘토링|인턴십?|현장실습|대외활동|봉사활동|봉사|동아리|서포터즈|아르바이트|근로)(?:들)?(?:은|는|도|이|가|를|을)?\s*(?:(?:또|더|좀|뭐|뭐가|지금|혹시|어떤\s*(?:게|거|것))\s*)*(?:있(?:어|나|니|을까|는지|습니까)|없(?:어|나|니|을까|습니까)|(?:알려|보여|찾아|추천해?)\s*(?:줘|주세요|줄래|주라)?|추천|뭐야|뭐가\s*있어)?(?:요)?\s*(?:알려\s*(?:줘|주세요))?\s*[?？!.~]*$/;
+  function otherForm(raw, seen) {
+    const s = String(raw || '').trim().replace(/\s+/g, ' '), lead = R_NOT_THIS.exec(s), rest = lead ? s.slice(lead[0].length) : s, m = R_OTHER.exec(lead && /^(?:(?:또|더|뭐|뭐가|어떤\s*(?:게|거))\s*)*(?:있|없|알려|보여|찾아|추천)/.test(rest) ? '다른 거 있어?' : rest);
+    const d = seen && loadedCtx && loadedCtx.agent ? loadedCtx.agent.byId.get(String(seen).replace(/^#/, '')) : null;
+    if (!m) return lead && rest.replace(/[^가-힣a-z0-9]/gi, '').length >= 4 && /[가-힣]/.test(rest) ? { q: rest, skip: d ? d.id : '' } : null;
+    const said = /^(?:거|것|건|게|글|공지(?:사항)?)$/.test(m[3]) ? '' : m[3].replace(/^(?:대회|해커톤)$/, '공모전').replace(/^장학$/, '장학금').replace(/^봉사$/, '봉사활동');
+    let what = (m[2] ? m[2] + ' ' : '') + (said || '공지'), board = '';
+    // '다른 공지'는 종류를 가리지 않고, '비슷한 공지'와 '다른 거'는 읽고 있던 공지와 같은 종류로 찾는다
+    if (!said && d && !(m[1] === '다른' && /^공지/.test(m[3]))) {
+      if (/장학/.test(d.board || '')) what = (m[2] ? m[2] + ' ' : '') + '장학금';
+      else if (/공모전|경진대회|챌린지|해커톤|콘테스트/.test(d.title || '')) what = (m[2] ? m[2] + ' ' : '') + '공모전';
+      else if (/^(?:학사|행사)공지$/.test(d.board || '')) board = d.board + '에서 ';
+    }
+    return { q: board + '지금 신청할 수 있는 ' + what + ' 알려줘', skip: d ? d.id : '' };
+  }
+  function talkAnswer(raw, kind, today, hm) {
+    const say = TALK_SAY[kind === 'how' ? 'can' : kind], en = !/[가-힣ㄱ-ㅎ]/.test(raw) && !/^(?:ok|okay|good)\b/i.test(raw.trim());
+    return { kind: 'hello', talk: kind === 'how' ? 'can' : kind, q: raw, en: en && !!say[1], answer: (en && say[1]) || say[0], asOf: today, asOfTime: hm, cards: [], near: [], unknown: [], external: [], bestOther: null, rows: [], advisorContacts: [], portalMenus: [] };
+  }
+
+  /* 방금 본 공지에 이어 묻는 말인지 답 읽기 계층에 묻는다. 학사일정이나 홈페이지 메뉴가 답하는 말이면 새 질문이다 */
+  function asksAboutPrevious(rawQ, prevCard) {
+    const RD = root.KauReader, agent = loadedCtx && loadedCtx.agent;
+    const d = agent && agent.byId.get(String(prevCard.id).replace(/^#/, ''));
+    if (!d || !RD || typeof RD.asksAbout !== 'function') return false;
+    try {
+      const q = String(rawQ == null ? '' : rawQ).trim(), kind = RD.asksAbout(readerEnv(q, currentAsof, currentHm, {}), d);
+      if (!kind) return false;
+      const CAL = root.KauCalendar, menus = loadedCtx.DATA && loadedCtx.DATA.menus;
+      if (CAL && Array.isArray(menus) && !new RegExp('(?:^|\\s)(?:이|그|해당|위)\\s*공지').test(q) && CAL.answer({ q: q, res: { kind: 'none' }, menus: menus, today: currentAsof, A: root.KauAgent })) return false;
+      return kind === 'item' || !matchPortalMenus(q).length;
+    } catch (_) { return false; }
+  }
+
   /* Detects multi-turn deictic / facet continuation vs topic switch (never hijacks queries with a new subject noun or calendar/list browse intent!) */
   function isFollowUpToPreviousTurn(rawQ, prevCard) {
     if (!prevCard || !prevCard.id) return false;
-    if (continuationField(rawQ, prevCard)) return true;
+    const talk = smallTalk(String(rawQ == null ? '' : rawQ));
+    if (talk && talk !== 'how') return false;                    // '어떻게 써?'는 그 공지의 서류를 묻는 말일 수 있다
+    rawQ = withoutLead(rawQ == null ? '' : rawQ);
+    if (continuationField(rawQ, prevCard) || asksAboutPrevious(rawQ, prevCard)) return true;
+    if (root.KauReader && root.KauReader.asksSchool && root.KauReader.asksSchool(String(rawQ || ''), prevCard.title)) return false;
     const q = normalizeColloquialQuery(rawQ);
     const qWithoutCallerStatus = q.replace(/(?:군\s*)?휴학\s*중(?:에|인데|이라|이라도)?|복학\s*예정(?:인데|이라|자)?|재학\s*중(?:에|인데)?|졸업\s*예정(?:인데|자)?|초과\s*학기(?:인데|생)?/g, ' ');
     const newSubjectTokens = extractSubjectTokens(qWithoutCallerStatus);
@@ -2433,7 +2529,9 @@
 
       // 1b. Casual Off-Topic Lifestyle / Food / Entertainment Guardrail (when zero campus/notice intent exists)
       const normPre = normalizeColloquialQuery(rawQ, true);   // 잡담 가르기는 끝말(추천해줘 등)까지 본다
-      if (!DOMAIN_TOPIC_NOUN_RE.test(normPre) && !/공지|학사|학교|항공대|캠퍼스|행정|신청|접수|마감|일정|모집|전화|번호|부서/.test(normPre)) {
+      const seen = (Array.isArray(opt.prevCards) ? opt.prevCards : [opt.prevCard]).find(function (pc) { return pc && pc.id; });
+      const inPrev = !!seen && asksAboutPrevious(withoutLead(rawQ), seen);   // '점심 줘?', '○○대 학생도 돼?'는 보던 공지에 대해 물은 말일 수 있다
+      if (!inPrev && !DOMAIN_TOPIC_NOUN_RE.test(normPre) && !/공지|학사|학교|항공대|캠퍼스|행정|신청|접수|마감|일정|모집|전화|번호|부서/.test(normPre)) {
         if (/치킨|피자|점심|저녁\s*메뉴|맛집|배고파|날씨|주식|코인|비트코인|로또|연애|운세|사주|게임|롤|유튜브|영화\s*추천|노래\s*추천/.test(normPre)) {
           return {
             kind: 'refuse',
@@ -2456,7 +2554,7 @@
 
       // 2. External University Guardrail (non-KAU institutions without credit-exchange intent)
       const extUniv = detectExternalUniversity(rawQ);
-      if (extUniv) {
+      if (extUniv && !inPrev) {
         const exchDocs = docsAt(today).filter(function (d) {
           return d && d.title && d.title.indexOf(extUniv.replace(/대학교$/, '대')) >= 0 && /학점교류/.test(d.title);
         }).slice(0, 2);
@@ -2497,6 +2595,8 @@
         const hydrated = await hydrateDocsAndBuildCards(targetDocs, today, hm, rawQ);
         const topH = hydrated[0] || prevCard;
         const field = continuationField(rawQ, targetDocs[0]);
+        trace.follow = targetDocs.length === 1 ? targetDocs[0].id : '';
+        trace.keep = field === 'length' || field === 'course';
         if (targetDocs.length === 1 && (field === 'route' || field === 'deadline')) {
           const doc = targetDocs[0];
           const kind = /신청서|지원서|신청\s*(?:방법|절차|기간|마감)/.test(rawQ) ? '신청' : /접수처|접수\s*(?:방법|기간)/.test(rawQ) ? '접수' : '제출';
@@ -4246,11 +4346,49 @@
     });
   }
 
+  /* 답 읽기 계층(js/reader.js)에 넘기는 값 */
+  function readerEnv(rawQ, today, hm, trace) {
+    return {
+      agent: loadedCtx.agent,
+      A: root.KauAgent,
+      KS: root.KauSearch,
+      alias: (loadedCtx.DATA && loadedCtx.DATA.alias) || {},
+      today: today,
+      hm: hm,
+      rawQ: rawQ,
+      // 공지를 올린 부서의 전화번호. 표에 없는 부서는 학교 대표전화
+      deptTel: function (d) {
+        const c = contactsForNotice(trace.normQ || normalizeColloquialQuery(rawQ), d)[0], tel = c && String(c.phone || c.tel || '').trim();
+        if (!tel || !d.dept) return null;
+        if (/300-0114$/.test(tel)) {                                 // 다른 부서 표에 이름이 적힌 부서('전략기획팀장')
+          const all = (loadedCtx.DATA && loadedCtx.DATA.contacts) || {};
+          for (const k of Object.keys(all)) for (const r of (all[k] && all[k].rows) || []) if (d.dept.length >= 3 && String(r[0] || '').startsWith(d.dept) && r[1]) return { dept: d.dept, tel: String(r[1]).trim(), main: false, work: '' };
+        }
+        const row = (c.allRows || []).find(function (r) { return r && r.tel === tel; }), work = row && !/총괄|^-$/.test(row.work || '') ? String(row.work || '').split(/\s*[\/,(]\s*/)[0].trim() : '';
+        return { dept: d.dept, tel: tel, main: /300-0114$/.test(tel), work: work.length >= 2 && work.length <= 18 ? work : '' };
+      },
+      askQ: canonicalQuestion(rawQ.replace(R_USUAL_ADV, ' ')),   // 끝말과 꾸밈말을 한 가지 꼴로 바꾼 질문. 낱말을 뽑을 때 쓴다
+      normQ: trace.normQ || normalizeColloquialQuery(rawQ),
+      raw: trace.raw || null,
+      via: trace.via || '',
+      fullBody: !slimBucketHelper,                                   // 공개용 자료는 본문이 발췌뿐이라 '본문에 없다'는 판단을 하지 않는다
+      kwOf: (slimBucketHelper && slimBucketHelper.kwOf) ? function (d) { return slimBucketHelper.kwOf.get(d.id) || ''; } : null,
+      buildCards: function (docs, q) { return hydrateDocsAndBuildCards(docs, today, hm, q); },
+    };
+  }
+
   async function ask(queryText, opt) {
     const o = Object.assign({}, opt || {});
     const trace = {};
     o._trace = trace;
     const asked = queryText;
+    if (typeof queryText === 'string') {
+      const talk = !o.prev && !o.prevCard && smallTalk(queryText);
+      if (talk) return talkAnswer(queryText.trim(), talk, ISO_DATE_RE.test(o.today || o.asof || '') ? o.today || o.asof : currentAsof, HM_RE.test(o.hm || '') ? o.hm : currentHm);
+      queryText = withoutLead(queryText);
+      const other = !o.prev && !o.prevCard && otherForm(queryText, o.seen);
+      if (other) { queryText = other.q; o.skip = other.skip; }
+    }
     let sf = null, fields = o._fields || null, link = false;                      // 목록과 함께 달라고 한 항목, 공지 주소를 달라고 했는가
     if (!o.prev && !o.prevCard) {
       if (typeof queryText === 'string') {
@@ -4284,40 +4422,28 @@
       // '얼마나 들을 수 있어'는 학점 한도를 묻는 말로, '몇 건 있어'는 무엇이 있는지 묻는 말로 읽는다
       // 글이 올라온 날을 날짜로 적은 말('9월 1일 날짜로 올라온')은 조건이다. 바꾼 꼴로 넘겨 그 말이 묻는 항목(날짜)으로 읽히지 않게 한다
       const rawQ = contactAskForm(canonicalPostMonth(countAskForm(creditAmountForm(String(queryText == null ? '' : queryText).trim()))));
-      const env = {
-        agent: loadedCtx.agent,
-        A: root.KauAgent,
-        KS: root.KauSearch,
-        alias: (loadedCtx.DATA && loadedCtx.DATA.alias) || {},
-        today: today,
-        hm: hm,
+      const env = Object.assign(readerEnv(rawQ, today, hm, trace), {
         rawQ: fields ? fields.src : rawQ,
         listFields: fields,
         linkAsk: link,
-        // 공지를 올린 부서의 전화번호. 표에 없는 부서는 학교 대표전화
-        deptTel: function (d) {
-          const c = contactsForNotice(trace.normQ || normalizeColloquialQuery(rawQ), d)[0], tel = c && String(c.phone || c.tel || '').trim();
-          if (!tel || !d.dept) return null;
-          if (/300-0114$/.test(tel)) {                                 // 다른 부서 표에 이름이 적힌 부서('전략기획팀장')
-            const all = (loadedCtx.DATA && loadedCtx.DATA.contacts) || {};
-            for (const k of Object.keys(all)) for (const r of (all[k] && all[k].rows) || []) if (d.dept.length >= 3 && String(r[0] || '').startsWith(d.dept) && r[1]) return { dept: d.dept, tel: String(r[1]).trim(), main: false, work: '' };
-          }
-          const row = (c.allRows || []).find(function (r) { return r && r.tel === tel; }), work = row && !/총괄|^-$/.test(row.work || '') ? String(row.work || '').split(/\s*[\/,(]\s*/)[0].trim() : '';
-          return { dept: d.dept, tel: tel, main: /300-0114$/.test(tel), work: work.length >= 2 && work.length <= 18 ? work : '' };
-        },
-        askQ: canonicalQuestion(rawQ.replace(R_USUAL_ADV, ' ')),   // 끝말과 꾸밈말을 한 가지 꼴로 바꾼 질문. 낱말을 뽑을 때 쓴다
-        normQ: trace.normQ || normalizeColloquialQuery(rawQ),
-        raw: trace.raw || null,
-        via: trace.via || '',
         debug: !!o.readerDebug,
         debugId: o.readerDebugId || '',
+        skip: o.skip || '',                                          // 목록에서 뺄 공지(이미 읽은 글)
         gate: o.gate || 'on',
-        fullBody: !slimBucketHelper,                                   // 공개용 자료는 본문이 발췌뿐이라 '본문에 없다'는 판단을 하지 않는다
-        kwOf: (slimBucketHelper && slimBucketHelper.kwOf) ? function (d) { return slimBucketHelper.kwOf.get(d.id) || ''; } : null,
-        buildCards: function (docs, q) { return hydrateDocsAndBuildCards(docs, today, hm, q); },
-      };
+      });
       const changes = !o.prev && await amendmentSchedule(rawQ, today, hm, res);
       if (changes) return changes;
+      // 방금 본 공지에 이어 묻는 말이면 그 공지를 정해 놓고 읽는다. 이름표가 붙은 제출 방법과 첨부파일은 앞 단계가 이미 곧게 답했다
+      if (trace.via === 'followup') {
+        const doc = trace.follow && loadedCtx.agent.byId.get(trace.follow);
+        if (!doc || res.answerParts || typeof RD.answerAbout !== 'function') return res;
+        // 물은 말에 따라 다른 직원의 번호가 나오지 않게, 부서 번호는 그 공지의 제목으로 고른다
+        const about = readerEnv(rawQ, today, hm, Object.assign({}, trace, { normQ: normalizeColloquialQuery(doc.title) }));
+        const read = await RD.answerAbout(res, Object.assign({}, env, { deptTel: about.deptTel, keep: trace.keep }), doc);
+        if (!read) return res;
+        read.advisorContacts = contactsForNotice(normalizeColloquialQuery(doc.title), read.cards[0] || doc);
+        return Object.assign(read, { near: [], portalMenus: [] });
+      }
       const out = await RD.refine(res, Object.assign({}, env));
       const readPinned = function (d, q) { return RD.refine(res, Object.assign({}, env, { rawQ: q, askQ: q, normQ: q, raw: null, via: '', pin: d.id })); };
       // 답 계층이 답을 다시 썼으면 담당 부서 연락처도 그 답이 보여 주는 공지에 맞춘다(처음 고른 공지의 부서가 남지 않게)
@@ -4341,7 +4467,7 @@
         if (lq && !(plain && !many) && !(c0 && saysTitle(queryText, c0.title)) && squash(lq.q) !== squash(queryText)) {
           const listed = got.kind === 'list' || (got.kind === 'found' && got.reader && got.reader.mode === 'list');
           if (!listed || (!lq.keep.length && !lq.mean)) {
-            const r2 = await ask(lq.q, Object.assign({}, opt || {}, { _loose: true, _fields: fields || (lq.who ? { q: lq.q, keys: ['who'], src: lq.q } : null) }));
+            const r2 = await ask(lq.q, Object.assign({}, opt || {}, { _loose: true, skip: o.skip, _fields: fields || (lq.who ? { q: lq.q, keys: ['who'], src: lq.q } : null) }));
             if (r2 && (r2.sourceIds || []).length && r2.kind !== 'none' && r2.kind !== 'refuse') { r2.q = String(asked).trim(); return r2; }
           }
         }
@@ -4649,6 +4775,7 @@
     fieldsForm: fieldsForm, linkForm,
     openListForBareKind: openListForBareKind,
     isFollowUp: isFollowUpToPreviousTurn,
+    smallTalk: smallTalk,
     get asof() { return currentAsof; },
     get hm() { return currentHm; },
     getData: function () { return loadedCtx ? loadedCtx.DATA : null; },

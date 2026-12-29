@@ -456,6 +456,8 @@ const holdDate = s =>
     .replace(/(\d분의)\s+(?=\d)/g, '$1\u00a0')
     // 요일 괄호가 날짜와, 짧은 조사가 앞 기호와 떨어지지 않게 묶는다
     .replace(/\d{1,2}[.일]?[ \u00a0]?\([월화수목금토일]\)/g, '<span class="hold">$&</span>')
+    // '(신청 중 · D-8)'은 한 덩어리로 다음 줄에 내려간다
+    .replace(/\((?:신청 중|신청 예정|오늘 마감|마감|진행 중)(?: · [^()<>\n]{1,14})?\)(?![가-힣])/g, '<span class="hold">$&</span>')
     .replace(/(?:&gt;|[)\]」』》〉%℃*+])[가-힣]{1,4}(?![가-힣])/g, '<span class="hold">$&</span>');
 // 화면에 보일 때 줄을 나누는 자리: ' / '로 이은 항목, ※ 와 * 로 시작하는 단서
 const showLines = v =>
@@ -656,11 +658,25 @@ function mergeSaidDate(head, rows) {
   return true;
 }
 // 엔진이 준 답 조각을 항목으로 나눈다. 이어 붙은 소제목을 풀고, 같은 말을 한 번만 남기고, 물은 항목을 앞에 둔다.
-function answerRows(q, parts, one, quote, title = '') {
+// 표의 머리줄('구분 | 평가항목 | 배점'). 아래 줄마다 이름과 값이 있으니 따로 보이지 않는다.
+// '납부장소 | 모든 은행'처럼 이름과 값이 나란한 줄은 머리줄이 아니다
+const TABLE_ROW = /^[^\d|:：]{1,12}(?:\s\|\s[^\d|:：]{1,12})+$/,
+  TABLE_ROW_AT_END = /(?<=[가-힣)\]])\s[^\s\d|:：]{1,8}(?:\s\|\s[^\s\d|:：]{1,8})+$/,
+  HEAD_CELL = /^(?:구분|항목|분류|번호|순번|비고)$/,
+  HEAD_NEXT =
+    /^(?:세부)?(?:내용|배점|점수|연락처|전화번호|이메일|(?:추진)?일정|기간|일시|날짜|시간|장소|대상|인원|금액|학점|(?:교)?과목명?|담당(?:교수|자|부서)|학과|학부|부서|이름|성명)$/;
+const tableHead = x => {
+  const cells = TABLE_ROW.test(x) ? x.split(' | ').map(squash) : [],
+    next = cells.filter(c => HEAD_NEXT.test(c)).length;
+  return cells.length > 1 && (HEAD_CELL.test(cells[0]) || HEAD_CELL.test(cells.at(-1)) || next === cells.length);
+};
+// about는 보던 공지에 이어 물은 답이라 물은 것만 들어 있다. 다른 줄을 더하지 않고 온 차례 그대로 둔다.
+function answerRows(q, parts, one, quote, title = '', about = false) {
   const head = [],
     notes = [],
     rows = [];
   const loose = [];
+  const heading = x => !about && headingOnly(x);
   /** '유형1(방문) 장학금'에서 이름 앞에 붙은 구분 */
   const kindOf = (tag, name) => {
     const t = unmark(tag).trim();
@@ -786,7 +802,12 @@ function answerRows(q, parts, one, quote, title = '') {
     let inner = false,
       k = f?.k || '',
       name = f?.name || lastPiece(unmark(tag)).trim() || tag;
-    const segs = text.split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-))(?=\S)/).flatMap(x => cutLine(x));
+    const lines = text.split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-))(?=\S)/),
+      segs = lines
+        .filter((x, i) => i + 1 === lines.length || !tableHead(x))
+        .map((x, i, all) => (i + 1 === all.length ? x : x.replace(TABLE_ROW_AT_END, m => (tableHead(m.trim()) ? '' : m))))
+        .flatMap(x => cutLine(x));
+    let table = lines.length > 1 && tableHead(lines[0]); // 머리줄을 뺀 표의 이름은 이름표 없는 첫 줄에 붙인다
     if (!f && /(?:신청|접수|모집|마감|제출|응모|공모)$/.test(squash(tag)) && /^[~\s]*(?:20\d\d|\d{1,2}\s*[.월\/]\s*\d)/.test(text)) {
       k = '기간';
       name = unmark(tag);
@@ -805,7 +826,7 @@ function answerRows(q, parts, one, quote, title = '') {
           f = null;
           inner = true;
         }
-        return;
+        if (g || !about) return;
       }
       const bare = seg.match(/^(?:내용|개요|목적|취지|배경|안내)\s*[:：]\s*(.{6,})$/);
       if (bare && !i) {
@@ -823,7 +844,7 @@ function answerRows(q, parts, one, quote, title = '') {
       const own = seg.length > 6 ? fieldsOf(seg) : [];
       if (own.length && !(i === 0 && f && own[0].k === f.k)) {
         for (const o of own) put(o.k, o.name, o.v, o.pre);
-        if (!i) {
+        if (!i && !table) {
           k = '';
           name = '';
         }
@@ -831,18 +852,22 @@ function answerRows(q, parts, one, quote, title = '') {
       }
       const v = i === 0 && own.length ? own[0].v : (i ? '' : lead) + seg,
         pre = own[0]?.pre || (i ? '' : f?.pre || kindOf(tag, name)) || '';
-      if (inner || (i && rows.length === before)) {
-        inner = false;
-        if (!headingOnly(v)) put(k, name === '공지 내용' ? '' : name, v, pre);
-      } else if (i && rows.length && !headingOnly(seg)) {
+      if (!i) table = false;
+      if (inner || (i && (table || rows.length === before))) {
+        inner = table = false;
+        if (!heading(v)) put(k, name === '공지 내용' ? '' : name, v, pre);
+      } else if (i && rows.length && !heading(seg)) {
         const last = rows.at(-1),
           a = squash(v);
         if (!rows.some(r => squash(r.v).includes(a))) last.v += '\n' + tidyValue(v, 420);
-      } else if (!headingOnly(v) || (rows.length === 0 && segs.length === 1)) put(k, name === '공지 내용' ? '' : name, v, pre);
+      } else if (!heading(v) || (rows.length === 0 && segs.length === 1)) put(k, name === '공지 내용' ? '' : name, v, pre);
     });
   }
   for (const r of rows)
     if (r.k && !r.many && r.pre && KIND.test(r.pre) && r.pre.length <= 6 && !r.name.startsWith(r.pre)) r.name = r.pre + ' ' + r.name;
+  const opener = x => /^‘[^’]+’ ?(?:공지)?(?:에서 확인한 내용이에요|를 찾았어요)\.$/.test(x);
+  if (about)
+    return { head: head.filter(x => !rows.length || !opener(x)), rows, notes: [...new Set(notes)], missing: '', absent: '', asked: rows.length };
   // 질문에 나온 차례대로 물은 항목을 적는다
   const want = ASKED.map(([k, re]) => [k, q.search(re)])
     .filter(([, at]) => at >= 0)
@@ -1017,13 +1042,7 @@ function answerRows(q, parts, one, quote, title = '') {
   const noPrize = one && PRIZE_ASKED.test(q) && !rows.some(r => PRIZE_TOLD.test(r.name + ' ' + r.v));
   sorted.push(...left.sort((a, b) => rank(a) - rank(b)));
   return {
-    head:
-      one && rows.length
-        ? head.filter(
-            x =>
-              !/^‘[^’]+’ ?(?:공지)?(?:에서 확인한 내용이에요|를 찾았어요)\.$/.test(x) && !(sorted[0]?.day && /신청 기간을 찾지 못했어요\.$/.test(x)),
-          )
-        : head,
+    head: one && rows.length ? head.filter(x => !opener(x) && !(sorted[0]?.day && /신청 기간을 찾지 못했어요\.$/.test(x))) : head,
     rows: sorted,
     notes: [...new Set(notes)],
     missing: noPrize ? '상금' : missing,

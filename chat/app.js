@@ -338,7 +338,7 @@ async function ask(q, { quiet = false, from } = {}) {
   const rid = ++runId,
     state = { q, from, wait: true, ids: [], before: phase === 'ask' ? talked() : [] };
   let at = from === undefined && linked() ? notice : -1;
-  if (!quiet) noteSearch({ t: 'ask', q, id: at >= 0 ? docAt(at).id : from });
+  const noted = quiet ? null : noteSearch({ t: 'ask', q, id: at >= 0 ? docAt(at).id : from });
   if (phase !== 'ask') savePage();
   draft = '';
   phase = 'ask';
@@ -375,6 +375,11 @@ async function ask(q, { quiet = false, from } = {}) {
   try {
     const r = await call('ask', { q, prev: at >= 0 ? docAt(at).id : '', api: ASK_URL, fixed: !!fixedClock });
     if (rid !== runId) return;
+    if (r.talk) {
+      // 인사나 맞장구에는 짧게 답하고, 읽던 공지는 그대로 두어 다음 질문이 이어지게 한다
+      if (noted) dropSearch(noted);
+      return finish({ answer: r.answer, talk: r.talk, ids: at >= 0 ? [at] : [] });
+    }
     if (r.server && r.office) return finish({ ...r.office, mode: 'office', ids: [], server: true, answer: r.answer });
     if (!r.server && fixed && !byDate) return finish(fixed);
     if (!r.server && lines && !r.schedule) return finish({ parts: lines, quote: true, ids: [at] });
@@ -388,6 +393,7 @@ async function ask(q, { quiet = false, from } = {}) {
       attachment: r.attachment,
       lesson: r.lesson,
       schedule: r.schedule,
+      about: !!r.about,
       server: !!r.server,
     });
   } catch (e) {

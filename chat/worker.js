@@ -174,6 +174,8 @@ async function ask({ q, prev, date, hm, api, fixed }) {
       answer: s.answer,
       parts: s.parts,
       kind: s.kind,
+      talk: s.talk,
+      about: s.about,
       page: s.page,
       docs: await docs({ ids: ids.slice(0, 2) }),
       server: true,
@@ -183,6 +185,7 @@ async function ask({ q, prev, date, hm, api, fixed }) {
   const opt = { today: date, hm };
   const before = prev && (previous.find(c => c.id === prev) || agent.byId.get(prev));
   if (before && KauLab.isFollowUp(q, before)) Object.assign(opt, { prev: { id: before.id }, prevCard: before, prevCards: [before] });
+  else if (before) opt.seen = before.id;
   const r = await KauLab.ask(q, opt);
   let cards = (r.cards || []).filter(c => c.id && c.kind !== 'menu');
   if (r.sourceIds?.length) cards = cards.filter(c => r.sourceIds.includes(c.id));
@@ -194,6 +197,8 @@ async function ask({ q, prev, date, hm, api, fixed }) {
     answer: r.answer,
     parts: r.answerParts,
     kind: r.kind,
+    talk: r.talk,
+    about: r.about,
     page: r.page,
     docs: await docs({ ids: ids.slice(0, 2) }),
   };

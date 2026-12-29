@@ -130,10 +130,15 @@ async function restate() {
   today = clock().date;
   takeRecords((await call('index')).records);
 }
+/** 첨부 이름이 모두 번호로 시작하면 그 차례로 놓는다. 학교 게시판은 올린 차례와 거꾸로 주기도 한다 */
+const inTurn = list => {
+  const no = a => +(String(a.n).match(/^\D{0,4}(\d{1,2})(?!\d)/)?.[1] ?? NaN);
+  return list.every(a => no(a) >= 0) ? [...list].sort((a, b) => no(a) - no(b)) : list;
+};
 function fill(list) {
   for (const x of list) {
     const d = docAt(byDoc.get(x.id));
-    if (d) Object.assign(d, { quote: x.quote, at: x.at.filter(a => SCHOOL_URL.test(a.u)), failed: x.failed });
+    if (d) Object.assign(d, { quote: x.quote, at: inTurn(x.at.filter(a => SCHOOL_URL.test(a.u))), failed: x.failed });
   }
 }
 const missing = keys => keys.filter(k => docAt(k) && docAt(k).quote === undefined);

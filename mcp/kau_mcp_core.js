@@ -482,6 +482,7 @@ async function answerQuestion(args) {
   // 대화 화면이 읽고 있던 공지 번호를 함께 보내면, 그 공지에 이어 묻는 말인지 화면과 같은 규칙으로 본다
   const before = /^n\d{1,9}$/.test(String((args && args.prev) || '')) && st.agent && st.agent.byId ? st.agent.byId.get(String(args.prev)) : null;
   if (before && before.date <= asOf.date && st.KL.isFollowUp && (st.KL.isFollowUp(q, before) || (/^(?:(?:그|이)\s*)?(?:첨부|붙임|양식|분량|몇\s*(?:쪽|페이지)|[a-z]\s*반)/i.test(q) && q.length <= 65))) Object.assign(opt, { prev: { id: before.id }, prevCard: before, prevCards: [before] });
+  else if (before && before.date <= asOf.date) opt.seen = before.id;      // 새로 물은 말이어도 '이거 말고 다른 공지'를 알아듣게 읽고 있던 글을 알려 준다
   const r = withEvidence(st, q, asOf, await st.KL.ask(q, opt), opt.prev);
   let answer = stripFeff((r && r.answer) || '');
   // 대화 화면에 그릴 것: 답 글, 답의 조각, 근거 공지 번호(메뉴 카드는 뺀다). 화면이 제 자료로 찾을 때 돌려받는 것과 같은 모양이다
@@ -489,6 +490,8 @@ async function answerQuestion(args) {
   if (r && Array.isArray(r.sourceIds) && r.sourceIds.length) shown = shown.filter(c => r.sourceIds.includes(c.id));
   const screen = { answer, parts: (r && r.answerParts) || null, ids: shown.slice(0, 12).map(c => c.id), kind: String((r && r.kind) || ''), page: (r && r.page) || null };
   if (r.office) screen.office=r.office;
+  if (r.about) screen.about = true;           // 보던 공지에 이어 물은 답. 물은 것만 담겨 있다
+  if (r.talk) screen.talk = r.talk;            // 인사나 맞장구. 화면은 읽던 공지를 그대로 둔다
   if (r.attachment) screen.attachment = r.attachment;
   if (r.lesson) screen.lesson = r.lesson;
   if (r.schedule) screen.schedule = r.schedule;

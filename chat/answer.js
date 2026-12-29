@@ -25,8 +25,8 @@ const simplify = s =>
 const compactParts = parts =>
   (parts || [])
     .filter(p => !/(출처|참고 공지)/.test(p.tag || ''))
-    .map(p => ({ ...p, text: simplify(p.text) }))
-    .filter(p => p.text);
+    .map(p => ({ ...p, text: simplify(p.text), ...(/링크$|주소$/.test(p.tag || '') ? { urls: String(p.text).match(/https?:\/\/\S+/g) || [] } : {}) }))
+    .filter(p => p.text || p.urls?.length);
 const officePhone = s => s.replace(/\b(0\d{1,2})\s*-\s*(\d{3,4})\s*-\s*(\d{4})\b/g, (_, a, b, c) => a + '-' + b + '-' + c);
 /** 전화번호 하나는 줄 끝에서 갈라지지 않게 묶고, '02-300-0111, 0112'처럼 이어진 두 번호는 되도록 같은 줄에 둔다 */
 const PHONES = /(?:\(0\d{1,2}\)\s?|0\d{1,2}[-)]\s?)?\b\d{3,4}-\d{4}(?:~\d{1,4})?(?!\d)(?:\s*[,/·]\s*(?:0\d{1,2}-\d{3,4}-)?\d{4}(?![\d.년]))*/g;
@@ -96,14 +96,16 @@ function digest(d, max = 6) {
 /** 답의 첫 항목(r)이 근거 글의 어느 줄에서 왔는지 찾는다. 글이 같은지, 항목 이름이 같은지, 날짜가 같은지를 보고 가장 잘 맞는 줄과 바로 이어지는 줄을 고른다 */
 function usedLines(lines, r) {
   if (!r) return [];
+  // 답에서는 한 줄 안의 값을 쉼표로 잇고 공지에서는 빗금으로 나눠 적기도 해서 둘을 빼고 견준다
+  const bare = x => squash(x).replace(/[,/]/g, '');
   const told = r.v
       .split('\n')
-      .map(x => squash(x.replace(/^[^:]{1,30}:\s+/, '')))
+      .map(x => bare(x.replace(/^[^:]{1,30}:\s+/, '')))
       .filter(t => t.length > 3),
     name = squash(r.name || ''),
     days = r.k === '기간' || r.k === '일시' ? daysIn(r.v.split('\n')[0]) : [];
   const fit = lines.map(l => {
-    const f = squash(l),
+    const f = bare(l),
       label = squash(l.split(/[:：|]/)[0]).replace(/^(?:\d+[.)]?|[가-하][.)]|[^가-힣a-z0-9])+/i, '');
     if (f.length < 2) return 0;
     const same = t => f.includes(t.slice(0, 16)) || (f.length > 7 && t.includes(f)),
@@ -257,7 +259,7 @@ const askFirst = d => askables(d).slice(0, 3);
 /** 한 번의 문답에서 펼쳐 보인 항목의 종류 */
 const toldKinds = (r, d) => {
   const parts = r.parts?.length ? r.parts : splitAnswer(r.answer) || [],
-    a = layAnswer(r.q, parts, true, r.quote ? '' : d.quote, d);
+    a = layAnswer(r.q, parts, true, r.quote || r.about ? '' : d.quote, d, r.about);
   return a.rows.slice(0, a.show).map(x => x.k);
 };
 /** 이어서 물을 만한 것. 이 대화에서 이미 답한 항목은 다시 권하지 않는다 */
@@ -358,11 +360,12 @@ const namedDay = (q, rows, name) =>
     .map(w => w.replace(/(?:은|는|이|가|을|를|도|의)$/, ''))
     .filter(w => w.length > 1 && !/^(?:신청|접수|모집|등록|기간|기한|일정|날짜|마감|언제|며칠|까지|알려)/.test(w) && !name.includes(w))
     .some(w => rows.slice(0, 2).some(r => (r.k === '기간' || r.k === '일시') && (r.name || '').includes(w) && /\d/.test(r.v)));
+const SUM_ASK = /요약|정리해|(?:전체|전부|무슨|어떤)\s*내용|내용(?:이|은)?\s*(?:뭐|알려)/;
 /** 물은 항목을 앞에 두고 나머지는 접을 줄로 나눈다. 상태는 기간 줄에 있으므로 같은 말을 문장으로 되풀이하지 않는다 */
-function layAnswer(q, parts, one, quote, d) {
-  const got = answerRows(q, parts, one, quote, d?.title || '');
+function layAnswer(q, parts, one, quote, d, about) {
+  const got = answerRows(q, parts, one, quote, d?.title || '', about);
   const { head, rows, notes, missing } = got;
-  const rounds = one && d ? roundPeriods(d.periods) : null,
+  const rounds = one && d && !about ? roundPeriods(d.periods) : null,
     num = q.match(/(\d{1,2})\s*(?:회차|차)(?!원|시|량)/);
   let asked = got.asked;
   // '… 공지를 이어서 안내해요'는 물은 항목이 아니라 덧붙인 말이라 아래에 작게 둔다
@@ -419,8 +422,8 @@ function layAnswer(q, parts, one, quote, d) {
     ...(closing ? [] : lost),
     ...head.filter(x => !(one && ((told && STATUS_LINE.test(x)) || (lost.length && /(?:를 찾았어요|확인한 내용이에요)\.$/.test(x))))),
   ];
-  const show = Math.max(2, Math.min(asked + 1, 4));
-  if (one && d) leadRow(q, rows, asked, show, parts, d);
+  const show = SUM_ASK.test(q) ? 6 : Math.max(2, Math.min(asked + 1, 4));
+  if (one && d && !about) leadRow(q, rows, asked, show, parts, d);
   const absent =
     asked && missed.length && got.absent && LOST[got.absent]
       ? sub(LOST[got.absent] + ' 이 공지 발췌에서 찾지 못했어요. 원문에서 확인해 주세요.')
@@ -594,8 +597,8 @@ function headline(q, a, d) {
   return { html: esc(briefOf(d)) + (now ? ',<br>' + now : ''), told: !!now || quiet };
 }
 const part = (name, html, cls = '') => '<div class="part' + cls + '">' + (name ? '<h3>' + esc(name) + '</h3>' : '') + '<p>' + html + '</p></div>';
-function answerHtml(q, parts, one, quote, d) {
-  const a = layAnswer(q, parts, one, quote, d),
+function answerHtml(q, parts, one, quote, d, about) {
+  const a = layAnswer(q, parts, one, quote, d, about),
     big = one && d ? headline(q, a, d) : null;
   const rows = a.rows.slice(0, a.show),
     rest = a.rows.slice(a.show),
@@ -638,14 +641,32 @@ function orderNote(ids, sort = 'active') {
             : '신청이 먼저 열리는 공지부터 보여요.';
   return `<p class="ordernote">${note}</p>`;
 }
+const FILE_ASK = /첨부|붙임|양식|서식|파일|다운(?:로드|\s*받)/,
+  LINK_ASK = /원문|링크|주소(?!지)|url/i,
+  MORE_ASKED = /언제|기간|기한|마감|누가|대상|자격|얼마|몇|문의|전화|메일|제출|보내|올리|올려|업로드|내면|내야|작성|서류/;
+/** 파일이나 원문을 달라는 말에는 바로 열 수 있게 준다. 단추로 여는 것은 학교 주소뿐이고, 다른 주소는 원문에서 열게 한다 */
+function handover(r, d) {
+  const open = aLink(d.url, '학교 원문 열기' + ic('open', 18, 2), 'outline');
+  if (FILE_ASK.test(r.q) && d.at?.length) {
+    const more = d.at.length > 5 ? btn('files:' + r.ids[0], '첨부 모두 보기' + ic('right', 16, 2.2), 'foot') : '';
+    return { html: '<h3 class="grouphead">첨부 ' + d.at.length + '개</h3>' + fileRows(d.at.slice(0, 5)) + more, only: !MORE_ASKED.test(r.q) };
+  }
+  if (!LINK_ASK.test(r.q) || /메일/.test(r.q)) return null;
+  const said = (r.parts || []).find(p => p.urls?.length && p.tag !== '공지 주소'),
+    school = (said?.urls || []).filter(schoolLink);
+  if (school.length) {
+    const name = u => (school.length > 1 ? new URL(u).host.replace(/^www\./, '') : said.tag.replace(/ 주소$/, '')) + ' 열기';
+    return { html: school.map(u => aLink(u, esc(name(u)) + ic('open', 18, 2), 'outline')).join(''), only: true };
+  }
+  if (said) return { html: '<p class="say">' + esc(said.tag) + '는 학교 원문에 있어요.</p>' + open, only: true };
+  return (
+    open && { html: open, only: !MORE_ASKED.test(r.q) && (/(?:공지|글)\s*(?:의\s*)?(?:링크|주소|url)|원문/i.test(r.q) || !/신청|접수/.test(r.q)) }
+  );
+}
+const tryAsks = ['복학 신청 기간 알려줘', '지금 신청할 수 있는 장학금 알려줘', '이번 주 마감되는 공지 알려줘'].map(s => ['try:' + s, s]);
 /** 문답 한 번을 그린다. last가 아니면 지난 문답이라 권하는 질문과 '더 보기'를 붙이지 않는다 */
 function searchResult(r, last = true) {
-  if (!r)
-    return (
-      title('무엇이 궁금하세요?') +
-      sub('학교 공지에서 필요한 내용을 찾아요.') +
-      asks(['복학 신청 기간 알려줘', '장학생', '동계 계절학기 수강변경 기간'].map(s => ['try:' + s, s]))
-    );
+  if (!r) return title('무엇이 궁금하세요?') + sub('학교 공지에서 필요한 내용을 찾아요.') + asks(tryAsks);
   const head = bubble(r.q);
   if (r.wait) return head + '<p class="finding" role="status">공지에서 근거를 찾고 있어요.</p>';
   const ids = r.ids || [],
@@ -653,6 +674,7 @@ function searchResult(r, last = true) {
     d = docAt(j),
     one = ids.length === 1;
   const out = (html, tail = '') => head + '<div class="answerText">' + html + '</div>' + (last ? tail : '');
+  if (r.talk) return out('<p class="say">' + esc(r.answer) + '</p>', asks(one ? nextAsks(r, 3) : /^(?:hello|who|can)$/.test(r.talk) ? tryAsks : []));
   const list = (keys, max) => '<div class="bleed">' + results(keys, last ? max : Math.min(max, 3), last ? 'more' : '') + '</div>';
   const count = n => ' <span class="key">' + n.toLocaleString('ko-KR') + '건</span>을<br>찾았어요';
   if (r.mode === 'list')
@@ -759,16 +781,25 @@ function searchResult(r, last = true) {
     const mixed = new Set(ids.map(k => stateText(docAt(k)))).size > 1 && ids.every((k, i) => !i || byActive(ids[i - 1], k) <= 0);
     // 모두 신청 중이면 마감이 가까운 공지부터 보인다. 든 공지는 답과 같고 놓는 차례만 다르다. 올라온 차례를 물었으면 그대로 둔다
     const due = ids.every(k => docAt(k).state === 'open') && !/최신|최근|새로|어제|올라온|게시/.test(r.q || '');
+    // 공지가 많으면 서버는 앞의 것만 준다. 받은 수가 아니라 답에 적힌 모두의 수를 말한다
+    const opening = parts[0]?.text || '',
+      cut = /(\d[\d,]*)건이에요\.[^.]*먼저 \d+건/.exec(opening);
     return out(
-      (told ? part(told.tag, rowText(told.text)) : title('공지' + count(ids.length))) +
-        (mixed ? orderNote(ids) : '') +
+      (told ? part(told.tag, rowText(told.text)) : title('공지' + count(cut ? +cut[1].replace(/,/g, '') : ids.length))) +
+        (cut && !told ? `<p class="ordernote">그중 먼저 ${ids.length}건을 보여 드려요.</p>` : mixed ? orderNote(ids) : '') +
         list(due ? [...ids].sort(byActive) : ids, r.limit || 8),
+      cut ? asks([/최신순/.test(opening) ? ['fresh', '최신 공지 모두 보기'] : ['openings', '신청 중인 공지 모두 보기']]) : '',
     );
   }
-  if (one && !r.quote) parts = contactFirst(r.q, parts);
-  const text = parts.length ? answerHtml(r.q, parts, one, one && !r.quote ? d.quote : '', d) : '<p class="say">' + inlineText(r.answer) + '</p>';
+  if (one && !r.quote && !r.about) parts = contactFirst(r.q, parts);
+  const given = one && !r.quote ? handover(r, d) : null,
+    lost = given?.only && parts.find(p => p.tag === '확인 안 됨');
+  if (given?.only) return out((lost ? '<p class="say">' + inlineText(lost.text) + '</p>' : '') + given.html + sourceCard(j), asks(nextAsks(r, 3)));
+  const text = parts.length
+    ? answerHtml(r.q, parts, one, one && !r.quote && !r.about ? d.quote : '', d, r.about)
+    : '<p class="say">' + inlineText(r.answer) + '</p>';
   const next = one ? [...nextAsks(r, canAdd(d) ? 2 : 3), ...(canAdd(d) ? [['event:' + j, '달력에 추가하기']] : [])] : [];
-  return out((text || '<p class="say">공지 원문에서 확인해 주세요.</p>') + (one ? sourceCard(j) : ''), asks(next));
+  return out((text || '<p class="say">공지 원문에서 확인해 주세요.</p>') + (given?.html || '') + (one ? sourceCard(j) : ''), asks(next));
 }
 /** 대화 전체. 지난 문답을 위에 두고 새 문답을 아래에 잇는다 */
 const askView = () => {
