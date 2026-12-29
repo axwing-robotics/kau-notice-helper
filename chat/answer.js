@@ -677,7 +677,7 @@ function searchResult(r, last = true) {
     one = ids.length === 1;
   const out = (html, tail = '') => head + '<div class="answerText">' + html + '</div>' + (last ? tail : '');
   if (r.talk) return out('<p class="say">' + esc(r.answer) + '</p>', asks(one ? nextAsks(r, 3) : /^(?:hello|who|can)$/.test(r.talk) ? tryAsks : []));
-  const list = (keys, max) => '<div class="bleed">' + results(keys, last ? max : Math.min(max, 3), last ? 'more' : '') + '</div>';
+  const list = (keys, max) => '<div class="bleed">' + results(keys, last ? max : Math.min(max, 3), last ? 'more' : '', r.also?.days) + '</div>';
   const count = n => ' <span class="key">' + n.toLocaleString('ko-KR') + '건</span>을<br>찾았어요';
   if (r.mode === 'list')
     return out(
@@ -776,14 +776,26 @@ function searchResult(r, last = true) {
     );
   }
   let parts = r.parts?.length ? r.parts : splitAnswer(r.answer) || [];
+  const next = one ? [...nextAsks(r, canAdd(d) ? 2 : 3), ...(canAdd(d) ? [['event:' + j, '달력에 추가하기']] : [])] : [];
+  if (r.also && ids.length < 2) {
+    // 날짜로 좁혀 찾은 답은 한 건이어도 목록으로 보이고, 없으면 그 말 아래에 다른 날짜의 공지를 잇는다
+    const others = r.also.ids.length ? '<h3 class="grouphead">' + esc(r.also.name) + '</h3>' + list(r.also.ids, 5) : '',
+      said = parts
+        .filter(p => !/^(?:\d+|참고 목록)$/.test(p.tag || ''))
+        .map(p => '<p class="say">' + inlineText(p.text.replace(/\[[^\]]{2,8}\]\s*/g, '')) + '</p>');
+    return out((one ? title('공지' + count(1)) + list(ids, 1) : said.join('')) + others, asks(next));
+  }
   if (ids.length > 1) {
     // 물은 것에 바로 답한 글이 있으면 그 글을 먼저 보이고 공지 목록을 잇는다
     const told = parts.find(p => p.tag && !/^\d+$|공지 일정|참고|출처|그 밖|일정 (?:기준|안내)/.test(p.tag) && p.text.length > 11);
     // 상태가 섞인 목록은 어떤 차례인지 알린다. 서버가 준 차례 그대로인 목록(어제 올라온 글 같은)에는 붙이지 않는다
+    const held = Object.keys(r.also?.days || {}).length > 0; // 열리는 때를 물은 목록은 서버가 준 날짜 차례 그대로 둔다
     const mixed =
-      new Set(ids.map(k => (isOpen(docAt(k)) ? '신청 중' : stateText(docAt(k))))).size > 1 && ids.every((k, i) => !i || byActive(ids[i - 1], k) <= 0);
+      !held &&
+      new Set(ids.map(k => (isOpen(docAt(k)) ? '신청 중' : stateText(docAt(k))))).size > 1 &&
+      ids.every((k, i) => !i || byActive(ids[i - 1], k) <= 0);
     // 모두 신청 중이면 마감이 가까운 공지부터 보인다. 든 공지는 답과 같고 놓는 차례만 다르다. 올라온 차례를 물었으면 그대로 둔다
-    const due = ids.every(k => isOpen(docAt(k))) && !/최신|최근|새로|어제|올라온|게시/.test(r.q || '');
+    const due = !held && ids.every(k => isOpen(docAt(k))) && !/최신|최근|새로|어제|올라온|게시/.test(r.q || '');
     // 공지가 많으면 서버는 앞의 것만 준다. 받은 수가 아니라 답에 적힌 모두의 수를 말한다
     const opening = parts[0]?.text || '',
       cut = /(\d[\d,]*)건이에요\.[^.]*먼저 \d+건/.exec(opening),
@@ -803,7 +815,6 @@ function searchResult(r, last = true) {
   const text = parts.length
     ? answerHtml(r.q, parts, one, one && !r.quote && !r.about ? d.quote : '', d, r.about)
     : '<p class="say">' + inlineText(r.answer) + '</p>';
-  const next = one ? [...nextAsks(r, canAdd(d) ? 2 : 3), ...(canAdd(d) ? [['event:' + j, '달력에 추가하기']] : [])] : [];
   return out((text || '<p class="say">공지 원문에서 확인해 주세요.</p>') + (given?.html || '') + (one ? sourceCard(j) : ''), asks(next));
 }
 /** 대화 전체. 지난 문답을 위에 두고 새 문답을 아래에 잇는다 */

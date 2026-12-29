@@ -288,6 +288,11 @@ function pickSources(r, answer, byId) {
     seen.add(u);
     out.push({ title: stripFeff(title || ''), url: u, type });
   };
+  // 물은 날짜에는 없고 다른 날짜의 공지를 이름까지 알려 준 답이면 그 공지들이 근거다
+  if (r && r.kind === 'list0' && r.also && r.also.ids.length) {
+    for (const id of r.also.ids) { const d = byId && byId.get(id); if (d) push(d.title, d.url, 'notice'); }
+    return out;
+  }
   if (!r || NO_SOURCE_KINDS.includes(String(r.kind))) return out;
   const cards = (Array.isArray(r.cards) ? r.cards : []).filter(c => c && typeof c === 'object');
   // 홈페이지 쪽(학사일정)으로 답했으면 그 쪽이 주 근거다. 같은 날짜가 적힌 공지가 있으면 이어서 넣는다
@@ -487,7 +492,11 @@ async function answerQuestion(args) {
   let answer = stripFeff((r && r.answer) || '');
   // 대화 화면에 그릴 것: 답 글, 답의 조각, 근거 공지 번호(메뉴 카드는 뺀다). 화면이 제 자료로 찾을 때 돌려받는 것과 같은 모양이다
   let shown = ((r && r.cards) || []).filter(c => c && c.id && c.kind !== 'menu');
-  if (r && Array.isArray(r.sourceIds) && r.sourceIds.length) shown = shown.filter(c => r.sourceIds.includes(c.id));
+  if (r && Array.isArray(r.sourceIds) && r.sourceIds.length) {
+    // 날짜로 좁혀 찾은 목록은 카드가 앞의 8건뿐이다. 답 글에 적은 공지를 모두 넘긴다
+    if (r.also) shown = (r.allMatchedCards || shown).filter(c => c && c.id && c.kind !== 'menu');
+    shown = shown.filter(c => r.sourceIds.includes(c.id));
+  }
   const screen = { answer, parts: (r && r.answerParts) || null, ids: shown.slice(0, 12).map(c => c.id), kind: String((r && r.kind) || ''), page: (r && r.page) || null };
   if (r.office) screen.office=r.office;
   if (r.about) screen.about = true;           // 보던 공지에 이어 물은 답. 물은 것만 담겨 있다
@@ -495,6 +504,7 @@ async function answerQuestion(args) {
   if (r.attachment) screen.attachment = r.attachment;
   if (r.lesson) screen.lesson = r.lesson;
   if (r.schedule) screen.schedule = r.schedule;
+  if (r.also) screen.also = r.also;             // 날짜로 좁혀 찾은 답. 화면은 한 건이어도 목록으로 그리고, 다른 날짜의 공지를 이어 보인다
   const details = pickSources(r, answer, st.agent && st.agent.byId);
   // 화면은 '가까운 공지'를 카드로 따로 보여 주지만 API는 출처를 비운다. 출처 없이 가까운 공지를 보여 준다고 말하지 않게 한다
   if (!details.length && NO_SOURCE_KINDS.includes(String(r && r.kind))) answer = answer.replace('똑같은 공지는 못 찾았고, 가까운 공지를 보여 드려요.', NONE_TEXT);

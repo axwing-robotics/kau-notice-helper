@@ -2008,7 +2008,8 @@
 
   /* 공지에 적힌 이름 붙은 일정 가운데 쓸 수 있는 것(이름표가 문장 조각이나 날짜 조각이 아닌 것) */
   const R_BAD_PER_LABEL = /[(（,]$|(?:위해|경우|으로|에서|하여|통해|따라|및|단)$|^.{19,}$|^[~\-–(（\d]|\d{1,2}\s*[.\/]\s*\d{1,2}|\d\s*:\s*\d|[~→]/;
-  const plainLabel = (c, p) => (!(p.held || (c && c.status && c.status.state === 'event')) ? '신청 기간' : p.startISO && p.endISO && p.startISO !== p.endISO ? '행사 기간' : '행사 날짜');
+  /* 이름표가 길어 그대로 못 쓰면 쉼표로 나눈 끝 토막을 쓴다('서류제출, 가구원 동의 기간'을 신청 기간이라고 적지 않게) */
+  const plainLabel = (c, p) => (/[,，]/.test(String(p.label || '')) && perLabel(String(p.label).split(/[,，]/).pop())) || (!(p.held || (c && c.status && c.status.state === 'event')) ? '신청 기간' : p.startISO && p.endISO && p.startISO !== p.endISO ? '행사 기간' : '행사 날짜');
   function perLabel(raw) {
     let label = String(raw || '').replace(/[\s:：]+$/, '').replace(/^(?:비고|구분|일정|내용)\s+/, '').trim();
     label = collapseSpaced(label);
@@ -2374,6 +2375,7 @@
   const R_COST_HOWMUCH = /얼마(?:야|예요|에요|인가|인지|죠|임|니|냐|일까|인데|입니까)|얼마\s*(?:[?？!.]|$)|얼마(?:나|를|씩|쯤|\s*정도)?\s*(?:들어|드는|들지|듭니|필요)/;
   const R_NOT_MONEY = /학점|평점|성적|점수|기간|기한|인원|정원|시간|며칠|동안|오래|걸리|걸려|지나|이상|이하|까지|부터|분량|횟수|몇/;
   const R_TITLE_TAIL = /^(?:안내|공고|알림|공지|안내문|실시)$/;
+  const R_PRIZE_TOLD = /상금|시상(?!\s*식)|포상/;
   const ABSENT = [
     { key: 'where', name: '장소', q: { test: s => R_WHERE_PLACE.test(s) || (R_WHERE_ANY.test(s) && !R_WHERE_DESK.test(s) && !R_WHERE_ORG.test(s)) }, not: R_GO_WHERE, has: R_PLACE_WORD, told: /장소|위치|개최지|집결지|소재지/, off: /제출|접수|신청|문의|방법|서류/ },
     { key: 'cost', name: '비용', q: { test: s => R_COST_NOUN.test(s) || R_COST_PAY.test(s) || (R_COST_HOWMUCH.test(s) && !R_NOT_MONEY.test(s)) }, not: R_MONEY_GIVEN, has: FACET_VALUE.cost, told: /참가비|수강료|응시료|등록비|회비|교육비|재료비|대여료|사용료|이용료|입장료|관람료|수수료|비용|요금|가격|금액|자부담|무료|유료/ },
@@ -2383,7 +2385,8 @@
   const R_ASK_STAGE = /본선|예선|결선|시상식|발표회|발표\s*평가|면접|설명회|오리엔테이션|(?<![A-Za-z])OT(?![A-Za-z])|집합|수령|배부|개회식|졸업식|입학식|박람회/;
   const R_ASK_NAME = { where: /(?:(?:본선|예선|결선|시상식|면접|시험|특강|행사|설명회|OT|집합|수령|배부|교육|발표)\s)?장소|위치/, cost: /참가비|수강료|응시료|등록비|등록금|회비|교육비|재료비|숙박비|교통비|대여료|사용료|이용료|입장료|관람료|수수료|비용|요금|가격|금액/, count: /모집\s*인원|선발\s*인원|팀\s*인원|인원|정원/ };
   function absentPart(env, an, d, parsed, parts, covered) {
-    if (env.fullBody === false || env.pinAt || an.prizeQ || (d.bl || 0) > String(d.body || '').length + 80 || !(d.hb && (d.bl || 0) >= 60)) return null;
+    if (env.fullBody === false || env.pinAt || (d.bl || 0) > String(d.body || '').length + 80 || !(d.hb && (d.bl || 0) >= 60)) return null;
+    if (an.prizeQ) return /상금/.test(env.rawQ || '') && !R_PRIZE_TOLD.test([d.title, d.body, typeof d.ocr === 'string' ? d.ocr : ''].join(' ')) ? { name: '상금' } : null;
     const q = String(env.rawQ || '');
     for (const f of ABSENT) {
       if (!f.q.test(q) || (f.not && f.not.test(q))) continue;
@@ -2809,6 +2812,38 @@
 
   /* 날짜로 좁힌 목록(이번 주에 마감되는 …, 9월 11일에 마감되는 …)의 답 글. 첫 문장은 화면 다리가 센 범위와 건수 그대로 쓰고,
    * 찾은 공지마다 제목과 기간, 상태를 붙인다(카드를 그리지 않는 질문 API에서도 어떤 공지인지 글로 알 수 있게). 출처도 찾은 공지 전부다 */
+  /* 목록 한 줄: 제목, 기간, 지금 상태 */
+  function windowLine(c) {
+    const p = c.period;
+    return '‘' + c.title + '’' + (p && p.text ? ' ' + (perLabel(p.label) || plainLabel(c, p)) + ' ' + p.text : '') + (c.status && c.status.label ? ' (' + c.status.label + ')' : '');
+  }
+  /* 물은 날짜에 맞는 공지와 함께 보일 다른 날짜의 공지. 화면은 이 이름과 번호로 목록을 한 묶음 더 그린다.
+   * 열리는 때를 물은 목록이면 공지마다 그 일의 이름과 날짜(days)도 함께 준다. 화면이 신청 마감일 대신 그 날짜를 적는다 */
+  function otherDates(env, res) {
+    const real = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.kind !== 'menu' && env.agent.byId.get(c.id));
+    const others = real(res.extraOpenCards).slice(0, 5), days = {};
+    for (const c of real(res.allMatchedCards || res.cards).slice(0, LIST_MAX).concat(others)) {
+      const p = c.period;
+      if (!p || !p.held || !p.startISO || !p.endISO) continue;
+      const name = perLabel(p.label);
+      days[c.id] = [p.startISO, p.endISO, name.length > 12 || /기간|일시|일정|시간|날짜|일자|행사|\d/.test(name) ? '' : name];
+    }
+    return { name: others.length ? String(res.extraOpenHeading || '') : '', ids: others.map(c => c.id), days };
+  }
+  /* 날짜로 좁힌 답이라는 표시(also)는 그 답 글을 그대로 낼 때만 남긴다. 뒤에서 공지 하나를 읽어 답을 새로 지었으면 뗀다 */
+  const datedText = new WeakMap();
+  const dated = r => { datedText.set(r.also, r.answer); return r; };
+  function dropDated(r) {
+    if (!r || !r.also || datedText.get(r.also) === r.answer) return r;
+    const out = Object.assign({}, r); delete out.also; return out;
+  }
+  /* 물은 날짜에 맞는 공지가 하나도 없을 때의 답. 다른 날짜의 공지가 있으면 몇 건 있다고만 하지 않고 어떤 공지인지 제목과 기간을 적는다 */
+  function composeZero(env, res) {
+    const raw = String(res.answer || '').trim(), also = otherDates(env, res);
+    const parts = raw.split(/\s*(?=\[(?:신청 마감|참고 목록)\])/).filter(Boolean).map(s => { const m = s.match(/^\[(신청 마감|참고 목록)\]\s*([\s\S]*)$/); return m ? { tag: m[1], text: m[2].trim() } : { tag: '', text: s }; });
+    if (also.ids.length) also.ids.forEach((id, i) => parts.push({ tag: String(i + 1), text: windowLine(res.extraOpenCards.find(c => c && c.id === id)) }));
+    return dated(Object.assign({}, res, { answer: joinParts(parts), answerParts: parts, also }));
+  }
   function composeWindow(env, res, an) {
     const all = (Array.isArray(res.allMatchedCards) && res.allMatchedCards.length ? res.allMatchedCards : (res.cards || [])).filter(c => c && c.id && c.kind !== 'menu');
     const show = all.slice(0, LIST_MAX);
@@ -2826,9 +2861,7 @@
     show.forEach((c, i) => {
       const d = env.agent.byId.get(c.id); if (!d) return;
       const p = c.period;
-      let t = '‘' + c.title + '’';
-      if (p && p.text) t += ' ' + (perLabel(p.label) || plainLabel(c, p)) + ' ' + p.text;
-      if (c.status && c.status.label) t += ' (' + c.status.label + ')';
+      let t = windowLine(c);
       if (an) {
         if (show.length <= 6 && c.status && c.status.state === 'open') { const how = findHow(env, parseBody(d, env.info), p && p.label); if (how && how.text) { const h = stripLabel(how.label, how.text) || how.text; t += '. 신청 방법: ' + (h.length > 130 ? h.slice(0, 129).replace(/\s+\S*$/, '') + '…' : h); } }
         t = tack(t, listTail(env, an, d, c, show.length));
@@ -2911,9 +2944,10 @@
       let an0 = null;
       try { an0 = analyze(env); } catch (_) { an0 = null; }
       const w = composeWindow(env, res, an0);
-      if (w) res = Object.assign({}, res, { answer: joinParts(w.parts), answerParts: w.parts, sourceIds: w.ids, reader: { mode: 'window' } });
+      if (w) res = dated(Object.assign({}, res, { answer: joinParts(w.parts), answerParts: w.parts, sourceIds: w.ids, also: otherDates(env, res), reader: { mode: 'window' } }));
     }
     const emptyRange = env.via === 'datelist' && res.kind === 'list0';
+    if (emptyRange) res = composeZero(env, res);
     if (env.via === 'datelist' && !/방학/.test(env.rawQ) && !emptyRange) return res;
     env.flat = makeFlat(env.KS);
     env.T = dnumOf(env.today);
@@ -3146,7 +3180,7 @@
     return false;
   }
   /* 어느 공지에나 붙는 말: 맞아도 근거로 치지 않는다 */
-  const GATE_GENERIC = /^(?:한국항공대학교|한국항공대|항공대학교|항공대|kau|학교|우리학교|본교|교내|학내|캠퍼스|대학교|대학|학생|재학생|학부생|근처|주변|주위|인근|이용|사용|운영|관련|프로그램)$/;
+  const GATE_GENERIC = /^(?:한국항공대학교|한국항공대|항공대학교|항공대|kau|학교|우리학교|본교|교내|학내|캠퍼스|대학교|대학|학생|재학생|학부생|근처|주변|주위|인근|이용|사용|운영|관련|프로그램|몇[가-힣]{1,3})$/;
   /* 이름말이 아닌 말(꾸밈말, 때를 나타내는 말, 가리키는 말): 공지에 없어도 빠진 것으로 치지 않는다 */
   const GATE_STOP = new Set(['들어', '번째', '첫번째', '올라온', '올린', '게시된', '등록된', '나온', '요금', '가격', '각각', '때문', '예전', '옛날', '얘기', '이야기', '공짜', '종류', '내용', '정보', '사항', '부분', '직접', '미리', '나중', '방금', '아까', '대충', '전부', '모두', '진짜', '정말', '완전', '엄청', '너무', '매우', '아주', '많이', '조금', '약간', '일단', '우선', '평소', '주로', '대체로', '거의', '별로', '절대', '반드시', '형식', '시점', '시기', '무렵', '당일', '전날', '다음날', '요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일', '주중', '주말', '평일', '휴일', '오전', '오후', '아침', '저녁', '새벽', '본인', '자기', '우리', '저희', '사람', '친구', '학점당', '팀별', '인당', '개별', '각자', '전체', '일부', '나머지', '기타', '이것', '그것', '저것', '여기', '거기', '저기', '무엇', '누구', '어디', '언제', '얼마', '어느', '어떤', '무슨', '혹시', '만약', '만일', '그럼', '그러면', '근데', '그런데', '그리고', '그래서', '하지만', '또는', '혹은', '등등', '시작', '종료', '이후', '이전', '도중', '중간', '처음', '마지막', '실제', '사실', '결국', '원래', '그대로', '따로', '같이', '함께', '서로', '스스로', '혼자', '둘다', '하나', '아무', '어차피', '아마', '분명', '확실', '대신', '만큼', '정도', '경우', '동안', '사이']);
   /* 이름말 뒤에 붙는 말 */
@@ -3159,7 +3193,7 @@
     '(?:[아어여해겨려워와])[주준줄]', '(?:[아어여녀라]|나|들어|돌아|찾아)[오온올]', '(?:보|끝|지|꺼|빼|물어|알아|찾아|해|이겨)[내낸낼]',
     '(?:하|되|있|없|는|은|인|을|일|할|될|한|된|운|린|쓴|뀐|꾼|힌|긴|른|픈|쁜|싼|떤|던|릴|쓸|뀔|꿀|힐|를)지', '(?:하|되|있|없|이|아)니',
     '[한된는은운린쓴뀐꾼힌긴른픈쁜싼]', '(?:끝|지|떠|만|생겨|늘어|태어|일어)[난날]', '(?:마|겹|다|고|가르|끝마)[친칠]',
-    '[어아워라러려져][진질]', '[할될을릴쓸뀔꿀힐를]', '(?:나|들어|올라|내려|돌아)갈', '(?:어|아|해|가|와|여)볼',
+    '[어아워라러려져][진질]', '[할될을릴쓸뀔꿀힐를]', '[가-힣]{2}[하되]', '(?:나|들어|올라|내려|돌아)갈', '(?:어|아|해|가|와|여)볼',
   ].join('|') + ')$');
   function gateWords(env) {
     const out = [];
@@ -3182,7 +3216,7 @@
   }
   const U_MISS = 6.0, U_BODY = 4.0, SPEC_MIN = 2.5, KNOWN_MISS_MIN = 4.0;
   /* 이름말 뒤에 붙어 풀이말을 만드는 끝: '장소인지', '가능한지', '신청할', '모집중' */
-  const R_GATE_COPULA = /(?:인지|이고|이며|이라|이야|이니|중인지|중이야|중인|중|한지|하는지|할지|하는|하고|하면|해서|해야|했던|하게|인|일|한|할|함|해)$/;
+  const R_GATE_COPULA = /(?:인지|이고|이며|이라|이야|이니|중인지|중이야|중인|중|한지|하는지|할지|하는|하고|하면|해서|해야|했던|하게|인|일|한|할|함|해|하|되)$/;
   /* '-ㄴ다', '-었다'로 끝난 풀이말: '한다고 (들었는데)', '뽑는다던데', '열린다는'. 뒤에 이어 주는 끝이 붙었거나 '하다, 되다, 있다, 없다'가 혼자 쓰인 경우만 본다 */
   const R_DECL_TAIL = /^(?:고|구|는데|던데|며|면서|길래|니까|지만|더라|더니|는|던|네|니|면|고요|구요)$/;
   const R_LIGHT_VERB = /^(?:한다|된다|했다|됐다|있다|없다)$/;
@@ -3979,7 +4013,8 @@
     const names = topicSay(env, xs, miss);
     return groundCaveat(near, names, '아래는 가장 가까운 공지의 내용이에요.', 'near', miss.map(x => x.say));
   }
-  async function refine(res, env) {
+  const refine = async (res, env) => dropDated(await refineAll(res, env));
+  async function refineAll(res, env) {
     if (res && res.kind === 'none' && res.noneWhy === 'scope') return res;      // 엔진이 공지 밖 정보라고 본 질문은 그대로 둔다
     const plain = env && !env.pin ? Object.assign({}, env) : null;
     const fresh = plain && R_PASS_ASK.test(String(env.rawQ || '')) ? plain : null;
@@ -4247,6 +4282,7 @@
     if (say && say[1] === '문의처 알려줘' || mailAsk || an.facets.some(f => f.key === 'contact') && !an.facets.some(f => /^(?:who|docs|cost|where|result)$/.test(f.key) && has(f.key))) {
       const at = await reach(), no = contactPart(Object.assign({}, env, { rawQ: q0 }), d, parsed, at.map(p => p.text).join(' ')); return told(no && !no.none && !at.some(p => p.text === no.text) ? (no.tag === '문의처' && !/문의/.test((at[0] || {}).tag || '') ? [no] : [no].concat(at)) : at);
     }
+    if (R_PRIZE_TOLD.test(q0) && !R_PRIZE_TOLD.test(body)) return lackOf('상금');       // 상금은 드는 돈(비용)이 아니다
     // 내는 길을 물었으면 적힌 방법을 보여 주고, 그 길이 공지에 없으면 없다고 말한다
     const way = R_WAY_ASK.test(q0) && !/주소/.test(q0) ? AGAIN_WAY.find(x => x[0].test(q0)) : null;
     if (way) {

@@ -180,6 +180,7 @@ async function ask({ q, prev, date, hm, api, fixed }) {
       talk: s.talk,
       about: s.about,
       page: s.page,
+      also: s.also && { name: String(s.also.name || ''), ids: (s.also.ids || []).filter(id => store.bucketOf.has(id)), days: s.also.days || {} },
       docs: await docs({ ids: ids.slice(0, 2) }),
       server: true,
     };
@@ -190,7 +191,8 @@ async function ask({ q, prev, date, hm, api, fixed }) {
   if (before && KauLab.isFollowUp(q, before)) Object.assign(opt, { prev: { id: before.id }, prevCard: before, prevCards: [before] });
   else if (before) opt.seen = before.id;
   const r = await KauLab.ask(q, opt);
-  let cards = (r.cards || []).filter(c => c.id && c.kind !== 'menu');
+  // 날짜로 좁혀 찾은 목록은 카드가 앞의 8건뿐이다. 답 글에 적은 공지를 모두 보인다
+  let cards = ((r.also && r.allMatchedCards) || r.cards || []).filter(c => c.id && c.kind !== 'menu');
   if (r.sourceIds?.length) cards = cards.filter(c => r.sourceIds.includes(c.id));
   previous = cards.slice(0, 3);
   const ids = cards.slice(0, 12).map(c => c.id);
@@ -203,6 +205,7 @@ async function ask({ q, prev, date, hm, api, fixed }) {
     talk: r.talk,
     about: r.about,
     page: r.page,
+    also: r.also,
     docs: await docs({ ids: ids.slice(0, 2) }),
   };
 }

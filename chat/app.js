@@ -347,7 +347,9 @@ async function ask(q, { quiet = false, from } = {}) {
   const finish = extra => {
     pending = false;
     Object.assign(state, { limit: 8 }, extra, { wait: false });
-    notice = state.ids.length === 1 && !state.other ? state.ids[0] : -1;
+    // 물은 날짜에는 없고 다른 날짜의 공지 하나만 알려 줬으면, 이어 묻는 말은 그 공지에 대한 것이다
+    const sole = state.ids.length ? state.ids : state.also?.ids || [];
+    notice = sole.length === 1 && !state.other ? sole[0] : -1;
     render();
     showTurn();
   };
@@ -384,7 +386,8 @@ async function ask(q, { quiet = false, from } = {}) {
     if (!r.server && fixed && !byDate) return finish(fixed);
     if (!r.server && lines && !r.schedule) return finish({ parts: lines, quote: true, ids: [at] });
     fill(r.docs);
-    const ids = r.ids.map(id => byDoc.get(id)).filter(k => k !== undefined);
+    const seats = list => list.map(id => byDoc.get(id)).filter(k => k !== undefined),
+      ids = seats(r.ids);
     finish({
       answer: simplify(r.answer),
       parts: compactParts(r.parts),
@@ -394,6 +397,7 @@ async function ask(q, { quiet = false, from } = {}) {
       lesson: r.lesson,
       schedule: r.schedule,
       about: !!r.about,
+      also: r.also && { ...r.also, ids: seats(r.also.ids) },
       server: !!r.server,
     });
   } catch (e) {
@@ -653,7 +657,8 @@ const idOf = j => docAt(j)?.id || '',
 /** 한 쪽과 그 대화에 든 공지를 모두 바꿔 적는다(자리에서 번호로, 번호에서 자리로) */
 function recast(p, to) {
   const all = list => list?.map(to).filter(x => x !== '' && x !== -1),
-    turn = r => r && { ...r, ids: all(r.ids) || [], later: all(r.later), before: r.before?.map(turn) };
+    turn = r =>
+      r && { ...r, ids: all(r.ids) || [], later: all(r.later), also: r.also && { ...r.also, ids: all(r.also.ids) }, before: r.before?.map(turn) };
   return { ...p, notice: to(p.notice), liveState: turn(p.liveState), delegation: null };
 }
 function keepTalk() {

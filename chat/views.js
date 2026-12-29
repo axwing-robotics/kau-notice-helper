@@ -108,17 +108,24 @@ const GLYPHS = [
 const glyphOf = d =>
   GLYPHS.find(([re]) => re.test(d.norm || ''))?.[1] || { '장학/대출공지': 'coin', 학사공지: 'cap', 행사공지: 'flag' }[d.board] || 'mega';
 
+/** 열리는 때를 물어 찾은 공지에는 신청 마감일 대신 그 일의 날짜를 적는다 */
+function heldOf(d, [from, to, name]) {
+  const until = from.slice(0, 7) === to.slice(0, 7) ? +to.slice(8) + '일' : shortMD(to),
+    day = from === to ? wkDay(from) : shortMD(from) + ' ~ ' + until;
+  const bits = [name && esc(name), day, spanOf(d).step === 'closed' && '신청 마감'].filter(Boolean);
+  return { when: bits.map(t => `<span class="hold">${t}</span>`).join(' · '), left: dueOf(d).left };
+}
 /** 공지 한 줄. 최신순에서는 대표 날짜가 게시일이 아닐 때만 게시일을 덧붙인다 */
-function record(j, scope = '', showPosted = false, tail = '') {
+function record(j, scope = '', showPosted = false, tail = '', days) {
   const d = docAt(j);
   if (!d) return '';
-  const { when, left } = dueOf(d, scope, showPosted);
+  const { when, left } = days?.[d.id] ? heldOf(d, days[d.id]) : dueOf(d, scope, showPosted);
   return `<div class="resultItem"><button type="button" class="resultMain" data-act="detail:${j}">${pic(glyphOf(d))}<span><b>${esc(briefOf(d))}</b><small>${when}</small></span>${left}</button>${tail}</div>`;
 }
-const results = (ids, max, more = 'more') =>
+const results = (ids, max, more = 'more', days) =>
   ids
     .slice(0, max)
-    .map(j => record(j))
+    .map(j => record(j, '', false, '', days))
     .join('') + (more && ids.length > max ? btn(more, '공지 더 보기' + ic('down', 18, 2.2), 'morelist') : '');
 /** 공지 종류 그림이 앞에 서는 메뉴 한 줄 */
 const line = (action, icon, name, hint = '', tail = ic('right', 18, 2.2)) =>

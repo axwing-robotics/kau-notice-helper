@@ -1841,7 +1841,35 @@
   }
   const R_TALK_LEAD = /^\s*(?:(?:안녕하세요|안녕하세여|안녕하십니까|안녕|감사합니다|감사해요|고맙습니다|고마워요?|반갑습니다|네|넵|넹|응|아하|오케이|알겠(?:습니다|어요?)|알았어요?|그렇(?:군요|구나)|좋아요?)(?=[\s!?.~,…]|$)[\s!?.~,…]*)+/;
   /* 물은 말 앞에 붙은 대화말을 뗀다('감사합니다 그럼 서류는 뭐예요?') */
-  const withoutLead = function (raw) { const t = String(raw), m = R_TALK_LEAD.exec(t), rest = m ? t.slice(m[0].length) : ''; return rest.replace(/[^가-힣a-z0-9]/gi, '').length >= 2 ? rest : t; };
+  /* 말끝만 다른 질문을 한 가지로 읽는다: '~하는 거지?', '~하는 건지 알려줘', '~ 맞지?', '뭐 내야 하냐?', '언젠지 아는 사람?'.
+   * 그대로 두면 '거지', '하냐' 같은 말끝이 찾는 낱말로 읽혀 공지에 없다고 답한다. 묻는 내용은 건드리지 않는다 */
+  const END_FORMS = [
+    [/(신청|접수|제출|지원|참가|참여|등록|응모|발급|취소|환불|이용|예약|변경|납부)\s*(?:을|를)?\s*(?:하는|하기|할)\s*(?:방법|방식|절차|법(?=[이을은도좀\s?？!.]|$))/g, '$1 방법'],
+    [/어[케캐](?=\s|[가-힣?？!.]|$)/g, '어떻게'],
+    [/(어떻게|언제|[가-힣]{1,6}(?:도|면|야)|(?:^|\s)[가-힣]{0,6}(?:신청|접수|제출|지원|환불|취소|발급|가능))\s*됨(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1 돼'],
+    [/(어떻게|언제|어디서|뭐|까지|부터|(?:^|\s)(?:신청|접수|제출|지원|발급|시작|마감))\s*함(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1 해'],
+    [/([열닫])림(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1려'],
+    [/끝남(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '끝나'],
+    [/([뽑받])음(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1아'],
+    [/(언제|어디|누구|얼마|무엇)(?:인|ㄴ)?지(?=\s*(?:아는|아시는|알아|아냐|아니|알려|앎|몰라|모르|궁금))|언젠지|어딘지|누군지|얼만지/g, function (m, w) { return (w || { 언젠지: '언제', 어딘지: '어디', 누군지: '누구', 얼만지: '얼마' }[m]) + '인지'; }],
+    [/\s*(?:아는|아시는)\s*(?:사람|분|애|친구)(?:들)?(?:\s*(?:있어|있나|있냐|있니|있음|있을까|있으신가|계신가|계시나|계셔|계세)요?|\s*(?:없어|없나|없냐|없음)요?)?(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, ' 알려줘'],
+    [/(는|은|한|된|인|던|난|할|될)\s*(?:거|것)\s*(?:맞지|맞죠|맞냐|맞니|맞음|맞는\s*거지|맞는\s*거죠)요?(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1 거 맞아'],
+    [/(는|은|한|된|인|던|난|할|될)\s*(?:거지|거죠|거냐|거니|거임|거랬지|거랬나|거랬어|건감|건가유|것이지|것이죠)요?(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1 거야'],
+    [/는\s*(?:건지|것인지|거인지)(?=\s|[?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/g, '는지'],
+    [/(\s)(?:맞지|맞죠|맞냐|맞니|맞음)요?(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1맞아'],
+    [/(\s)(?:아니지|아니죠|아니냐|아님)요?(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1아니야'],
+    [/((?:^|\s)[가-힣]{0,3}(?:하|되|내|가|오|주|받|보|쓰|사|타|열리|끝나|나오))(?:냐|니)(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1나요'],
+    [/([았었했됐갔왔났렸졌])지(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1어'],
+    [/(언제|얼마|어디|누구|뭐|까지|부터)(?:래|라냐|라니|랬지|랬어|랬더라|라고\s*했(?:지|어|더라)|라고\s*(?:하지|하더라))요?(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1야'],
+    [/([는인은한할될]지)\s*(?:아냐|아니|아나|알음|앎|아세요|아시나|아시는지|알려나)요?(?=[\s?？!.,~^;ㅠㅜㅋㅎㄷ]*$)/, '$1 알려줘'],
+  ];
+  function endForm(q0) {
+    let q = String(q0);
+    for (const [re, to] of END_FORMS) q = q.replace(re, to);
+    return q;
+  }
+  const withoutLead = function (raw) { return endForm(withoutHello(raw)); };
+  const withoutHello = function (raw) { const t = String(raw), m = R_TALK_LEAD.exec(t), rest = m ? t.slice(m[0].length) : ''; return rest.replace(/[^가-힣a-z0-9]/gi, '').length >= 2 ? rest : t; };
   /* '다른 공지 알려줘', '이거 말고 다른 장학금 있어?', '비슷한 거 더 없어?'는 지금 신청할 수 있는 다른 공지를 달라는 말이다.
    * 무엇을 달라는지 말하지 않았으면 읽고 있던 공지(seen)와 같은 종류로 찾고, 그 공지는 목록에서 뺀다 */
   const R_NOT_THIS = /^(?:(?:그럼|그러면|혹시|또)\s+)?(?:이거|그거|이것|그것|이건|그건|(?:이|그|위|방금|지금)\s*(?:본\s*)?(?:공지|글|거|것|장학금|공모전|대회|행사|특강|프로그램))\s*(?:이?외에는?|말고는?|빼고는?|제외하고)\s*/;
@@ -2894,7 +2922,35 @@
         }
         return changed ? toks.join(' ') : rawQ;
       })();
+      // 날 없이 달만 말한 때: '1월에 열리는 행사', '내년 2월에 하는 공모전', '1월 안에 마감되는 장학금'. 이번 달부터 다섯 달 앞까지만 그 달로 읽는다.
+      // 달 바로 뒤에 열린다는 말이나 마감된다는 말, 행사 갈래가 와야 한다('1월 영어 클리닉'처럼 이름에 든 달은 때로 읽지 않는다)
+      const HELD_KIND = '(?:행사|특강|세미나|공연|설명회|캠프|프로그램|공모전|경진\\s*대회|대회|해커톤|박람회|워크숍|워크샵|강연|축제)';
+      const HELD_VERB = '(?:열리는|열릴|개최(?:되는|하는|될|할)?|진행(?:되는|하는|될|할)?|시작(?:되는|하는|될|할)|예정된|예정인|하는|있는)';
+      const HELD_PAST = '(?:열린|열렸던|개최(?:된|됐던|되었던|한)|진행(?:된|됐던|되었던|한)|있었던|했던)';
+      const monthSaid = (function () {
+        const head = '(?<![\\d./])(?:(20\\d{2})\\s*년\\s*|(올해|내년)\\s*)?(1[0-2]|[1-9])\\s*월\\s*(초순|초|중순|하순|말)?\\s*';
+        const held = new RegExp(head + '(?:중)?(?:에|엔|에는)?\\s*(?:새로\\s*)?(?:' + HELD_VERB + '\\s*(?:[^\\s?？]{1,8}\\s+){0,2}' + HELD_KIND + '|' + HELD_KIND + '(?:들)?(?:은|는|이|가|도)?\\s*(?:있|뭐|무엇|어떤|알려|보여|목록|추천|[?？!.~]*$))');
+        const due = new RegExp(head + '(안|이내|내|까지)?\\s*(?:에|엔|에는|으로)?\\s*(?:만\\s*)?(?:신청|접수|모집|지원|응모|제출|등록)?\\s*(?:이|가|을|를)?\\s*(?:마감|끝나는|종료되는|닫히는|(?:신청|접수|제출|지원|등록|내)\\s*(?:야|해야))');
+        const cy = Number(String(today).slice(0, 4)), cm = Number(String(today).slice(5, 7));
+        // 지난 때를 물은 말('11월에 열린 행사', '10월에 마감된 장학금')은 가장 가까운 지난 그 달로 읽는다
+        const gone = new RegExp(head + '(?:중)?(?:에|엔|에는)?\\s*(?:' + HELD_PAST + '\\s*' + HELD_KIND + '|(?:신청|접수|모집)?\\s*(?:이|가)?\\s*(?:마감|종료)(?:된|됐던|되었던)|끝난)').exec(rawQ);
+        if (gone) {
+          const gm = Number(gone[3]), gy = gone[1] ? Number(gone[1]) : (gone[2] === '올해' || gm <= cm ? cy : cy - 1), back = (cy - gy) * 12 + cm - gm;
+          return back >= 0 && back <= 6 ? { yr: gy, mo: gm, part: gone[4] || '', until: false, past: true, held: new RegExp(HELD_PAST + '\\s*' + HELD_KIND).test(gone[0]) } : null;
+        }
+        const dueM = due.exec(rawQ), m = dueM || (saysApplyEnd ? null : held.exec(rawQ));
+        if (!m) return null;
+        const mo = Number(m[3]);
+        const yr = m[1] ? Number(m[1]) : (m[2] === '내년' ? cy + 1 : (m[2] === '올해' || mo >= cm ? cy : cy + 1));
+        const ahead = (yr - cy) * 12 + mo - cm;
+        // '10월에 하는 대회'는 해마다 하는 일을 묻는 말일 수 있어 다섯 달 앞까지만 다가올 달로 읽는다
+        return ahead >= 0 && ahead <= (/하는|있는/.test(m[0]) ? 5 : 11) ? { yr: yr, mo: mo, part: m[4] || '', until: Boolean(dueM && m[5]), held: !dueM } : null;
+      })();
+      const saysPast = /(?:지난|저번)\s*(?:달|주)(?!말)/.exec(rawQ);
       const asksHeldEventInWindow = (!saysApplyEnd && (
+        (monthSaid !== null && monthSaid.held) ||
+        (saysPast !== null && new RegExp('(?:지난|저번)\\s*(?:달|주)(?:에|엔|에는)?\\s*(?:' + HELD_PAST + '\\s*)?' + HELD_KIND).test(rawQ)) ||
+        new RegExp('(?:오늘|금일|내일|모레|주말|이번\\s*주|금주|다음\\s*주|차주|이번\\s*달|이달|다음\\s*달|내달)(?:에|엔|에는)?\\s*' + HELD_VERB + '\\s*(?:[^\\s?？]{1,8}\\s+){0,2}' + HELD_KIND).test(dayQ) ||
         /(?:열리는|개최(?:되는|하는)?|진행(?:되는|하는)?)\s*(?:행사|특강|세미나|공연|설명회|캠프|프로그램|활동)/.test(rawQ) ||
         (/(?:오늘|금일|내일|모레|이번\s*주말|주말|[월화수목금토일](?:요일|욜)|이번\s*주|금주|다음\s*주|차주|이번\s*달|이달|다음\s*달|내달)/.test(dayQ) && /(?:행사|특강|세미나|공연|설명회|프로그램)\s*(?:있어|있나|뭐|알려)/.test(rawQ))
       )) || (asksBreakProgram && !saysApplyEnd);
@@ -2915,10 +2971,10 @@
       if (!isRemainingHoursAsk && !asksLeadDays && hasDeadlinePredicate && !/대관/.test(rawQ)) {
         const todayNum = A.dnum(today);
         const curYrStr = String(today).slice(0, 4);
+        // 날짜는 '1월 4일'로 적고, 여섯 달 넘게 떨어진 날에만 해를 붙인다
         const fmtMd = function (iso) {
           const s = String(iso || '');
-          const md = s.slice(5).replace('-', '/');
-          return (s.slice(0, 4) && s.slice(0, 4) !== curYrStr) ? (s.slice(0, 4) + '.' + md) : md;
+          return (Math.abs(A.dnum(s) - todayNum) > 183 ? s.slice(0, 4) + '년 ' : '') + Number(s.slice(5, 7)) + '월 ' + Number(s.slice(8, 10)) + '일';
         };
         const dow = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=Sun..6=Sat
         const isoDowToday = dow === 0 ? 7 : dow; // 1=Mon..7=Sun
@@ -3056,7 +3112,7 @@
         } else if (/(이번\s*주|일주일(?:\s*안|\s*이내)?|금주)/.test(normQ)) {
           const baseWeekRes = await loadedCtx.agent.askLazy(normQ, { today: today, hm: hm });
           const winEndIso = (baseWeekRes && baseWeekRes.window && baseWeekRes.window.end) || A.fromNum(todayNum + daysToSun);
-          deadlineWin = { startNum: todayNum, endNum: A.dnum(winEndIso), label: fmtMd(today) + '~' + fmtMd(winEndIso), singleDay: false, isThisWeek: true };
+          deadlineWin = { startNum: todayNum, endNum: A.dnum(winEndIso), label: (/이번\s*주|금주/.test(normQ) ? '이번 주' : '일주일 이내') + '(' + fmtMd(today) + '~' + fmtMd(winEndIso) + ')', singleDay: false, isThisWeek: true };
         } else if (/(다음\s*주|차주)/.test(rawQ)) {
           const daysToNextMon = ((8 - (dow || 7)) % 7) || 7;
           const nStart = isCumulativeUntil ? todayNum : (todayNum + daysToNextMon);
@@ -3080,6 +3136,33 @@
           const nEnd = A.dnum(ymNext + '-' + String(lastDay).padStart(2, '0'));
           const lblNextM = isCumulativeUntil ? '다음 달까지' : '다음 달';
           deadlineWin = { startNum: nStart, endNum: nEnd, label: lblNextM + '(' + fmtMd(A.fromNum(nStart)) + '~' + fmtMd(A.fromNum(nEnd)) + ')', singleDay: false };
+        } else if (saysPast && (asksHeldEventInWindow || /마감된|종료된|끝난/.test(rawQ))) {
+          const byWeek = /주/.test(saysPast[0]), thisMon = todayNum - (isoDowToday - 1);
+          const firstOfMonth = A.dnum(String(today).slice(0, 8) + '01'), lastEnd = byWeek ? thisMon - 1 : firstOfMonth - 1;
+          const lastFrom = byWeek ? thisMon - 7 : A.dnum(String(A.fromNum(lastEnd)).slice(0, 8) + '01');
+          deadlineWin = { startNum: lastFrom, endNum: lastEnd, label: (byWeek ? '지난주' : '지난달') + '(' + fmtMd(A.fromNum(lastFrom)) + '~' + fmtMd(A.fromNum(lastEnd)) + ')', singleDay: false, past: true };
+        } else if (monthSaid) {
+          const mLast = new Date(Date.UTC(monthSaid.yr, monthSaid.mo, 0)).getUTCDate();
+          const mDay = function (n) { return A.dnum(monthSaid.yr + '-' + String(monthSaid.mo).padStart(2, '0') + '-' + String(n).padStart(2, '0')); };
+          const early = /초/.test(monthSaid.part), mid = /중순/.test(monthSaid.part), late = /말|하순/.test(monthSaid.part);
+          const mFrom = mDay(mid ? 11 : (late ? 21 : 1)), mEnd = mDay(early ? 10 : (mid ? 20 : mLast)), mTo = monthSaid.past ? Math.min(mEnd, todayNum) : mEnd;
+          const mStart = monthSaid.past ? mFrom : (monthSaid.until ? todayNum : Math.max(todayNum, mFrom));
+          const mName = (String(monthSaid.yr) !== curYrStr ? monthSaid.yr + '년 ' : '') + monthSaid.mo + '월' + (monthSaid.part ? ' ' + monthSaid.part : '') + (monthSaid.until ? '까지' : '');
+          if (monthSaid.past ? mStart <= mTo : mTo >= todayNum) {
+            deadlineWin = {
+              startNum: mStart,
+              endNum: mTo,
+              past: Boolean(monthSaid.past),
+              label: mName + (mStart === mFrom && mTo === mEnd && !monthSaid.part && !monthSaid.until ? '' : '(' + fmtMd(A.fromNum(mStart)) + '~' + fmtMd(A.fromNum(mTo)) + ')'),
+              singleDay: false,
+            };
+          }
+        }
+        if (deadlineWin) {
+          // '1월 4일~1월 10일'은 '1월 4일~10일'로, 하루뿐이면 그날만 적는다
+          const tidy = function (t) { return String(t).replace(/(?<!\d)(\d+월 )(\d+일)~\1(\d+일)/g, function (m0, mm, a, b) { return mm + (a === b ? a : a + '~' + b); }); };
+          deadlineWin.label = tidy(deadlineWin.label);
+          if (deadlineWin.breakRawSpan) deadlineWin.breakRawSpan = tidy(deadlineWin.breakRawSpan);
         }
       }
 
@@ -3091,7 +3174,7 @@
         const wantsScholarship = /장학|국장|학자금/.test(normQ);
         const wantsContest = /공모전|경진대회|대외활동/.test(normQ);
         // 날짜를 가리킨 낱말('9월', '사흘', '월말')은 주제 낱말이 아니다(제목에 그 낱말이 없다고 공지를 빼지 않는다)
-        const R_WIN_TOKEN = /^(?:\d{1,2}월(?:달|말|초|중)?|\d{1,2}일|\d{1,4}|20\d{2}년|하루|이틀|사흘|나흘|닷새|엿새|이레|일주일|여드레|아흐레|열흘|보름|\d주(?:일)?|이내|안에|뒤에|후에|말에|월말|달말|이달말|월초|중순|하순|초순|마감일|마감날|마감인|마감된|마감되|마감임박|임박|오늘|금일|내일|모레|내일모레|오늘내일|글피)$/;
+        const R_WIN_TOKEN = /^(?:\d{1,2}월(?:달|말|초|중)?|\d{1,2}일|\d{1,4}|20\d{2}년|하루|이틀|사흘|나흘|닷새|엿새|이레|일주일|여드레|아흐레|열흘|보름|\d주(?:일)?|이내|안에|뒤에|후에|말에|월말|달말|이달말|월초|중순|하순|초순|마감일|마감날|마감인|마감된|마감되|마감임박|임박|오늘|금일|내일|모레|내일모레|오늘내일|글피|지난달|저번달|지난주|저번주|올해|내년)$/;
         // 범위 말(교내, 외부)은 찾는 낱말이 아니라 조건이다. 접수 중 목록과 같은 기준으로 거른다(교내를 물으면 교내로 확인된 글만)
         let dlScope = '';
         try { const P0 = (A && typeof A.parseQuery === 'function') ? A.parseQuery(normQ) : null; dlScope = (P0 && P0.scope) || ''; } catch (_) { dlScope = ''; }
@@ -3099,7 +3182,7 @@
         // 날짜를 찍은 마감 조건은 통째로 조건이다. 그 말을 뺀 나머지에서 찾는 낱말을 고른다('접수 마지막 날인'의 '날인', '닫히는'이 찾는 낱말이 되지 않게)
         const dlCut = deadlineWin.dated ? dlDateClause(normQ) : null;
         const dlSubjectTokens = dlCut ? extractSubjectTokens(String(normQ).replace(dlCut[0], ' ')) : subjectTokens;
-        const extraTopicTokens = getSpecificSubjectTokens(dlSubjectTokens).filter(function (tk) {
+        const extraTopicTokens = getSpecificSubjectTokens(dlSubjectTokens.filter(function (tk) { return !R_WIN_TOKEN.test(tk); })).filter(function (tk) {
           return !/^(장학|장학금|국가장학금|학자금|학자금대출|공모전|경진대회|대외활동|챌린지|행사|프로그램|활동)$/.test(tk) && !R_WIN_TOKEN.test(tk) && !(dlScope && R_SCOPE_TOKEN.test(tk));
         });
 
@@ -3114,6 +3197,9 @@
           const s = A.dnum(p.start || p.end), e = A.dnum(p.end);
           return (s >= deadlineWin.startNum && s <= deadlineWin.endNum) || (e >= deadlineWin.startNum && e <= deadlineWin.endNum);
         };
+        const asksWideEvent = extraTopicTokens.length > 0 || /프로그램/.test(rawQ);
+        // 제목에 물은 달을 적은 글('2032년 1월 영어 교실')은 본문에서 날짜를 못 읽었어도 그 달에 열리는 것으로 본다
+        const saidMonthTitle = monthSaid && !monthSaid.past ? new RegExp('(?<!\\d)(?:' + monthSaid.yr + '\\s*년\\s*)?' + monthSaid.mo + '\\s*월(?!\\s*\\d)') : null;
         const matchedDocs = [];
         const otherOpenDocs = [];
         const seenMatchedTitle = new Set();
@@ -3131,7 +3217,9 @@
             if (d.board !== '행사공지' && !/행사|특강|세미나|설명회|캠프|프로그램|연수|교환|현장실습|인턴|단기|동계|하계|방학|공모전|챌린지/i.test(d.title || '')) continue;
             if (/주말대관|시설.*대관|채용\s*공고|교원|폐강|재입학|휴학|복학|전과|복수전공|예비군|등록금|생활관생/.test(d.title || '')) continue;
           } else if (asksHeldEventInWindow) {
-            if (d.board !== '행사공지' && !/행사|특강|세미나|공연|설명회|캠프|대회|페스티벌|박람회/.test(d.title || '') && !/대관/.test(rawQ)) continue;
+            if (wantsContest && !/공모전|대회|챌린지|challenge|해커톤/i.test(d.title || '')) continue;
+            if (d.board !== '행사공지' && !/행사|특강|세미나|공연|설명회|캠프|대회|페스티벌|박람회/.test(d.title || '') && !/대관/.test(rawQ) && !wantsContest &&
+              !(asksWideEvent && /공모전|챌린지|해커톤|프로그램|클리닉|강좌|연수|체험|워크숍|워크샵|강연|축제|멘토링|교육|교실|포럼|토론회/.test(d.title || ''))) continue;
             if (/주말대관|시설.*대관/.test(d.title || '')) continue;
           } else if (wantsScholarship && !wantsContest) {
             if (d.board !== '장학/대출공지' && !/장학|학자금|국장|근로/.test(d.title || '')) continue;
@@ -3193,7 +3281,16 @@
             if (!eventPers.length && st && st.state === 'event' && st.period && st.period.end) {
               eventPers.push(st.period);
             }
-            if (!eventPers.length) continue;
+            if (!eventPers.length && saidMonthTitle && saidMonthTitle.test(d.title || '') && String(d.date || '') >= A.fromNum(deadlineWin.startNum - 120)) {
+              const tk0 = normTitleKey(d.title);
+              if (!reqBoard && tk0 && seenMatchedTitle.has(tk0)) continue;
+              if (tk0) seenMatchedTitle.add(tk0);
+              matchedDocs.push({ d: d, end: A.fromNum(deadlineWin.endNum), endTime: '23:59' });
+              continue;
+            }
+            // 본선 날짜를 따로 적지 않은 공모전도 많다. 접수 기간이 물은 때에 걸치면 그때 열리는 공모전으로 본다
+            const contestPer = wantsContest && st && st.period && st.period.role === 'apply' && st.period.end && A.dnum(st.period.end) >= deadlineWin.startNum && A.dnum(st.period.start || st.period.end) <= deadlineWin.endNum ? st.period : null;
+            if (!eventPers.length && !contestPer) continue;
 
             let hitEv = null;
             let futureEv = null;
@@ -3217,6 +3314,10 @@
                 endTime: hitEv.start_time || hitEv.end_time || '23:59',
                 evPer: hitEv,
               });
+            } else if (contestPer) {
+              if (!reqBoard && tk && seenMatchedTitle.has(tk)) continue;
+              if (tk) seenMatchedTitle.add(tk);
+              matchedDocs.push({ d: d, end: contestPer.end, endTime: contestPer.end_time || '23:59' });
             } else if (futureEv) {
               if (!reqBoard && tk && seenOtherTitle.has(tk)) continue;
               if (tk) seenOtherTitle.add(tk);
@@ -3281,6 +3382,18 @@
         matchedDocs.sort(function (a, b) {
           return (a.end + ' ' + a.endTime).localeCompare(b.end + ' ' + b.endTime);
         });
+        let refOpen = false;
+        if (asksHeldEventInWindow && !deadlineWin.past && !matchedDocs.length && !otherOpenDocs.length && extraTopicTokens.length) {
+          for (const d of allDocs) {
+            if (!d || (reqBoard && d.board !== reqBoard) || countExactSubjectHits(d.title || '', extraTopicTokens) === 0) continue;
+            if (dlScope && typeof A.scopeOf === 'function') { const sc = A.scopeOf(d); if ((dlScope === 'in' && sc !== 'in') || (dlScope === 'out' && sc === 'in')) continue; }
+            const st = A.statusAt(d, today, hm), tk = normTitleKey(d.title);
+            if (!st || st.state !== 'open' || !st.period || !st.period.end || seenOtherTitle.has(tk)) continue;
+            seenOtherTitle.add(tk);
+            otherOpenDocs.push({ d: d, end: st.period.end, endTime: st.period.end_time || '23:59' });
+            refOpen = true;
+          }
+        }
         otherOpenDocs.sort(function (a, b) {
           return (a.end + ' ' + a.endTime).localeCompare(b.end + ' ' + b.endTime);
         });
@@ -3350,15 +3463,20 @@
             )
           : [];
 
-        const scopeName0 = deadlineWin.isBreakWindow
-          ? (reqBoard || (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 프로그램') : '학생 비교과·특강·프로그램'))
-          : (asksHeldEventInWindow
-              ? (reqBoard || (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '행사·특강 분야'))
-              : (reqBoard || (wantsScholarship && !wantsContest ? '전체 게시판 장학 분야' : (wantsContest && !wantsScholarship ? '공모전·경진대회 분야' : (extraTopicTokens.length ? ('‘' + extraTopicTokens.join(' ') + '’ 분야') : '전체 공지')))));
         // 교내·외부로 좁혀 물었으면 첫 문장에도 그 범위를 적는다
         const scopeWord = dlScope === 'in' ? '교내' : (dlScope === 'out' ? '학교 밖' : '');
-        const scopeName = !scopeWord ? scopeName0 : (reqBoard && scopeName0 === reqBoard ? (reqBoard + ' ' + scopeWord + ' 공지') : (scopeWord + ' ' + scopeName0));
-        const actionNoun = deadlineWin.isBreakWindow ? '동안 열릴 예정이거나 지금 모집 중인' : (asksHeldEventInWindow ? '열리는' : (deadlineWin.past ? '마감된' : '마감되는'));
+        // 답 문장에 쓸 말: '이번 주(12월 28일~1월 3일)에 마감되는 장학 공지'
+        const actionVerb = asksHeldEventInWindow ? (deadlineWin.past ? '열린' : '열리는') : (deadlineWin.past ? '마감된' : '마감되는');
+        const whenSaid = deadlineWin.label + (deadlineWin.isBreakWindow ? ' 동안' : (/^(?:오늘|내일|모레|글피)|까지(?:\(|$)/.test(deadlineWin.label) ? '' : '에'));
+        const topicSaid = extraTopicTokens.map(function (tk) {
+          const m = new RegExp(tk.split('').map(function (c) { return c.replace(/[^0-9a-z가-힣]/gi, '\\$&'); }).join('\\s*'), 'i').exec(rawQ);
+          return m ? m[0] : tk;
+        }).join(' ');
+        const scopeNoun0 = deadlineWin.isBreakWindow
+          ? (reqBoard || (topicSaid ? ('‘' + topicSaid + '’ 프로그램') : '학생 비교과·특강·프로그램'))
+          : (reqBoard || (wantsScholarship && !wantsContest ? '장학 공지' : (wantsContest && !wantsScholarship ? '공모전·경진대회 공지' : (topicSaid ? ('‘' + topicSaid + '’ 공지') : (asksHeldEventInWindow ? (/프로그램/.test(rawQ) ? '행사·프로그램' : '행사·특강') : '공지')))));
+        const scopeNoun = !scopeWord ? scopeNoun0 : (reqBoard ? (reqBoard + ' ' + scopeWord + ' 공지') : (scopeWord + ' ' + scopeNoun0));
+        const topicMark = function (w) { const h = hangulParts(String(w || '').slice(-1)); return h && h.f ? '은' : '는'; };
         const breakCriterionPrefix = deadlineWin.isBreakWindow
           ? ('[일정 기준] ' + deadlineWin.breakSeason + '은 한국항공대 학사 일정에 따라 ' + deadlineWin.breakRawSpan + ' 기간으로 보고 찾았어요. ')
           : '';
@@ -3389,27 +3507,24 @@
             ? await hydrateDocsAndBuildCards(closedEarlierTodayDocs.slice(0, 3), today, hm, '')
             : [];
 
-          const scopeBase = String(scopeName || '').replace(/\s*공지$/, '');
           const isFarFutureBreak = Boolean(deadlineWin.isBreakWindow && deadlineWin.startNum > todayNum + 60);
           let zeroAns = isFarFutureBreak
             ? (breakCriterionPrefix + '[공지 아직 없음] ' + deadlineWin.label + '은 아직 많이 남아서 모집 공지가 올라오지 않았어요. 지금 올라온 공지는 0건이고, 보통 방학 시작 1~2개월 전부터 올라와요.')
-            : (isTodayOnlyDeadline
-                ? ('[일정 안내] ' + hm + ' 현재 ' + deadlineWin.label + ' 마감인 ' + scopeBase + ' 공지 가운데 아직 신청할 수 있는 것은 0건이에요.')
-                : (breakCriterionPrefix + '[일정 안내] ' + deadlineWin.label + ' ' + actionNoun + ' ' + scopeBase + ' 공지는 0건이에요.'));
+            : (isTodayOnlyDeadline && closedTodayCards.length
+                ? ('[일정 안내] ' + hm + ' 현재 ' + deadlineWin.label + ' 마감되는 ' + scopeNoun + ' 가운데 아직 신청할 수 있는 것은 찾지 못했어요.')
+                : (breakCriterionPrefix + '[일정 안내] ' + whenSaid + ' ' + (deadlineWin.isBreakWindow ? '열릴 예정이거나 지금 모집 중인' : actionVerb) + ' ' + scopeNoun + topicMark(scopeNoun) + ' 찾지 못했어요.'));
           if (closedTodayCards.length) {
             zeroAns += ' [신청 마감] 오늘(' + deadlineWin.label.replace(/^오늘\(|\)$/g, '') + ') 마감 시각이 이미 지난 공지 ' + closedTodayCards.length + '건은 접수가 끝나서 위 건수에 넣지 않았어요.';
           }
           if (extraOpenCards.length) {
             zeroAns += asksHeldEventInWindow
-              ? (' [참고 목록] 다른 날짜에 열리는 행사·특강 ' + extraOpenCards.length + '건도 있어요. 신청이 마감됐는지는 공지마다 확인해 주세요.')
-              : (' [참고 목록] 다른 날짜에 마감되지만 아직 신청할 수 있는 관련 공지 ' + extraOpenCards.length + '건도 있어요.');
+              ? (refOpen ? ' [참고 목록] 지금 신청할 수 있는 공지예요.' : ' [참고 목록] 다른 날짜에 열리는 행사예요. 신청이 끝났는지는 공지마다 확인해 주세요.')
+              : ' [참고 목록] 다른 날짜에 마감되고 지금 신청할 수 있는 공지예요.';
           }
           const useRefCards = extraOpenCards.length ? extraOpenCards : closedTodayCards;
           const useRefHeading = extraOpenCards.length
-            ? (asksHeldEventInWindow
-                ? ('참고: ' + deadlineWin.label + ' 외 다른 날짜에 열리는 행사·특강 ' + extraOpenCards.length + '건 · 신청 마감 여부는 카드에서 확인')
-                : ('참고: ' + deadlineWin.label + ' 외 다른 날짜에 마감되는 신청 가능 공지 ' + extraOpenCards.length + '건 · 마감 날짜 확인'))
-            : (closedTodayCards.length ? ('참고: 오늘(' + today.slice(5).replace('-', '/') + ') 마감 시각이 이미 지난 공지 ' + closedTodayCards.length + '건 · 접수 끝남') : '');
+            ? (refOpen ? '지금 신청할 수 있는 공지' : asksHeldEventInWindow ? '다른 날짜에 열리는 행사' : '다른 날짜에 마감되는 공지')
+            : (closedTodayCards.length ? '오늘 신청이 끝난 공지' : '');
           return {
             kind: 'list0',
             q: rawQ,
@@ -3431,7 +3546,7 @@
           };
         }
 
-        let listAns = breakCriterionPrefix + '[일정 안내] ' + deadlineWin.label + (deadlineWin.isBreakWindow ? ' 동안 열리거나 모집 중인 ' : (asksHeldEventInWindow ? ' 열리는 ' : (deadlineWin.past ? ' 마감된 ' : ' 마감인 '))) + scopeName + ' 총 ' + fullWeekCards.length + '건을 찾았어요.';
+        let listAns = breakCriterionPrefix + '[일정 안내] ' + whenSaid + ' ' + (deadlineWin.isBreakWindow ? '열리거나 모집 중인' : actionVerb) + ' ' + scopeNoun + topicMark(scopeNoun) + (fullWeekCards.length > 1 ? ' 모두 ' : ' ') + fullWeekCards.length + '건이에요.';
         if (fullWeekCards.length > 8) {
           listAns += ' [표시 범위] 모두 ' + fullWeekCards.length + '건이고, 먼저 8건을 보여 드려요.';
         }
@@ -3449,7 +3564,7 @@
           cards: initialCards,
           allMatchedCards: fullWeekCards,
           extraOpenCards: extraOpenCards,
-          extraOpenHeading: '참고: ' + deadlineWin.label + ' 외 다른 날짜에 마감되는 신청 가능 관련 공지 ' + extraOpenCards.length + '건',
+          extraOpenHeading: extraOpenCards.length ? '다른 날짜에 마감되는 공지' : '',
           more: Math.max(0, fullWeekCards.length - initialCards.length),
           near: [],
           unknown: [],
@@ -3943,6 +4058,36 @@
     return q0;
   }
 
+  /* '급한 거 있어?', '곧 마감되는 공지', '가장 빨리 끝나는 장학금': 며칠이라고 말하지 않았어도 마감이 가까운 것의 목록을 물은 말이다.
+   * 일주일 안에 마감되는 것으로 읽고, 하나도 없으면 지금 신청할 수 있는 것으로 다시 찾는다. 다른 낱말이 하나라도 섞이면 그대로 둔다. */
+  const UF_KIND = '(?:(교내|학내|교외|외부)\\s*)?(공지(?:사항)?|글|거|것|게|건|일정|신청|모집|장학금|장학생|공모전|경진대회|대회|해커톤|인턴(?:십|쉽)?|현장\\s*실습|대외\\s*활동|서포터즈|특강|교육|프로그램|행사|캠프)(?:들)?';
+  const UF_MOST = '(?:(?:가장|제일|젤)\\s*)';
+  const UF_MOD = '(?:' + [
+    UF_MOST + '?(?:빨리|먼저|일찍|빠르게|금방|곧|조만간)\\s*(?:신청\\s*(?:이|을)?\\s*)?(?:마감|끝|종료|닫)(?:되는|하는|될|인|나는|날|히는)',
+    '(?:신청\\s*)?마감\\s*(?:일|날|날짜|기한|시한)?\\s*(?:이|가|은|는)?\\s*(?:' + UF_MOST + '|곧\\s*|얼마\\s*)?(?:임박(?:한)?|급한|가까운|가까워진|빠른|안\\s*남은|다가온|다가오는|코앞(?:인)?)',
+    '(?:기한|날짜|시간)(?:이|은)?\\s*얼마\\s*안\\s*남은|얼마\\s*안\\s*남은',
+    UF_MOST + '?급한',
+    '(?:' + UF_MOST + '?(?:빨리|먼저|서둘러|얼른|당장|급하게|급히))\\s*(?:신청|접수|지원|제출|등록)\\s*해야\\s*(?:하는|되는|할|될)',
+  ].join('|') + ')';
+  const UF_ASK = '(?:은|는|이|가|을|를|만|부터|도)?\\s*(?:좀\\s*)?(?:(?:뭐|뭔|무엇|어떤\\s*(?:게|거))(?:가|이)?\\s*(?:있(?:어요?|나요?|지|니|냐)?|야|예요|에요|지|니|냐|인가요?)?|있(?:어요?|나요?|니|냐|을까요?)?|없(?:어요?|나요?|니|냐)?|(?:알려|보여|찾아|골라|(?:추천|정리)\\s*해)\\s*(?:줘요?|주세요|줄래요?)?|목록|리스트)?\\s*[?？!.~]*$';
+  const R_URGENT = new RegExp('^(?:(?:지금|요즘|혹시|그럼|나|내가)\\s*)?' + UF_MOD + '\\s*' + UF_KIND + '\\s*' + UF_ASK);
+  const R_URGENT_ORDER = new RegExp('^(?:' + UF_KIND + '(?:을|를|은|는)?\\s*)?마감\\s*(?:일|날|날짜)?\\s*(?:이)?\\s*(?:임박(?:한)?|빠른|급한|가까운|이른)?\\s*순(?:서)?(?:으로|대로|서대로)?\\s*(?:' + UF_KIND + '\\s*)?' + UF_ASK);
+  // '이번 주에 신청해야 하는 거 있어?', '1월에 챙겨야 할 장학금': 그때 마감되는 것을 물은 말이다. 이름을 댄 질문('휴학 1월에 신청해야 하는 거야?')은 걸리지 않는다
+  const R_MUST = new RegExp('^(?:(?:지금|혹시|그럼|나|저|내가|제가)\\s*)?(오늘|내일|모레|이번\\s*주말?|금주|다음\\s*주|차주|이번\\s*달|이달|다음\\s*달|내달|(?:20\\d{2}\\s*년\\s*|올해\\s*|내년\\s*)?(?:1[0-2]|[1-9])\\s*월(?:\\s*(?:초|중순|말))?)\\s*(까지|안에|안으로|내로|중에|중으로|에)?(?:는)?\\s*'
+    + '(?:(?:나|내가|제가|학생이|우리가)\\s*)?(?:(?:꼭|미리|따로|반드시)\\s*)?(?:(?:(?:신청|접수|제출|지원|등록|응모|준비)\\s*(?:을|를)?\\s*)?해야|내야|챙겨야|놓치면\\s*안)\\s*(?:하는|되는|할|될)\\s*' + UF_KIND.replace('글|', '글|서류|일|') + '\\s*' + UF_ASK);
+  // 때를 말하지 않은 '지금 신청해야 하는 거 있어?', '놓치면 안 되는 거 있어?'는 마감이 가까운 것을 물은 말이다
+  const R_MUST_NOW = new RegExp('^(?:(?:혹시|그럼|나|저|내가|제가|지금|요즘|당장)\\s*)*(?:(?:꼭|미리|따로|반드시)\\s*)?(?:(?:(?:신청|접수|지원)\\s*(?:을|를)?\\s*)?해야|챙겨야|놓치면\\s*안)\\s*(?:하는|되는|할|될)\\s*(?:공지(?:사항)?|거|것|게|건|일정?|신청)(?:들)?\\s*' + UF_ASK);
+  function urgentForm(q) {
+    const s = String(q == null ? '' : q).trim();
+    if (!/마감|급|끝나|종료|닫히|남은|(?:해|내|챙겨)야|놓치/.test(s)) return { q: q };
+    const named = (scope, kind) => (scope ? scope + ' ' : '') + (!kind || /^(?:공지|글|서류|일|거|것|게|건|신청|모집)/.test(kind) ? '공지' : kind) + ' 알려줘';
+    const must = R_MUST.exec(s);
+    if (must) return { q: must[1] + (/^(?:오늘|내일|모레)/.test(must[1]) ? ' ' : /까지|안|내로/.test(must[2] || '') ? (must[2] === '까지' ? '까지 ' : ' 안에 ') : '에 ') + '마감되는 ' + named(must[3], must[4]) };
+    const m = R_URGENT.exec(s) || R_URGENT_ORDER.exec(s) || (R_MUST_NOW.test(s) ? [] : null);
+    if (!m) return { q: q };
+    const what = named(m[1] || m[3] || '', m[2] || m[4] || '');
+    return { q: '일주일 안에 마감되는 ' + what, open: '지금 신청 가능한 ' + what };
+  }
   /* '장학금 신청 언제까지야', '공모전 마감 언제야'처럼 종류만 말하고 때를 물은 질문: 한 건을 골라 답하면 나머지를 놓친다.
    * 지금 신청할 수 있는 것의 목록을 묻는 말로 읽는다. 다른 낱말이 하나라도 섞이면 그대로 둔다. */
   /* '공모전 있어?': 종류만 말했으면 지금 신청할 수 있는 것이 있는지 물은 말이다 */
@@ -4252,10 +4397,14 @@
     for (let i = 0; i < docs.length; i++) { const t = docs[i] && docs[i].title; if (t && re.test(t) && t.replace(/\s+/g, '').toLowerCase().includes(x)) return true; }
     return false;
   }
+  /* '공모전 신청 방법 알려줘', '장학금 어떻게 신청해?': 종류만 말하고 방법을 물었으면 지금 신청할 수 있는 것의 목록으로 답한다. 목록에는 공지마다 신청 방법이 함께 적힌다 */
+  const R_KIND_HOW = new RegExp('^(?:(일반공지|학사공지|행사공지|장학공지)(?:에서|의|에)?\\s*)?(?:(교내|학내|교외|외부)\\s*)?(장학금|장학생|공모전|경진대회|인턴십?|현장실습|대외활동|서포터즈)\\s*(?:은|는|이|가|에|에는)?\\s*'
+    + '(?:(?:신청|접수|지원|참가|응모)\\s*(?:은|는|을)?\\s*)?(?:(?:방법|절차|방식)\\s*(?:이|은|는|을|좀)?\\s*(?:뭐야|뭐예요|뭐에요|뭔가요|무엇인가요|(?:좀\\s*)?(?:알려|찾아|보여)\\s*(?:줘요?|주세요)|궁금해요?)?|'
+    + '어떻게\\s*(?:(?:신청|접수|지원|참가|응모)\\s*)?(?:해요?|하나요?|하지|하죠|하면\\s*(?:돼요?|되나요?|되지)|해야\\s*(?:해요?|돼요?|하나요?|되나요?|하지|되지)|할\\s*수\\s*있(?:어요?|나요?)|나가요?|나가나요?))[\\s?？!.~]*$');
   function kindListForm(q) {
     const s = String(q || '').trim();
-    if (!/언제|기간|기한|마감|날짜|일정|알려|찾아|보여|추천|있|없/.test(s)) return s;
-    const m = s.match(R_KIND_WHEN) || s.match(R_KIND_ANY);
+    if (!/언제|기간|기한|마감|날짜|일정|알려|찾아|보여|추천|있|없|방법|절차|방식|어떻게/.test(s)) return s;
+    const m = s.match(R_KIND_WHEN) || s.match(R_KIND_ANY) || s.match(R_KIND_HOW);
     return m ? (m[1] ? m[1] + '에서 ' : '') + '지금 신청 가능한 ' + (m[2] ? m[2] + ' ' : '') + m[3] + ' 알려줘' : s;
   }
 
@@ -4312,6 +4461,24 @@
   // 제목 속 영문 약어와 뒤 단어가 별칭에는 한글·영문 두 형태로 함께 있을 때만 음역을 대조한다.
   // 제목에 한글 그대로 있는 말, 서로 다른 이름을 가리키는 말, 기준일 이후 공지는 근거가 아니다.
   const spellingCache = new WeakMap();
+  /* 제목 하나에 한글 이름과 영문 이름이 함께 있고 자음의 소리가 같으면 같은 이름의 짝으로 배운다. 짧은 말은 우연히 겹치므로 소리가 셋 이상일 때만 본다 */
+  const SOUND_HEAD = ['k', 'k', 'n', 't', 't', 'l', 'm', 'p', 'p', 's', 's', '', 'c', 'c', 'c', 'k', 't', 'p', 'h'];
+  const SOUND_TAIL = ['', 'k', 'k', 'k', 'n', 'n', 'n', 't', 'l', 'l', 'l', 'l', 'l', 'l', 'l', 'l', 'm', 'p', 'p', 't', 't', 'n', 't', 't', 'k', 't', 'p', 'h'];
+  const soundOf = function (w) {
+    const s = /[가-힣]/.test(w) ? Array.from(w).map(function (c) { const n = c.charCodeAt(0) - 0xac00; return SOUND_HEAD[Math.floor(n / 588)] + SOUND_TAIL[n % 28]; }).join('')
+      : w.toLowerCase().replace(/ch|j/g, 'C').replace(/sh/g, 's').replace(/ph/g, 'p').replace(/th/g, 't').replace(/ck/g, 'k').replace(/x/g, 'ks').replace(/ng/g, 'n').replace(/[dt]/g, 't').replace(/[bpfv]/g, 'p')
+        .replace(/[cgkq]/g, 'k').replace(/[sz]/g, 's').replace(/[lr]/g, 'l').replace(/C/g, 'c').replace(/[aeiouwy]/g, '');
+    return s.replace(/(.)\1+/g, '$1');
+  };
+  function namePairs(docs) {
+    const pairs = new Map();
+    for (const d of docs) {
+      const title = String(d.title || ''), ko = title.match(/[가-힣]{3,8}/g), la = title.match(/[A-Za-z]{4,16}/g);
+      if (!ko || !la) continue;
+      for (const k of ko) { const s = soundOf(k); if (s.length >= 3) for (const l of la) if (soundOf(l) === s) pairs.set(k, l); }
+    }
+    return pairs;
+  }
   function titleSpelling(q, data, today) {
     if (!data || !data.alias || !data.corpus || !Array.isArray(data.corpus.docs) || !/[가-힣]{3}/.test(q)) return q;
     let index = spellingCache.get(data);
@@ -4336,10 +4503,16 @@
           }
         }
       }
+      index.pairs = namePairs(data.corpus.docs);
       spellingCache.set(data, index);
     }
     return q.replace(/[가-힣]{3,}/g, function (whole, at) {
-      const key = index.has(whole) ? whole : whole.replace(/(?:에서|의|은|는|을|를|이|가)$/, '');
+      const key = index.has(whole) || index.pairs.has(whole) ? whole : whole.replace(/(?:에서|의|은|는|을|를|이|가)$/, '');
+      const twin = index.pairs.get(key);
+      if (twin) {                                                                // 최근 1년 제목에 영문으로 적은 글이 더 많을 때만 영문 이름으로 찾는다
+        const from = String(Number(today.slice(0, 4)) - 1) + today.slice(4), low = twin.toLowerCase(), lately = data.corpus.docs.filter(d => d.date <= today && d.date >= from);
+        if (lately.filter(d => String(d.title || '').toLowerCase().includes(low)).length > lately.filter(d => String(d.title || '').includes(key)).length) return twin + whole.slice(key.length);
+      }
       const entries = index.get(key);
       if (!entries) return whole;
       const seen = entries.filter(x => x.date && x.date <= today);
@@ -4394,7 +4567,7 @@
       const other = !o.prev && !o.prevCard && otherForm(queryText, o.seen);
       if (other) { queryText = other.q; o.skip = other.skip; }
     }
-    let sf = null, fields = o._fields || null, link = false;                      // 목록과 함께 달라고 한 항목, 공지 주소를 달라고 했는가
+    let openAsk = '', sf = null, fields = o._fields || null, link = false;                      // 목록과 함께 달라고 한 항목, 공지 주소를 달라고 했는가
     if (!o.prev && !o.prevCard) {
       if (typeof queryText === 'string') {
         askToday = ISO_DATE_RE.test(o.today || '') ? o.today : currentAsof;      // 해를 안 적은 날짜를 읽을 때 쓴다
@@ -4404,7 +4577,9 @@
           queryText = queryText.replace(/이수\s*학점/g, '이수 학점').replace(/이수\s*기준/g,'이수 요건')
             .replace(/(전공|학위|과정)(?:의)?\s*학점\s*(요건|기준|조건)/g, '$1 이수 학점 요건');
         }
-        queryText = staffForm(queryText);
+        const uf = urgentForm(staffForm(queryText));
+        queryText = uf.q;
+        openAsk = uf.open || '';
         sf = slotForm(queryText);
         if (sf) queryText = sf.q;
         const lf = leadForm(listForm(postedForm(queryText)));
@@ -4418,6 +4593,11 @@
       if (typeof queryText === 'string') queryText = kindListForm(queryText.replace(R_TASTE, '$1').trim());
     }
     const res = await askCore(queryText, o);
+    if (openAsk && res && res.kind === 'list0') {                                // 일주일 안에 마감되는 것이 없으면 지금 신청할 수 있는 것을 답한다
+      const wide = await ask(openAsk, opt);
+      if (wide && wide.q) wide.q = String(asked).trim();
+      return wide;
+    }
     if (res && queryText !== asked && res.q) res.q = String(asked).trim();
     const RD = root.KauReader;
     if (!RD || typeof RD.refine !== 'function' || !res || !loadedCtx || !loadedCtx.agent || o.noReader) return res;

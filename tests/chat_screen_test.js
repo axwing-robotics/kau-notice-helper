@@ -390,6 +390,19 @@ async function recent() {
     check('O2 올라온 차례를 물으면 받은 차례 그대로', shown('최근 올라온 공지', back) === back.join(), shown('최근 올라온 공지', back));
     if (c !== undefined) check('O2 상태가 섞이면 받은 차례 그대로', shown('물음', [c, ...back]) === [c, ...back].join(), shown('물음', [c, ...back]));
   }
+  // 날짜로 좁혀 찾은 답: 한 건이어도 목록으로, 없으면 그 말 아래에 다른 날짜의 공지를 잇는다
+  if (openOnes.length > 2) {
+    const say = [{ tag: '', text: '[일정 안내] 이번 주(1월 2일~4일)에 마감되는 가온 공지는 찾지 못했어요.' }, { tag: '참고 목록', text: '다른 날짜에 마감되고 지금 신청할 수 있는 공지예요.' }, { tag: '1', text: '‘가온’ 신청 기간' }];
+    const dated = r => f.run(`searchResult(${JSON.stringify({ q: '물음', limit: 8, parts: [], ...r })})`), [x, y] = openOnes, id = f.run(`docAt(${x}).id`);
+    const none = dated({ ids: [], parts: say, also: { name: '다른 날짜에 마감되는 공지', ids: [y], days: {} } }), words = f.text(none);
+    check('날짜 답이 없으면 그 말과 다른 날짜의 공지', words.includes('마감되는 가온 공지는 찾지 못했어요.') && words.includes('다른 날짜에 마감되는 공지') && none.includes(`detail:${y}`) && !/\[일정 안내\]|참고 목록|‘가온’/.test(words), words.slice(0, 200));
+    const one = dated({ ids: [x], also: { name: '', ids: [], days: {} } });
+    check('날짜로 찾은 공지는 한 건이어도 목록으로', f.text(one).includes('1건') && one.includes(`detail:${x}`) && !/srcbtn|grouphead/.test(one), f.text(one).slice(0, 160));
+    const held = f.text(dated({ ids: [x, y], also: { name: '', ids: [], days: { [id]: ['2032-01-19', '2032-01-22', '본선'] } } }));
+    check('열리는 때를 물은 목록은 그 날짜를 적는다', /본선 · (?:2032년 )?1월 19일 ~ 22일/.test(held), held.slice(0, 200));
+    f.run(`globalThis.kept0 = recast({ notice: -1, liveState: { q: '물음', ids: [], also: { name: '다른', ids: [${y}], days: {} } } }, idOf)`);
+    check('페이지를 옮겨도 다른 날짜의 공지가 이어진다', f.run(`recast(kept0, seatOf).liveState.also.ids.join()`) === String(y) && f.run('kept0.liveState.also.ids[0]') === f.run(`docAt(${y}).id`));
+  }
   // O 발췌 문구
   const src = await f.open('src:0');
   check('O3 근거 화면의 아래 문구', !f.run('docAt(0).quote') || f.run('!!docAt(0).pic') || /공지의 일부만 옮긴 글이에요\. 전체 내용은 학교 원문에서 확인하세요\./.test(src), f.text(src).slice(-160));
