@@ -78,7 +78,7 @@ if (!kauPanel?.blocked) {
 /* ───────── 공지 받아 두기 ───────── */
 function takeRecords(records) {
   archive.length = 0;
-  for (const [id, rawTitle, board, date, dept, url, state, start, end, tm, beg, periods, label, pic, body, slip] of records) {
+  for (const [id, rawTitle, board, date, dept, url, state, start, end, tm, beg, periods, label, pic, body, slip, post] of records) {
     let k = byDoc.get(id);
     if (k === undefined) {
       k = docs.length;
@@ -99,7 +99,7 @@ function takeRecords(records) {
       tm: tm || '',
       beg: beg || '',
     });
-    Object.assign(docs[k], { periods, label, pic, body, slip, stage: '신청 마감', norm: alias(name), brief: '' });
+    Object.assign(docs[k], { periods, label, pic, body, slip, post, stage: '신청 마감', norm: alias(name), brief: '' });
     archive.push(k);
   }
   // 신청 중이거나 예정인 공지끼리 짧은 이름이 겹치면 원래 제목으로 돌린다
@@ -109,7 +109,19 @@ function takeRecords(records) {
     if (names.indexOf(names[n]) !== names.lastIndexOf(names[n])) d.brief = d.title;
   });
 }
-const isLive = d => d.state === 'open' || d.state === 'upcoming';
+/** 지금 신청할 수 있는 공지. 마감일 없이 상시로 받는 공지도 넣는다(답의 목록과 같은 잣대) */
+const isOpen = d => d.state === 'open' || d.state === 'rolling';
+const isLive = d => isOpen(d) || d.state === 'upcoming';
+/** 여러 게시판에 함께 올라온 같은 글은 한 건으로 센다. 일반, 학사 공지를 먼저 남긴다 */
+function onePost(ids) {
+  const best = new Map(),
+    seat = j => BOARDS.indexOf(docAt(j).board);
+  for (const j of ids) {
+    const key = docAt(j).post || j;
+    if (!best.has(key) || seat(j) < seat(best.get(key))) best.set(key, j);
+  }
+  return ids.filter(j => best.get(docAt(j).post || j) === j);
+}
 /** 목록과 큰 제목에 쓰는 짧은 이름. 원래 제목은 근거 카드와 게시판에서 그대로 보인다 */
 const briefOf = d => (d.brief ||= briefTitle(d.title, isLive(d)));
 /** 처음 읽거나 새 자료로 바꾼다. 새로 생긴 공지의 자리를 돌려준다 */
@@ -266,13 +278,12 @@ const alias = s =>
     .replace(/여름/g, '하계');
 const seasonOf = s => (/(동계|겨울)/.test(s) ? '동계' : /(하계|여름)/.test(s) ? '하계' : '');
 const seasonOK = (d, q) => !seasonOf(q) || !seasonOf(d.title) || seasonOf(d.title) === seasonOf(q);
-const stateOrder = d => ({ open: 0, upcoming: 1 })[d.state] ?? 2;
-/** 신청 중(마감 가까운 순) → 신청 예정(먼저 열리는 순) → 나머지(최신순) */
+const stateOrder = d => (isOpen(d) ? 0 : d.state === 'upcoming' ? 1 : 2);
+/** 신청 중(마감 가까운 순, 상시 접수는 그 뒤) → 신청 예정(먼저 열리는 순) → 나머지(최신순) */
 function byActive(x, y) {
   const a = docAt(x),
     b = docAt(y);
-  const near =
-    a.state === 'open' ? (a.end || '9').localeCompare(b.end || '9') : a.state === 'upcoming' ? (a.start || '9').localeCompare(b.start || '9') : 0;
+  const near = isOpen(a) ? (a.end || '9').localeCompare(b.end || '9') : a.state === 'upcoming' ? (a.start || '9').localeCompare(b.start || '9') : 0;
   return stateOrder(a) - stateOrder(b) || near || b.date.localeCompare(a.date);
 }
 /** 찾기 전용. 대화의 byActive와 달리 신청 예정도 시작일 대신 마감일로 비교한다. */

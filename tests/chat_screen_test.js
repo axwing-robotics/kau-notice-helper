@@ -370,7 +370,7 @@ async function recent() {
   }
   f.run("changeFilter('status', 'open')");
   f.run("actionFor('sort:active')");
-  check('O2 신청 중 결과를 기한이 가까운 차례로 읽는다', f.run(`queryIndex().every((j,i,a) => docAt(j).state === 'open' && (!i || (docAt(a[i-1]).end || '9999') <= (docAt(j).end || '9999')))`) && !/ordernote/.test(f.html()), f.text().slice(0, 200));
+  check('O2 신청 중 결과를 기한이 가까운 차례로 읽는다', f.run(`queryIndex().every((j,i,a) => isOpen(docAt(j)) && (!i || (docAt(a[i-1]).end || '9999') <= (docAt(j).end || '9999')))`) && !/ordernote/.test(f.html()), f.text().slice(0, 200));
   f.run("changeFilter('status', 'all')");
   f.run("actionFor('sort:new')");
   check('O2 최신순 복원과 정렬 선택 표시', f.run('queryIndex().join() === archive.join()') && /data-act="sort:new"[^>]*aria-pressed="true"/.test(f.html()) && !/ordernote|최근에 올라온 공지부터/.test(f.html()), f.text().slice(0, 200));

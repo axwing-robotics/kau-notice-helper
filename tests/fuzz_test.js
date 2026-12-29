@@ -74,8 +74,11 @@ function makeQuestion() {
 }
 
 // ── 오라클: 고른 신청 구간 하나를 기준일과 비교
+// 여는 날이라도 공지에 적힌 여는 시각 전이면 아직 신청 예정이다
+const beforeOpen = (p, today, hm) => !!p.start && p.start === today && !!p.start_time && !!hm && hm < p.start_time;
 function oracle(p, today, hm) {
   const T = dnum(today);
+  if (beforeOpen(p, today, hm)) return { st: 'upcoming', days: 0 };
   const s = p.start ? dnum(p.start) : null, e = p.end ? dnum(p.end) : null;
   if (e == null) return s != null && T >= s ? { st: 'noend', days: T - s } : { st: 'upcoming', days: s - T };
   let closed = T > e;
@@ -114,7 +117,7 @@ function cardInv(c, today, hm, ctx, q) {
   if (s.days != null && (!Number.isInteger(s.days) || s.days < 0)) fail('D-day가 음수이거나 정수가 아님', `${s.state} days=${s.days} ${L}`, repro);
   // 상태와 표기가 서로 맞는지
   const map = {
-    open: /^(신청 중( · D-\d+)?|오늘 마감)$/, upcoming: /^신청 예정 · \d+일 뒤 시작$/, closed: /^(마감 · \d+일 지남|오늘 마감됨|마감됨 · 공지 제목에 마감이라고 표시됨|오래된 공지.*)$/,
+    open: /^(신청 중( · D-\d+)?|오늘 마감)$/, upcoming: /^신청 예정 · (?:[1-9]\d*일 뒤|오늘 \d{2}:\d{2}) 시작$/, closed: /^(마감 · \d+일 지남|오늘 마감됨|마감됨 · 공지 제목에 마감이라고 표시됨|오래된 공지.*)$/,
     rolling: /^(?:상시 접수|접수 중 · [^·]+)$/,   // 끝나는 날 대신 '모집 시 마감'처럼 조건을 적은 글은 그 조건을 이름표에 적는다
     noend: /^신청 시작됨 · 마감일 확인 필요$/, result: /^결과·변경 안내 \(신청 공지 아님\)$/, event: /^행사 안내 · /, na: /^$/, unknown: /^(신청기간 확인 필요|오래된 공지\(.*\) · 신청 여부는 원문 확인)$/,
   };
@@ -139,7 +142,7 @@ function cardInv(c, today, hm, ctx, q) {
   if (st.titleClosed && s.state !== 'closed') fail('제목에 마감이 적혔는데 카드가 마감이 아님', L, repro);
   if (s.state === 'open' && p && p.end && dnum(p.end) < dnum(today)) fail('신청 중인데 마감일이 과거', `${p.end} < ${today}`, repro);
   if (s.state === 'closed' && !st.titleClosed && p && p.end && dnum(p.end) > dnum(today)) fail('마감인데 마감일이 미래', `${p.end} > ${today}`, repro);
-  if (s.state === 'upcoming' && p && p.start && dnum(p.start) <= dnum(today)) fail('신청 예정인데 시작일이 오늘 이전', `${p.start} <= ${today}`, repro);
+  if (s.state === 'upcoming' && p && p.start && dnum(p.start) <= dnum(today) && !beforeOpen(p, today, hm)) fail('신청 예정인데 시작일이 오늘 이전', `${p.start} <= ${today}`, repro);
   // 표시된 날짜 글자: 요일이 실제 요일이고 끝·시작 날짜가 구간과 같다
   if (c.period && p && c.period.text && s.state !== 'result') {
     // 끝나는 날의 해는 시작한 날과 다를 때만 적는다. 시작한 날이 없으면 기준일과 견준다

@@ -51,7 +51,7 @@ const tableText = v => {
 const stateText = d =>
   d.state === 'ended' || (d.board === '행사공지' && d.state === 'closed')
     ? '지난 행사'
-    : { open: '신청 중', upcoming: '신청 예정', result: '결과 발표', closed: '마감' }[d.state] || '게시';
+    : { open: '신청 중', rolling: '상시 접수', upcoming: '신청 예정', result: '결과 발표', closed: '마감' }[d.state] || '게시';
 const dateText = d =>
   d.state === 'open' && d.end
     ? md(d.end) + (d.tm ? ' ' + d.tm : '') + '까지'
@@ -300,7 +300,7 @@ function routed(q) {
     !/[“"「『‘'][^”"」』’']{4,}[”"」』’']/.test(q)
   ) {
     const events = archive.filter(i => docAt(i).board === '행사공지').sort(byActive);
-    return { mode: 'events', ids: events.filter(j => docAt(j).state === 'open'), later: events.filter(j => docAt(j).state === 'upcoming') };
+    return { mode: 'events', ids: events.filter(j => isOpen(docAt(j))), later: events.filter(j => docAt(j).state === 'upcoming') };
   }
   if (
     !term ||
@@ -416,7 +416,9 @@ function layAnswer(q, parts, one, quote, d, about) {
     /신청|접수|지원|모집|응모|제출|참여|참가/.test(q) &&
     rows.some(r => r.k === '기간') &&
     !head.some(x => / 기준, |찾지 못했어요/.test(x))
-      ? { open: '지금 신청할 수 있어요.', upcoming: '아직 신청 기간 전이에요.', closed: '신청이 마감됐어요.' }[d.state]
+      ? { open: '지금 신청할 수 있어요.', rolling: '상시 접수 중이에요.', upcoming: '아직 신청 기간 전이에요.', closed: '신청이 마감됐어요.' }[
+          d.state
+        ]
       : '';
   const lead = [
     ...(closing ? [] : lost),
@@ -470,11 +472,11 @@ const ACTS = [
 ];
 const actOf = name => ACTS.find(([re]) => re.test(name || ''))?.[1] || '';
 function saidWhen(d, act) {
-  const { start, end, tm, step } = spanOf(d),
+  const { start, end, beg, tm, step } = spanOf(d),
     can = act + '할 수 있어요';
   if (!act) return null;
   if (step === 'closed') return [end ? shortMD(end) + '에' : '', act + ' 기간이 끝났어요'];
-  if (step === 'before') return [start === end ? shortMD(start) + '에' : shortMD(start) + '부터' + (end ? ' ' + shortMD(end) + '까지' : ''), can];
+  if (step === 'before') return [opensAt(start, beg) + (start === end ? '에' : '부터' + (end ? ' ' + shortMD(end) + '까지' : '')), can];
   return step === 'open' && end ? [(end === clock().date ? '오늘' : shortMD(end)) + atHour(tm) + '까지', can] : null;
 }
 const WHEN = /언제|며칠|몇\s?시|까지|기간|기한|마감|날짜|일정/,
@@ -778,17 +780,20 @@ function searchResult(r, last = true) {
     // 물은 것에 바로 답한 글이 있으면 그 글을 먼저 보이고 공지 목록을 잇는다
     const told = parts.find(p => p.tag && !/^\d+$|공지 일정|참고|출처|그 밖|일정 (?:기준|안내)/.test(p.tag) && p.text.length > 11);
     // 상태가 섞인 목록은 어떤 차례인지 알린다. 서버가 준 차례 그대로인 목록(어제 올라온 글 같은)에는 붙이지 않는다
-    const mixed = new Set(ids.map(k => stateText(docAt(k)))).size > 1 && ids.every((k, i) => !i || byActive(ids[i - 1], k) <= 0);
+    const mixed =
+      new Set(ids.map(k => (isOpen(docAt(k)) ? '신청 중' : stateText(docAt(k))))).size > 1 && ids.every((k, i) => !i || byActive(ids[i - 1], k) <= 0);
     // 모두 신청 중이면 마감이 가까운 공지부터 보인다. 든 공지는 답과 같고 놓는 차례만 다르다. 올라온 차례를 물었으면 그대로 둔다
-    const due = ids.every(k => docAt(k).state === 'open') && !/최신|최근|새로|어제|올라온|게시/.test(r.q || '');
+    const due = ids.every(k => isOpen(docAt(k))) && !/최신|최근|새로|어제|올라온|게시/.test(r.q || '');
     // 공지가 많으면 서버는 앞의 것만 준다. 받은 수가 아니라 답에 적힌 모두의 수를 말한다
     const opening = parts[0]?.text || '',
-      cut = /(\d[\d,]*)건이에요\.[^.]*먼저 \d+건/.exec(opening);
+      cut = /(\d[\d,]*)건이에요\.[^.]*먼저 \d+건/.exec(opening),
+      board = BOARDS.find(b => opening.includes(' ' + b + '에서 지금')) || '',
+      whole = '신청 중인 ' + (board && board.replace(/공지$/, ' ').replace('/', '·')) + '공지 모두 보기';
     return out(
       (told ? part(told.tag, rowText(told.text)) : title('공지' + count(cut ? +cut[1].replace(/,/g, '') : ids.length))) +
         (cut && !told ? `<p class="ordernote">그중 먼저 ${ids.length}건을 보여 드려요.</p>` : mixed ? orderNote(ids) : '') +
         list(due ? [...ids].sort(byActive) : ids, r.limit || 8),
-      cut ? asks([/최신순/.test(opening) ? ['fresh', '최신 공지 모두 보기'] : ['openings', '신청 중인 공지 모두 보기']]) : '',
+      cut ? asks([/최신순/.test(opening) ? ['fresh', '최신 공지 모두 보기'] : ['openings:' + board, whole]]) : '',
     );
   }
   if (one && !r.quote && !r.about) parts = contactFirst(r.q, parts);

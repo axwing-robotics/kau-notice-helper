@@ -59,6 +59,8 @@ function spanOf(d) {
   const before = start && (start > date || (start === date && beg > hm));
   return { start, end, beg, tm, step: !live ? '' : d.state === 'closed' || past ? 'closed' : before ? 'before' : 'open' };
 }
+/** 열리는 때. 오늘 열리면 날짜 대신 시각을 말한다 */
+const opensAt = (start, beg) => (start === clock().date ? '오늘' + atHour(beg) : shortMD(start));
 const leftText = (n, word) => (n === 0 ? '오늘 ' + word : n === 1 ? '내일 ' + word : word === '마감' ? n + '일 남음' : n + '일 뒤 ' + word);
 /** 한 줄에 쓸 글: when 언제까지, left 며칠 남았는지, hot 사흘 안에 닫히는지. scope는 달력에서 고른 기준(마감일, 시작일)이라 날짜 대신 시각을, 시각이 없으면 부서를 쓴다.
  * showPosted는 최신순 목록이다. 차례가 눈에 보이게 올라온 날을 앞에 쓴다 */
@@ -79,7 +81,7 @@ function dueOf(d, scope = '', showPosted = false) {
     if (scope === 'start' && step !== 'before') left = '';
   } else if (showPosted && posted) when = [posted, !left && note].filter(Boolean).join(' · ');
   else if (end && step === 'closed') when = shortMD(end) + ' 마감';
-  else if (step === 'before') when = shortMD(start) + '부터' + (end ? ' ' + shortMD(end) + '까지' : '');
+  else if (step === 'before') when = opensAt(start, beg) + '부터' + (end ? ' ' + shortMD(end) + '까지' : '');
   else if (step === 'open' && end) when = wkDay(end) + atHour(tm) + '까지';
   else when = [note, posted].filter(Boolean).join(' · ');
   return { when, left, hot: hot && !scope.startsWith('s') };
@@ -245,13 +247,11 @@ function soonCard(max = 3) {
   const live = archive.filter(j => isLive(docAt(j))),
     step = name => live.filter(j => spanOf(docAt(j)).step === name);
   const due = j => docAt(j).end + (noticeHm(docAt(j).tm) || '99'),
-    open = step('open')
-      .filter(j => docAt(j).end)
-      .sort((a, b) => (due(a) < due(b) ? -1 : 1));
+    open = onePost(step('open').filter(j => docAt(j).end)).sort((a, b) => (due(a) < due(b) ? -1 : 1));
   const soon = step('before').sort((a, b) => (docAt(a).start < docAt(b).start ? -1 : 1));
   const list = open.length ? open : soon.length ? soon : archive;
   const name = !open.length ? (soon.length ? '곧 열려요' : '새로 올라왔어요') : daysTo(docAt(open[0]).end) <= 7 ? '곧 마감돼요' : '신청 중인 공지';
-  const all = archive.filter(j => docAt(j).state === 'open').length;
+  const all = onePost(archive.filter(j => isOpen(docAt(j)))).length;
   const foot = all
     ? btn('openings', `신청 중인 공지 ${all}건 보기` + ic('right', 16, 2.2), 'foot')
     : btn('fresh', '최신 공지 보기' + ic('right', 16, 2.2), 'foot');
@@ -301,10 +301,10 @@ function queryIndex(fields = currentFilters()) {
   const ids = filtered(archive, searchTerm).filter(j => {
     const d = docAt(j),
       year = +d.date.slice(0, 4);
-    const group = d.state === 'ended' ? 'closed' : d.state;
+    const group = d.state === 'ended' ? 'closed' : isOpen(d) ? 'open' : d.state;
     return (kind === '전체' || kind === d.board) && (status === 'all' || status === group) && (!from || year >= +from) && (!to || year <= +to);
   });
-  return sortFind(ids, filterSort);
+  return sortFind(status === 'open' ? onePost(ids) : ids, filterSort);
 }
 const applyText = () => queryIndex(filterDraft).length.toLocaleString('ko-KR') + '건 보기';
 /** 조건을 고르는 시트. 고르는 동안 단추의 건수만 바뀌고, 누르기 전에는 목록과 기록을 바꾸지 않는다 */
@@ -491,7 +491,7 @@ const leftOut = word =>
 const josa = (word, pair) => word + pair[(word.charCodeAt(word.length - 1) - 0xac00) % 28 ? 0 : 1];
 function counselList() {
   const all = archive.filter(j => TOPICS[advice][1].test(docAt(j).norm));
-  const now = all.filter(j => ['open', 'upcoming'].includes(docAt(j).state)).sort(byActive);
+  const now = onePost(all.filter(j => isLive(docAt(j)))).sort(byActive);
   return { now: now.length > 0, ids: now.length ? now : all.slice(0, 3) };
 }
 function counselRow(j) {
@@ -551,7 +551,7 @@ function counselView() {
 /* ───────── 두 공지 비교 ───────── */
 const COMPARE_ROWS = ['기간', '일시', '대상', '자격', '방법', '제출처', '서류', '혜택', '장소', '문의'];
 function comparePool() {
-  const now = archive.filter(j => ['open', 'upcoming'].includes(docAt(j).state)).sort(byActive);
+  const now = onePost(archive.filter(j => isLive(docAt(j)))).sort(byActive);
   return [...new Set([...compare, ...[...saved].reverse(), ...now])].filter(j => docAt(j));
 }
 /** 공지를 보다가 왔으면 그 공지를 왼쪽에 두고, 모자란 칸은 저장한 공지와 신청 중인 공지로 채운다 */

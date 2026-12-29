@@ -44,14 +44,21 @@
   const tm = t => t || '';
 
   // ───────── 신청기간 → 상태 ─────────
-  // 자료의 roll 표시는 '선착순 마감'도 상시 접수로 셌다. 본문 전체가 있는 자료에서는 상시 접수를 뜻하는 말(상시 접수, 예산 소진 시까지 등)이 실제로 있는지 다시 본다
-  const R_ROLL_TRUE = /(상시\s*(?:모집|접수|신청)|수시\s*(?:모집|접수|신청)|(?:수시|상시)로\s*(?:신청|접수|제출|지원|모집)|언제든지\s*(?:신청|접수|지원)|연중|예산\s*소진|마감\s*시까지|충원\s*시까지)/;
+  // 옛 자료의 roll 표시는 '선착순 마감'도 상시 접수로 셌다. 본문 전체가 있는 자료에서는 상시 접수를 뜻하는 말(상시 접수, 예산 소진 시까지 등)이 실제로 있는지 다시 본다(engine/period_extract.py의 ROLLING_RE와 같은 말)
+  const R_ROLL_TRUE = /(상시\s*(?:모집|접수|신청)|수시\s*(?:모집|접수|신청)|(?:수시|상시)로\s*(?:신청|접수|제출|지원|모집)|언제든지\s*(?:신청|접수|지원)|연중(?!\s*무휴)|예산\s*소진|마감\s*시까지|충원\s*시까지)/;
   function isRolling(doc) {
     if (!doc || !doc.roll) return false;
     if (!doc.fb) return true;                                   // 발췌만 실린 자료에서는 표시를 그대로 따른다
     if ((doc.per || []).some(p => p.open_end)) return true;
     return R_ROLL_TRUE.test(String(doc.body || '')) || R_ROLL_TRUE.test(String(doc.title || ''));
   }
+  // 오늘 열리지만 여는 시각은 아직이면 신청 중이 아니다('10:00부터'를 그날 아침 8시에 물었을 때)
+  const notYet = (p, s, T, hm) => T < s || (T === s && !!p.start_time && !!hm && hm < p.start_time);
+  /* 지금 신청할 수 있는 공지인가. 질문의 답, 첫 화면의 건수, 찾기의 '신청 중'이 모두 이 잣대를 쓴다.
+   * '상시 접수'로 읽힌 글은 올라온 지 1년까지만 넣는다(옛 안내가 지금도 유효한지 글만으로는 알 수 없다) */
+  const isOpenNow = (st, d, today) => st.state === 'open' || (st.state === 'rolling' && dnum(today) - dnum(d.date) <= 365);
+  /* 여러 게시판에 함께 올라온 같은 글을 알아보는 열쇠: 제목과 신청 기간이 같으면 같은 글이다 */
+  const postKey = (d, st) => KS.norm(d.title).replace(/\s+/g, '') + '|' + (st.period ? (st.period.start || '') + '~' + (st.period.end || '') : st.state);
   // '모집인원 : 1명(2027. 3. 2. ~ 2028. 2. 29.)'처럼 인원 뒤 괄호에 적힌 기간은 근무·활동 기간이지 신청 기간이 아니다
   const R_COUNT_LABEL = /(?:인원|정원)\s*$/;
   const R_PERIODISH_LABEL = /기간|기한|일정|마감|접수|신청/;
@@ -193,10 +200,10 @@
     const T = dnum(today);
     const stOf = p => {
       const s0 = p.start ? dnum(p.start) : null, e0 = p.end ? dnum(p.end) : null;
-      if (e0 == null) return T >= s0 ? { st: 'noend', days: T - s0 } : { st: 'upcoming', days: s0 - T };
+      if (e0 == null) return notYet(p, s0, T, hm) ? { st: 'upcoming', days: s0 - T } : { st: 'noend', days: T - s0 };
       let closed = T > e0;
       if (!closed && T === e0 && p.end_time && hm && hm > p.end_time) closed = true;
-      if (s0 != null && T < s0) return { st: 'upcoming', days: s0 - T };
+      if (s0 != null && notYet(p, s0, T, hm)) return { st: 'upcoming', days: s0 - T };
       return closed ? { st: 'closed', days: T - e0 } : { st: 'open', days: e0 - T };
     };
     if (top.length > 1) { // 같은 점수의 구간이 여럿이면 모두 신청형일 때만 지금 가장 가까운 구간을 고른다(예: 예선 제출과 본선 제출). 아니면 모호하므로 기본 구간을 쓴다
@@ -247,11 +254,11 @@
     const cands = ap.map(p => {
       const s = p.start ? dnum(p.start) : null, e = p.end ? dnum(p.end) : null;
       let st, days;
-      if (e == null) { if (T >= s) { st = 'noend'; days = T - s; } else { st = 'upcoming'; days = s - T; } } // 시작일만 있고 끝나는 날은 글에서 못 찾음
+      if (e == null) { if (notYet(p, s, T, hm)) { st = 'upcoming'; days = s - T; } else { st = 'noend'; days = T - s; } } // 시작일만 있고 끝나는 날은 글에서 못 찾음
       else {
         let closed = T > e;
         if (!closed && T === e && p.end_time && hm && hm > p.end_time) closed = true;
-        if (s != null && T < s) { st = 'upcoming'; days = s - T; }
+        if (s != null && notYet(p, s, T, hm)) { st = 'upcoming'; days = s - T; }
         else if (closed) { st = 'closed'; days = T - e; }
         else { st = 'open'; days = e - T; }
       }
@@ -281,7 +288,7 @@
   function statusLabel(st, ref) {
     switch (st.state) {
       case 'open': return st.days == null ? '신청 중' : st.days === 0 ? '오늘 마감' : `신청 중 · D-${st.days}`;
-      case 'upcoming': return `신청 예정 · ${st.days}일 뒤 시작`;
+      case 'upcoming': return st.days ? `신청 예정 · ${st.days}일 뒤 시작` : `신청 예정 · 오늘 ${st.period.start_time} 시작`;
       case 'closed': if (st.titleClosed) return '마감됨 · 공지 제목에 마감이라고 표시됨'; return st.days === 0 ? '오늘 마감됨' : `마감 · ${st.days}일 지남`;
       case 'rolling': return st.until ? '접수 중 · ' + st.until : '상시 접수';
       case 'noend': return '신청 시작됨 · 마감일 확인 필요';
@@ -1322,12 +1329,11 @@
           const [, wb] = resolveWindow('', today);
           hit = hit.filter(x => x.st.days != null && T + x.st.days <= wb);
         }
-        // '상시 접수'로 읽힌 글이라도 게시 후 1년이 넘었으면 '지금 신청 가능' 목록에 넣지 않는다(옛 안내가 지금도 유효한지 글만으로는 알 수 없다).
-        hit = hit.filter(x => x.st.state !== 'rolling' || dnum(today) - dnum(x.d.date) <= 365);
+        hit = hit.filter(x => x.st.state !== 'rolling' || isOpenNow(x.st, x.d, today));
         // 같은 글이 여러 게시판에 함께 올라온 경우(제목과 신청기간이 같음) 한 장만 남긴다. 일반·학사공지를 먼저 남긴다.
         {
           const BR = { '일반공지': 0, '학사공지': 1, '장학/대출공지': 2, '행사공지': 3 };
-          const keyOf = x => KS.norm(x.d.title).replace(/\s+/g, '') + '|' + (x.st.period ? (x.st.period.start || '') + '~' + (x.st.period.end || '') : x.st.state);
+          const keyOf = x => postKey(x.d, x.st);
           const best = new Map();
           for (const x of hit) { const k = keyOf(x), c = best.get(k); if (!c || (BR[x.d.board] != null ? BR[x.d.board] : 9) < (BR[c.d.board] != null ? BR[c.d.board] : 9)) best.set(k, x); }
           hit = hit.filter(x => best.get(keyOf(x)) === x);
@@ -1356,8 +1362,11 @@
           const sm = new Map(r.res.map(x => [x.d.id, x]));
           const kwTerms = r.U.groups.filter(gg => !gg.bonus && gg.src !== 'intent' && gg.src !== 'join').flatMap(gg => gg.terms.map(t => t[0]));
           const bodyHas = d => kwTerms.some(t => t.length >= 2 && (d.body || '').replace(/\s+/g, '').includes(t));
+          // 장학 게시판의 '○○장학생 선발'은 제목에 '장학금'이 없어도 장학금 공지다. 별칭이 아직 없는 새 글은 점수가 낮아 빠지므로 어느 장학금인지 말하지 않은 질문에는 모두 넣는다
+          const anyGrant = /^장학(?:금|생)?$/.test(P.topic.trim());
+          const isGrant = d => anyGrant && d.board === '장학/대출공지' && d.title.includes('장학');
           ranked = fakeTopic ? [] : hit.map(x => { const m = sm.get(x.d.id); return Object.assign({}, x, { s: m ? m.s : 0, cov: m ? m.cov : 0, inBody: bodyHas(x.d) }); })
-            .filter(x => (!oovEnts.length || hasEnt(x.d)) && ((x.s >= Math.max(2.2, top * 0.45) && x.cov >= 0.45) || (x.inBody && x.cov >= 0.45 && x.s >= gTop * 0.3)))
+            .filter(x => (!oovEnts.length || hasEnt(x.d)) && ((x.s >= Math.max(2.2, top * 0.45) && x.cov >= 0.45) || (x.inBody && x.cov >= 0.45 && x.s >= gTop * 0.3) || isGrant(x.d)))
             .sort((a, b) => b.s - a.s);
           // 질문에 붙여 적은 말(해외봉사단)이 제목에 그대로 든 공지가 있으면, 그 말의 조각(해외, 봉사)이나 흔한 말(모집)만 겹친 공지는 목록에서 뺀다
           {
@@ -1398,7 +1407,7 @@
         } else {
           ranked = ranked.slice().sort((a, b) => order(a) - order(b) || b.s - a.s);
         }
-        const maxCards = P.limit || opt.listMax || 8;                     // listMax: 목록을 남김없이 받아야 하는 쪽(심사용 API의 답 읽기)이 넘긴다
+        const maxCards = P.limit || opt.listMax || 8;                     // listMax: 카드를 더 받아야 하는 쪽이 넘긴다
         const cards = ranked.slice(0, maxCards).map(x => card(x.d, today, hm, { facets: P.facets, kws: P.topic ? P.topic.split(' ') : [] }));
         // 날짜를 못 읽은 후보(신청형 제목인데 기간 없음): 따로 보여 준다. 오늘 기준 60일 안의 글만
         let unknown = [];
@@ -1450,7 +1459,7 @@
           ? `${whenTxt}, ${where}에서 ${KIND_TIME_TXT[P.time]} ${topicTxt}공지 ${ranked.length}건을 찾았어요.`
           : `${whenTxt}, ${where}에서 ${KIND_TIME_TXT[P.time]} ${topicTxt}공지를 찾지 못했어요. 학교 대표전화(02-300-0114) 또는 kau.ac.kr에서 직접 확인해 주세요.`;
         return Object.assign(base, {
-          kind, intent: P, cards, more: Math.max(0, ranked.length - cards.length), unknown,
+          kind, intent: P, cards, more: Math.max(0, ranked.length - cards.length), ids: ranked.map(x => x.d.id), unknown,   // ids: 카드로 만들지 않은 것까지 모두
           window: winObj, answer: ansTxt,
           external: ext.slice(0, 5).map(x => card(x.d, today, hm, {})),
           coverage: Object.keys(cover).filter(b => !P.board || b === P.board).map(b => ({ board: b, n: cover[b].n, from: cover[b].min, to: cover[b].max })),
@@ -1633,6 +1642,6 @@
     return { ask, card, statusAt, parseQuery, meta, cover, docs, docsAsOf, ix, byId, bm25, fuse };
   }
 
-  const api = { makeAgent, isResultNotice, statusAt, statusLabel, periodText, parseQuery, asksEligibility, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtRange, scopeOf, scopeWhy, organizer };
+  const api = { makeAgent, isResultNotice, statusAt, statusLabel, isOpenNow, postKey, periodText, parseQuery, asksEligibility, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtRange, scopeOf, scopeWhy, organizer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauAgent = api;
 })(typeof self !== 'undefined' ? self : this);

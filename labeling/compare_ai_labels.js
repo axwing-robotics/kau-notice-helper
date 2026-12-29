@@ -51,6 +51,7 @@ for (const x of items) {
   const shown = ['open', 'upcoming', 'closed', 'noend'].includes(st.state) && st.period ? st.period : null;
   x.sys = st.state; x.sysPeriod = shown && { start: shown.start, end: shown.end, st: shown.start_time, et: shown.end_time };
   const g = x.gold, gg = g.category === 'either' ? 'either' : grp(g.category);
+  const inImage = d.ocr || d.ir; // 라벨러는 본문 텍스트만 봤으므로, 공지 그림에서 읽어 옮긴 글(ocr, ir)의 날짜는 판정에서 뺀다
   let r;
   if (gg === 'periods') {
     nGold++;
@@ -66,9 +67,9 @@ for (const x of items) {
     }
   } else if (gg === 'rolling') {
     if (st.state === 'rolling') r = 'rolling_ok'; else if (shown) r = 'rolling_bad'; else r = 'miss';
-  } else if (gg === 'none') r = shown ? 'fp' : 'none_ok';
+  } else if (gg === 'none') r = shown ? (inImage ? 'excluded_image' : 'fp') : 'none_ok';
   else if (gg === 'either') r = 'excluded_ambiguous';
-  else r = shown ? (d.ocr ? 'excluded_image' : 'unread_shown') : 'unread_ok'; // 라벨러는 본문 텍스트만 봤으므로, 이미지 글자 판독으로 읽은 건은 판정에서 뺀다
+  else r = shown ? (inImage ? 'excluded_image' : 'unread_shown') : 'unread_ok';
   x.r = r; res[r] = (res[r] || 0) + 1;
   if (['wrong', 'fp', 'partial', 'rolling_bad', 'unread_shown'].includes(r)) bad.push({ id: x.id, title: x.title.slice(0, 50), r, gold: (g.apply_periods || []).map(p => `${p.start || ''}~${p.end || ''} ${p.end_time || ''}`).join(' | ') || g.category, sys: x.sysPeriod ? `${x.sysPeriod.start || ''}~${x.sysPeriod.end || ''} ${x.sysPeriod.et || ''}` : '-', state: x.sys, src: x.src });
 }

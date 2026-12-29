@@ -479,7 +479,7 @@ const actions = {
   back,
   find: () => tab('find'),
   fresh: () => tab('find', () => (clearFields(), (filterSort = 'new'))),
-  openings: () => tab('find', () => (clearFields(), (filterState = 'open'), (filterSort = 'active'))),
+  openings: (n, board) => tab('find', () => (clearFields(), (filterBoard = board || '전체'), (filterState = 'open'), (filterSort = 'active'))),
   saved: () => tab('saved'),
   past: () => tab('past'),
   agenda: () => tab('agenda'),

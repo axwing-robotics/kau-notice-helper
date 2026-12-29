@@ -61,8 +61,10 @@ async function main() {
     (html().match(/<select /g) || []).length === 2 && (html().match(/data-act="pick:status:/g) || []).length === run('Object.keys(STATES).length') &&
     (html().match(/data-act="pick:kind:/g) || []).length === run('BOARDS.length') && /aria-expanded="true"/.test(html()) && /초기화/.test(html()) && /닫기/.test(html()));
   check('적용 단추에 지금 조건의 건수', /data-act="filterApply"[^>]*>15건 보기/.test(html()) && run('applyText()') === '15건 보기');
-  act('pick:status:rolling');
-  check('조건을 누르면 건수만 바뀐다', run('applyText()') === '1건 보기' && run('filterDraft.status') === 'rolling' && ids() === latest);
+  act('pick:status:upcoming');
+  check('조건을 누르면 건수만 바뀐다', run('applyText()') === '1건 보기' && run('filterDraft.status') === 'upcoming' && ids() === latest);
+  act('pick:status:open');
+  check('마감일 없이 상시로 받는 공지도 신청 중에 든다', run('applyText()') === '10건 보기' && run('queryIndex(filterDraft).map(j => docAt(j).id)').includes('roll'), run('applyText()'));
   act('pick:status:all');
   change('status', 'open');
   change('kind', '학사공지');

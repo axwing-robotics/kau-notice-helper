@@ -70,16 +70,18 @@ const menus = () => (KauLab.getData().menus || []).filter(m => /학과$|학부$|
 /** 공지마다 지금 신청할 수 있는지, 언제 열리는지. 기준 시각 뒤에 올라온 공지는 뺀다 */
 function index({ date, hm }) {
   KauLab.setAsof(date, hm);
-  const records = [];
-  for (const d of KauLab.getData().corpus.docs) {
+  const records = [],
+    docs = KauLab.getData().corpus.docs;
+  for (const d of docs) {
     if (d.date > date) continue;
     const st = KauAgent.statusAt(d, date, hm);
     const p = st.period || {};
     let state = st.state;
-    if (state === 'open' && p.start === date && p.start_time && p.start_time > hm) state = 'upcoming';
+    // 답의 목록과 같은 잣대로 센다: 올라온 지 1년 안이고, 같은 일을 다시 알린 새 글이 없을 때만 상시 접수로 본다
+    if (state === 'rolling' && (!KauAgent.isOpenNow(st, d, date) || KauReader.renewedLater(d, docs, date))) state = 'info';
     if (state === 'event') state = (p.end || p.start || d.date) < date ? 'ended' : 'info';
     if (state === 'result' && !RESULT.test(d.title)) state = 'info';
-    if (!['open', 'upcoming', 'result', 'closed', 'ended'].includes(state)) state = 'info';
+    if (!['open', 'rolling', 'upcoming', 'result', 'closed', 'ended'].includes(state)) state = 'info';
     const periods = (d.per || [])
       .filter(t => t.start && t.end && /수강|신청|접수|납부|제출|모집|선발|등록/.test(t.label || ''))
       .map(t => [t.label, t.start, t.end, t.start_time, t.end_time]);
@@ -100,6 +102,7 @@ function index({ date, hm }) {
       d.ocr || d.ir ? 1 : 0,
       d.hb ? 1 : 0,
       p.slip,
+      KauAgent.isOpenNow(st, d, date) ? KauAgent.postKey(d, st) : '',
     ]);
   }
   return { records };

@@ -136,6 +136,17 @@
   /* 제목 낱말. "수강안내", "모집공고"처럼 뒤에 붙은 안내·공고는 뗀다 */
   const tokensOf = s => String(s || '').toLowerCase().replace(/[^가-힣a-z0-9]+/g, ' ').split(' ').filter(Boolean).map(w => (w.length >= 4 ? w.replace(/(?:안내문|안내|공고|공지|알림)$/, '') : w) || w);
 
+  /* 제목을 괄호 밖(outer)과 안(inner)으로 나눈다. 맨 앞의 부서 말머리는 버린다 */
+  function titleParts(title) {
+    const ct = cleanTitle(title), inner = [];
+    const outer = ct.replace(/\(([^()]*)\)|\[([^\[\]]*)\]|【([^】]*)】/g, (m, a, b, c, at) => { const x = a || b || c || ''; if (!(at <= 1 && R_DEPT_TAG.test(x.trim()))) inner.push(x); return ' '; });
+    return { ct, outer, inner };
+  }
+  const keepTok = w => w.length >= 2 && !TITLE_STOP.has(w) && !R_YEARISH.test(w);
+  const joinTopic = words => words.join('').replace(/kau|한국항공대학교|한국항공대|항공대/g, '');
+  /* 같은 일을 알리는 글끼리 같은 열쇠. 해, 학기, 대상, '안내' 같은 말은 뺀다. 한글과 영문을 붙여 쓴 낱말('대학MT')은 나눠 본다 */
+  const topicKeyOf = title => joinTopic([...new Set(tokensOf(titleParts(title).outer).flatMap(w => w.split(/(?<=[가-힣])(?=[a-z])|(?<=[a-z])(?=[가-힣])/)))].filter(w => keepTok(w) && !R_AUDIENCE_TOK.test(w) && !R_UPDATE_TOK.test(w)));
+
   function corpusInfo(env) {
     const docs = env.agent.docs;
     let info = CORPUS.get(docs);
@@ -146,17 +157,14 @@
     for (const d of docs) {
       if (!d || !d.id || !d.date || d.kind === 'menu') continue;
       N++;
-      const ct = cleanTitle(d.title);
-      const inner = [];
-      const outer = ct.replace(/\(([^()]*)\)|\[([^\[\]]*)\]|【([^】]*)】/g, (m, a, b, c, at) => { const x = a || b || c || ''; if (!(at <= 1 && R_DEPT_TAG.test(x.trim()))) inner.push(x); return ' '; });
+      const { ct, outer, inner } = titleParts(d.title);
       const fAll = flat(ct);
       tAll.set(d.id, fAll);
       tMain.set(d.id, flat(outer));
-      const keep = w => w.length >= 2 && !TITLE_STOP.has(w) && !R_YEARISH.test(w);
       const toks = [];
       const seen = new Set();
-      for (const w of tokensOf(outer)) { if (!vocabDf.has(w) || !seen.has('v' + w)) { vocabDf.set(w, (vocabDf.get(w) || 0) + 1); seen.add('v' + w); } if (keep(w) && !seen.has(w)) { seen.add(w); toks.push([w, R_AUDIENCE_TOK.test(w) ? 0.15 : R_UPDATE_TOK.test(w) ? 0.3 : 1]); } }
-      for (const w of tokensOf(inner.join(' '))) { if (!seen.has('v' + w)) { vocabDf.set(w, (vocabDf.get(w) || 0) + 1); seen.add('v' + w); } if (keep(w) && !seen.has(w)) { seen.add(w); toks.push([w, 0.15]); } }
+      for (const w of tokensOf(outer)) { if (!vocabDf.has(w) || !seen.has('v' + w)) { vocabDf.set(w, (vocabDf.get(w) || 0) + 1); seen.add('v' + w); } if (keepTok(w) && !seen.has(w)) { seen.add(w); toks.push([w, R_AUDIENCE_TOK.test(w) ? 0.15 : R_UPDATE_TOK.test(w) ? 0.3 : 1]); } }
+      for (const w of tokensOf(inner.join(' '))) { if (!seen.has('v' + w)) { vocabDf.set(w, (vocabDf.get(w) || 0) + 1); seen.add('v' + w); } if (keepTok(w) && !seen.has(w)) { seen.add(w); toks.push([w, 0.15]); } }
       tToks.set(d.id, toks);
       tLit.set(d.id, [...new Set(tokensOf(outer + ' ' + inner.join(' ')).filter(w => w.length >= 2 && !R_YEARISH.test(w)).map(flat).filter(Boolean))]);
       for (const [w] of toks) tokDf.set(w, (tokDf.get(w) || 0) + 1);
@@ -178,7 +186,7 @@
         return v;
       },
       topicMap: null,
-      topicKey(d) { return (tToks.get(d.id) || []).filter(x => x[1] >= 1).map(x => x[0]).join('').replace(/kau|한국항공대학교|한국항공대|항공대/g, ''); },
+      topicKey(d) { return joinTopic((tToks.get(d.id) || []).filter(x => x[1] >= 1).map(x => x[0])); },
       sameTopic(d, min) {
         if (!this.topicMap) { this.topicMap = new Map(); for (const x of docs) { if (!x || !x.id || !x.date || x.kind === 'menu') continue; const k = this.topicKey(x); if (k.length < 3) continue; let L = this.topicMap.get(k); if (!L) this.topicMap.set(k, L = []); L.push(x); } }
         const k = this.topicKey(d);
@@ -801,6 +809,10 @@
     return top;
   }
 
+  // 제목에 적힌 학기의 차례(1학기, 하계, 2학기, 동계). 학기가 없으면 0
+  const termNoOf = (env, d) => { const y = env.info.ys.get(d.id) || {}; return y.y && y.sem ? y.y * 10 + '1S2W'.indexOf(y.sem) : 0; };
+  // 앞의 글이 뒤의 글보다 새 학기의 글인가. 학기를 적지 않은 글은 열 달 넘게 새 글일 때만
+  const laterTerm = (env, a, b) => { const x = termNoOf(env, a), y = termNoOf(env, b); return x && y ? x > y : dnumOf(a.date) - dnumOf(b.date) >= 300; };
   function pickPrimary(env, an, res, raw, only) {
     let stage1 = [];
     if (only && only.length) { for (const d of only) stage1.push(scoreTitle(env, an, d, 0)); }
@@ -874,7 +886,9 @@
     // 회차를 짚은 질문('국가장학금 2차 신청'): 그 회차의 글을 다른 회차의 글로 바꾸지 않는다. 더 뒤 학기의 앞 회차 글로 바꾸는 것(지난 학기 2차 → 새 학기 1차)만 지금의 일이라 두고, 물은 회차는 아직이라고 알린다
     const askR = (only && only.length) ? [] : an.rounds;
     const gapTo = x => (top.s - (top.rb || 0)) - (x.s - (x.rb || 0));
-    const termNo = d => { const y = env.info.ys.get(d.id) || {}; return y.y && y.sem ? y.y * 10 + '1S2W'.indexOf(y.sem) : 0; };
+    // 고른 글의 제목에 든 물은 낱말이 그 글의 제목에도 들었는가. 맞은 낱말 수만 같고 다른 낱말이 맞은 글('사이버 강의' ↔ '강의평가')로는 바꾸지 않는다
+    const sameHit = x => top.per.every((v, i) => v < 0.8 || x.per[i] > 0.5);
+    const termNo = d => termNoOf(env, d);
     const fitsRound = x => {
       if (!askR.length) return true;
       const a = roundsOf(top.d.title), b = roundsOf(x.d.title);
@@ -894,7 +908,7 @@
       const bagOf = d => (env.info.tLit.get(d.id) || []).filter(w => !R_SEASON_TOK.test(w) && !R_NOTE_TOK.test(w)).slice().sort();
       const kin = x => !an.ys.sem && !laterStep(x.d) && ((skFree(top.d).length >= 6 && skFree(x.d) === skFree(top.d)) || (bagOf(top.d).length >= 3 && bagOf(x.d).join(' ') === bagOf(top.d).join(' ')));
       const newer = scored.filter(x => {
-        if (x === top || installment(env, an, x.d) || !(x.d.date > top.d.date) || x.titleHit < 1 || x.titleHit < top.titleHit || x.titleShare < top.titleShare - 0.05 || x.lit < top.lit) return false;
+        if (x === top || installment(env, an, x.d) || !(x.d.date > top.d.date) || x.titleHit < 1 || x.titleHit < top.titleHit || x.titleShare < top.titleShare - 0.05 || x.lit < top.lit || !sameHit(x)) return false;
         if (an.ys.sem && (env.info.ys.get(x.d.id) || {}).sem !== an.ys.sem) return false;
         const gap = dnumOf(x.d.date) - dnumOf(top.d.date);
         const same = (!!sk && sk.length >= 6 && env.KS.seriesKey(x.d.title || '') === sk) || (env.info.topicKey(top.d).length >= 3 && env.info.topicKey(x.d) === env.info.topicKey(top.d) && !laterStep(x.d)) || kin(x);
@@ -928,7 +942,7 @@
     }
     // 신청이나 기간을 묻는 질문: 제목이 같은 만큼 맞는 글 가운데 지금 받고 있거나 곧 받을 글이 이미 끝난 글보다 먼저다
     if (!(only && only.length) && !settled && (an.applyQ || an.statusQ || an.facets.some(f => f.key === 'when')) && top.st && top.st.state === 'closed' && !R_RESULT_Q.test(env.rawQ)) {
-      const live = scored.filter(x => x !== top && !installment(env, an, x.d) && x.st && (x.st.state === 'open' || x.st.state === 'upcoming') && x.titleHit >= top.titleHit && x.titleShare >= top.titleShare - 0.05 && x.lit >= top.lit && gapTo(x) <= 0.1 && fitsRound(x))[0];
+      const live = scored.filter(x => x !== top && !installment(env, an, x.d) && x.st && (x.st.state === 'open' || x.st.state === 'upcoming') && x.titleHit >= top.titleHit && x.titleShare >= top.titleShare - 0.05 && x.lit >= top.lit && sameHit(x) && gapTo(x) <= 0.1 && fitsRound(x))[0];
       if (live) top = live;
     }
     // 질문이 교내·교외를 짚었을 때: 제목이 같은 만큼 맞는 글 가운데 그 범위의 글이 먼저다
@@ -2858,8 +2872,16 @@
     let st = null;
     try { st = env.A.statusAt(d, env.today, env.hm); } catch (_) { st = null; }
     if (!st || !(st.state === 'rolling' || st.state === 'noend')) return false;
-    for (const x of env.info.sameTopic(d)) if (x.id !== d.id && x.date > d.date && x.date <= env.today && dnumOf(x.date) - dnumOf(d.date) >= 60) return true;
-    return false;
+    return renewedLater(d, env.agent.docs, env.today);
+  }
+  /* 글 x가 옛 글 d를 두 달 넘게 지나 다시 알린 글인가 */
+  const renews = (x, d, today) => x.id !== d.id && x.date > d.date && x.date <= today && dnumOf(x.date) - dnumOf(d.date) >= 60;
+  /* 답의 목록과 화면이 '신청 중'을 셀 때 함께 쓴다. 같은 일을 다시 알린 새 글이 있으면 상시 접수라고 적힌 옛 글은 뺀다 */
+  const topicKeys = new WeakMap();
+  const topicKeyOfDoc = d => { let k = topicKeys.get(d); if (k == null) topicKeys.set(d, k = topicKeyOf(d.title)); return k; };
+  function renewedLater(d, docs, today) {
+    const key = topicKeyOfDoc(d);
+    return key.length >= 6 && docs.some(x => renews(x, d, today) && topicKeyOfDoc(x) === key);
   }
 
   /* 방학 이름, 활동 갈래, 무엇이 있는지 묻는 말만 남는 질문인가. 다른 이름말(생활관, 집중근로, 영어회화)이 있으면 그 공지를 찾는 질문이다 */
@@ -2921,18 +2943,17 @@
     let only = env.pin && env.agent.byId.get(env.pin) ? [env.agent.byId.get(env.pin)] : null;
     if (only) { /* 부른 쪽이 읽을 공지를 정했다 */ }
     else if (raw && an.P.time === 'open' && an.statusQ && (raw.kind === 'list' || raw.kind === 'list0' || raw.noOpen)) {
-      let rawL = raw;
       env.scopeOnly = (an.P && an.P.scope) || '';
-      // 엔진이 앞의 몇 건만 돌려줬으면 남김없이 다시 받는다(하나라도 빠지면 틀린 답이다)
-      if (raw.kind === 'list' && raw.more > 0) { try { const r2 = await env.agent.askLazy(env.normQ, { today: env.today, hm: env.hm, listMax: LIST_MAX * 2 }); if (r2 && r2.kind === 'list' && Array.isArray(r2.cards)) rawL = r2; } catch (_) { rawL = raw; } }
-      const all = ((rawL.kind === 'list' && Array.isArray(rawL.cards)) ? rawL.cards : []).map(c => env.agent.byId.get(c && c.id)).filter(Boolean);
-      const docs = all.filter(d => !stale(env, d) && scopeFits(env, env.scopeOnly, d) && !sideNotice(env, an, d));
+      // 엔진이 거른 공지를 남김없이 살핀다. 카드로 받은 앞의 몇 건만 보면 모두 몇 건인지 틀리게 말한다
+      const fit = (raw.kind === 'list' ? raw.ids || [] : []).map(id => env.agent.byId.get(id)).filter(d => d && !stale(env, d) && scopeFits(env, env.scopeOnly, d) && !sideNotice(env, an, d));
+      const docs = fit.slice(0, (raw.intent && raw.intent.limit) || fit.length), left = fit.length - docs.length;                 // '세 건만 알려줘'라고 했으면 그만큼만 보인다
       for (const d of literalOpen(env, an)) if (!docs.some(x => x.id === d.id) && !sideNotice(env, an, d)) docs.push(d);
       const seenAt = env.skip ? docs.findIndex(d => d.id === env.skip) : -1;
       if (seenAt >= 0) { docs.splice(seenAt, 1); env.butSeen = '방금 본 공지 말고 '; }                              // '이거 말고 다른 장학금'에서 읽고 있던 공지는 뺀다
-      // 질문이 짚은 이름(대학, 프로그램 등)이 제목에 든 글이 목록 밖에 따로 있으면 목록 대신 그 글 하나로 답한다
+      // 질문이 짚은 이름(대학, 프로그램 등)이 제목에 든 글이 목록 밖에 따로 있으면 목록 대신 그 글 하나로 답한다. 게시판 이름만 말한 질문에는 짚은 이름이 없다
+      const topic = String((raw.intent && raw.intent.topic) || an.P.topic || '');
       let named = false;
-      if (docs.length && an.groups.length) {
+      if (docs.length && an.groups.length && topic) {
         const pk0 = pickPrimary(env, an, res, raw, null);
         if (pk0 && !docs.some(d => d.id === pk0.top.d.id)) {
           let bestHit = 0, bestCover = 0;
@@ -2948,11 +2969,11 @@
         const cards = await env.buildCards(docs.slice(0, LIST_MAX), env.normQ);
         if (cards.length >= 2) {
           // '공모전 중 신청 가능한 거'의 '중', '가운데'는 주제 낱말이 아니다
-          const out = composeList(env, an, cards, docs.length + (rawL.more || 0), String((raw.intent && raw.intent.topic) || an.P.topic || '').replace(/\s+(?:중에서|중에|중|가운데서|가운데)\s*$/, ''));
+          const out = composeList(env, an, cards, docs.length + left, topic.replace(/\s+(?:중에서|중에|중|가운데서|가운데)\s*$/, ''));
           return Object.assign({}, res, { kind: 'found', answer: joinParts(out.parts), answerParts: out.parts, sourceIds: out.ids, cards, near: [], reader: Object.assign({ mode: 'list' }, dbg || {}) });
         }
       } else if (docs.length === 1) only = docs;
-      else env.listZero = { topic: topicName(String((raw.intent && raw.intent.topic) || an.P.topic || '').replace(/(?:\s*(?:신청|접수|지원|참가|참여|등록|제출|모집)?\s*(?:돼|되나요?|되니|되는지|됩니까|가능해|가능한가요?|가능한지|가능|할\s*수\s*있[가-힣]*|해도\s*돼|받아|받나요?|하나요?|해요?|중이야|중인가요?|중|가운데서|가운데))+\s*$/, '')) };
+      else env.listZero = { topic: topicName(topic.replace(/(?:\s*(?:신청|접수|지원|참가|참여|등록|제출|모집)?\s*(?:돼|되나요?|되니|되는지|됩니까|가능해|가능한가요?|가능한지|가능|할\s*수\s*있[가-힣]*|해도\s*돼|받아|받나요?|하나요?|해요?|중이야|중인가요?|중|가운데서|가운데))+\s*$/, '')) };
     } else if (raw && raw.kind === 'list' && an.P.time && an.P.time !== 'open' && !emptyRange && !an.P.dl && Array.isArray(raw.cards) && raw.cards.length === 1 && !raw.more && an.groups.some(g => g.known && g.said && !g.aux) && an.facets.some(f => !['when', 'result', 'limit'].includes(f.key)) && env.agent.byId.get(raw.cards[0] && raw.cards[0].id)) only = [env.agent.byId.get(raw.cards[0].id)];   // '9월 9일 고양경제포럼 어디서 해'처럼 그날의 일 하나를 짚고 장소나 방법을 물었으면 그 공지를 읽는다
     else if (raw && raw.kind === 'list' && an.P.time && an.P.time !== 'open' && !emptyRange) return keep('목록(다른 시간 조건)');
     // 글이 올라온 때로 좁힌 목록('이번 달에 올라온 장학금 공지', '교무팀에서 지난주에 올린 공지')도 목록이 답이다. 항목(기간, 방법 등)을 함께 물었으면 공지 하나를 읽는다
@@ -2990,11 +3011,12 @@
     if (!env.pin) env.cands = pk.scored.slice(0, 8).map(x => ({ id: x.d.id, titleHit: x.titleHit, cover: x.cover }));   // 거절하거나 물은 줄이 없을 때 다시 볼 후보
     const sole = !only && !env.listZero && !env.oldName && top.titleHit <= 1 ? onlyInBody(env, an, pk.scored) : null;   // 제목이 두 낱말 넘게 맞은 글은 그대로 둔다
     if (sole) top = sole;
-    // 목록 질문에서 접수 중인 공지를 찾지 못해 가까운 글 하나를 곁들일 때도 곁가지 글(○○ 공모전 STAFF 모집)은 고르지 않는다
+    // 목록 질문에서 접수 중인 공지를 찾지 못해 가까운 글 하나를 곁들일 때도 곁가지 글(○○ 공모전 STAFF 모집)은 고르지 않는다. 위에서 새 학기의 글로 바꿔 골랐으면 그 글을 쓴다
     if (env.listZero && !only) {
       const main = pk.scored.filter(x => !sideNotice(env, an, x.d));
       if (!main.length) return keep('곁가지 글뿐');
-      pk.scored = main; top = main[0];
+      pk.scored = main;
+      if (sideNotice(env, an, top.d) || !laterTerm(env, top.d, main[0].d)) top = main[0];
     }
     if (termAsked && !sameTerm(env.info.ys.get(top.d.id), an.ys)) return keep('물은 학기의 공지가 아님');
     // 교내·교외로 좁혀 물었는데 접수 중인 공지가 없을 때 곁들이는 글: 주제가 똑같이 맞는 글 가운데 곧 열릴 글, 없으면 가장 최근에 끝난 글
@@ -4041,6 +4063,6 @@
     return answer(r, [Object.assign(none, { text: none.text + fileSay })].concat(namesOf(guides), await reach(true), src(parts)));
   }
 
-  const api = { asksAbout, asksSchool, answerAbout, roundsOf, stageWords, refine, spanText, wordIn, groundCheck, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, stageSelfRow, markSideTopics, sideTail, targetFacet, prizeRun, prizeText };
+  const api = { asksAbout, asksSchool, answerAbout, roundsOf, stageWords, refine, spanText, wordIn, groundCheck, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, renewedLater, stageSelfRow, markSideTopics, sideTail, targetFacet, prizeRun, prizeText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauReader = api;
 })(typeof self !== 'undefined' ? self : this);
