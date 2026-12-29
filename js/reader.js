@@ -83,25 +83,41 @@
   const TERM_ORD = { '1': 0, 'S': 1, '2': 2, 'W': 3 };
   const termKey = (y, sem) => y * 4 + TERM_ORD[sem];
   const termName = (y, sem) => y + '학년도 ' + (sem === 'S' ? '여름 계절학기' : sem === 'W' ? '겨울 계절학기' : sem + '학기');
-  /* 물은 학기보다 앞선 학기 가운데, 질문의 주제 낱말이 제목에 든 공지가 있는 가장 가까운 학기. 정규학기는 정규학기끼리, 계절학기는 같은 철끼리 본다 */
+  /* 물은 학기보다 앞선 학기 가운데, 질문의 주제 낱말이 제목에 든 공지가 있는 학기. 두 해 안에 같은 학기(1학기는 1학기)의 글이 있으면 그 학기를, 없으면 가장 가까운 학기를 고른다.
+   * 정규학기는 정규학기끼리, 계절학기는 같은 철끼리 본다 */
   function nearestPastTerm(env, an) {
     if (!an.ys || !an.ys.y || !(an.ys.sem in TERM_ORD)) return null;
     const terms = [];
     for (const g of an.groups) if (g.known && g.said && !g.aux) for (const x of g.terms) if (x[1] >= 0.85 && x[0].length >= 2) terms.push(x[0]);
     if (!terms.length) return null;
     const asked = termKey(an.ys.y, an.ys.sem), regular = semType(an.ys.sem) === 'term';
-    let best = null;
+    let best = null, same = null;
     for (const [id, ys] of env.info.ys) {
       if (!ys || !ys.y || !(ys.sem in TERM_ORD)) continue;
       if (regular ? semType(ys.sem) !== 'term' : ys.sem !== an.ys.sem) continue;
-      const k = termKey(ys.y, ys.sem);
-      if (k >= asked || (best && k <= best.k)) continue;
+      const k = termKey(ys.y, ys.sem), twin = ys.sem === an.ys.sem && asked - k <= 8;
+      if (k >= asked || (best && k <= best.k && !(twin && (!same || k > same.k)))) continue;
       const d = env.agent.byId.get(id);
       if (!d || String(d.date) > env.today) continue;
       const t = env.info.tAll.get(id) || '';
-      if (terms.some(w => t.includes(w))) best = { k, y: ys.y, sem: ys.sem };
+      if (!terms.some(w => t.includes(w))) continue;
+      const got = { k, y: ys.y, sem: ys.sem };
+      if (!best || k > best.k) best = got;
+      if (twin && (!same || k > same.k)) same = got;
     }
-    return best;
+    return same || best;
+  }
+  /* 학기 없이 학년도만 단 글('2031학년도 전과 신청 안내')은 그 해의 어느 학기를 물어도 그 글이다. 제목의 낱말이 모두 질문에 있어야 한다 */
+  function wholeYear(env, an, d) {
+    const t = env.info.ys.get(d.id) || {}, tl = (env.info.tLit.get(d.id) || []).filter(w => keepTok(w) && !R_AUDIENCE_TOK.test(w));
+    return !!an.ys.y && t.y === an.ys.y && !t.sem && !t.tm && tl.length > 0 && tl.every(w => an.qFlat.includes(w));
+  }
+  const inAskedTerm = (env, an, d) => sameTerm(env.info.ys.get(d.id), an.ys) || wholeYear(env, an, d);
+  /* '2031학년도 장학금 뭐 있어?'의 목록에 둘 글인가. 해만 같고 물은 일('장학금')은 제목에도 게시판 이름에도 없는 글과, 다른 해의 글은 뺀다 */
+  function yearFits(env, an, d) {
+    const t = env.info.ys.get(d.id) || {}, at = (env.info.tAll.get(d.id) || '') + env.flat(d.board || ''), gs = an.groups.filter(g => g.known && g.said && !g.aux);
+    if (t.y && t.y !== an.ys.y && !(t.all || []).includes(an.ys.y)) return false;
+    return !gs.length || gs.some(g => g.terms.some(x => x[1] >= 0.6 && x[0].length >= 2 && at.includes(x[0])));
   }
   /* 질문이 학년도와 학기를 함께 말했을 때, 그 학년도·학기를 제목에 달고 질문의 주제 낱말이 제목에 든 공지가 이미 올라와 있는지 */
   function postedForAskedTerm(env, an) {
@@ -109,15 +125,148 @@
     const terms = [];
     for (const g of an.groups) if (g.known && g.said && !g.aux) for (const x of g.terms) if (x[1] >= 0.85 && x[0].length >= 2) terms.push(x[0]);
     if (!terms.length) return false;
-    for (const [id, ys] of env.info.ys) {
-      if (!sameTerm(ys, an.ys)) continue;
+    for (const id of env.info.ys.keys()) {
       const d = env.agent.byId.get(id);
-      if (!d || String(d.date) > env.today) continue;
+      if (!d || !inAskedTerm(env, an, d) || String(d.date) > env.today) continue;
       const t = env.info.tAll.get(id) || '';
       if (terms.some(w => t.includes(w))) return true;
     }
     return false;
   }
+
+  // ───────── 다음 학기의 글이 아직 없을 때 ─────────
+  /* 학기가 끝나는 때. 이날이 지났으면 그 학기의 글은 지난 글이다. 겨울은 이듬해 2월까지다 */
+  const TERM_END = { '1': '06-25', 'S': '08-25', '2': '12-20', 'W': '02-25' };
+  const termEnds = (y, sem) => (sem === 'W' ? y + 1 : y) + '-' + TERM_END[sem];
+  /* 오늘 뒤로 처음 끝나는 그 학기의 학년도. 1학기가 지난 뒤에 1학기를 물으면 다음 해 1학기다 */
+  const comingYear = (sem, today) => { let y = +today.slice(0, 4) - 1; while (termEnds(y, sem) < today) y++; return y; };
+  /* 글이 말하는 학기. 제목에 해가 없으면 올라온 날로 채운다. 1~2월에 올라온 겨울 글은 앞 학년도의 겨울이다 */
+  function termOfDoc(env, d) {
+    const t = env.info.ys.get(d.id) || {}, y0 = +d.date.slice(0, 4), m = +d.date.slice(5, 7);
+    let y = t.y, sem = t.sem;
+    if (!sem && t.tm) { y = +t.tm.slice(0, 4); sem = t.tm.slice(5); }
+    if (!(sem in TERM_ORD)) return null;
+    if (!y) y = sem === '1' ? (m >= 11 ? y0 + 1 : y0) : sem === '2' ? (m <= 2 ? y0 - 1 : y0) : sem === 'W' ? (m <= 3 ? y0 - 1 : y0) : y0;
+    else if (sem === 'W' && y === y0 && m <= 2) y -= 1;
+    return { y, sem };
+  }
+  /* 해마다 다시 올라오는 글의 이름. 제목에서 괄호에 든 말, 학년도와 학기, 차수, '안내' 같은 끝말을 뗀다 */
+  const R_NAME_TAIL = /\s*(?:및\s*)?(?:관련\s*)?(?:재?안내문?|공고문?|공지(?:사항)?|알림|(?:선발|모집|최종|신청)?\s*결과(?:\s*발표)?|합격자(?:\s*발표)?|(?:대상자\s*)?명단)\s*$/;
+  function noticeName(title) {
+    let s = cleanTitle(title).replace(/\((?:[^()]|\([^()]*\))*\)|\[[^\[\]]*\]|【[^】]*】/g, ' ')
+      .replace(/(?:20\d{2}|(?<!\d)\d{2}(?=\s*[-‐.]\s*[12]\s*학기))\s*(?:학년도|년도|년)?\s*[-‐.]?\s*(?:제?\s*[12]\s*학기)?/g, ' ')
+      .replace(/(?:^|\s)제?\s*[12]\s*학기(?=\s|$)/g, ' ').replace(/(?:^|\s)제?\s*\d+\s*(?:차|회차|회|기)(?=\s|$)/g, ' ')
+      .replace(/[^가-힣A-Za-z0-9\s/·&,.+()'’‘"“”:-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    for (let i = 0; i < 3; i++) s = s.replace(R_NAME_TAIL, '').trim();
+    return s.replace(/^[\s,.·:/-]+|[\s,.·:/-]+$/g, '');
+  }
+  const R_SEASON_NAME = /(?:하계|동계|여름|겨울)\s*(?:방학|계절\s*(?:학기|수업)|학기)?/;
+  /* 학기를 부르는 이름. 계절은 글이 쓴 말(하계방학, 여름 계절학기)을 따른다 */
+  const termText = (t, name) => t.y + '학년도 ' + (semType(t.sem) === 'term' ? t.sem + '학기' : (R_SEASON_NAME.exec(name) || [t.sem === 'S' ? '여름' : '겨울'])[0]);
+  const termTitle = (t, name) => (semType(t.sem) === 'break' && R_SEASON_NAME.test(name) ? t.y + '학년도 ' : termText(t, name) + ' ') + name;
+  /* 지난 일을 물은 말('언제였어', '작년 1학기'). 앞으로 언제인지 물은 것이 아니다 */
+  const R_PAST_ASK = /지난(?!\s*(?:거|건|것))|저번|작년|재작년|전년|예전|옛날|당시|그때|였(?:어|나|지|던|는|을|습|고|다)|이었|했었|됐었|언제\s*(?:했|됐|끝났|올라왔|올렸|나왔)/;
+  /* 신청이나 때를 물었고 지난 때를 짚지 않았는가 */
+  const R_IN_NOTICE = /(?:안내문?|공지|공고문?|게시글)\s*(?:에서|에\s*(?:보면|따르면|적힌|나온|쓰인)|에는)|(?:라고|다고|으로|로)\s*(?:돼|되어|적혀|나와|쓰여)\s*있/;      // 그 글에 무엇이 적혔는지 물은 말
+  const asksAhead = (env, an) => (an.applyQ || an.statusQ || an.facets.some(f => f.key === 'when')) && !R_PAST_ASK.test(env.rawQ) && !R_IN_NOTICE.test(env.rawQ);
+  const lastDayOf = (d, st) => { const p = st && st.period, e = (p && (p.end || p.start)) || ''; return e > d.date ? e : d.date; };
+  /* 고른 글은 지난 학기의 글인데 앞으로의 신청이나 때를 물었으면, 다음에 올 학기를 돌려준다. 그 학기의 글이 이미 있거나 고른 글이 아직 지금의 일이면 null */
+  function comingTerm(env, an, d, over) {
+    if (env.pin || env.pinAt || env.markRef || env.roundRef || env.oldName) return null;
+    const ask = env.termAsk || an.ys, own = ask.y && ask.sem in TERM_ORD && termEnds(ask.y, ask.sem) >= env.today ? termOfDoc(env, d) : null;      // '2031학년도 1학기'처럼 해까지 말했다
+    if (own && own.sem === ask.sem && own.y < ask.y) return noticeName(d.title).length < 2 ? null : { next: { y: ask.y, sem: ask.sem }, past: own };
+    if (!asksAhead(env, an) || an.ys.y || an.ys.ym.length) return null;
+    const got = pastTurn(env, an, d);
+    if (!got || an.ys.sem) return got;
+    // 학기를 말하지 않았으면 신청이 끝났다고 답한 글만 본다. 학기마다 올라오는 글이면 바로 다음 차례는 다른 학기라서 nextTurn이 알린다
+    if (!over) return null;
+    const list = turnsAhead(env, an, d), again = env.info.sameTopic(d, 3).some(x => { const t = x.date < d.date && !isLater(x.title) ? termOfDoc(env, x) : null; return !!t && t.y < got.past.y; });      // 앞선 해에도 올라온 글이라야 또 올라올 글로 본다
+    return again && (!list.length || list[0].t.sem === got.past.sem) && (list.some(v => v.t.sem !== got.past.sem) || !otherTerm(env, an, d, got.past)) ? got : null;
+  }
+  /* 물은 말을 제목에 단 글이 지난 한 해 안에 다른 정규학기에도 올라왔는가. 이름이 조금 달라도 학기마다 하는 일이면 다음 차례를 잘못 짚을 수 있다 */
+  function otherTerm(env, an, d, t) {
+    if (semType(t.sem) !== 'term') return false;
+    const gs = an.groups.filter(g => g.known && g.said && !g.aux).map(g => g.terms.filter(x => x[1] >= 0.85 && x[0].length >= 2).map(x => x[0])).filter(g => g.length);
+    return gs.length > 0 && env.agent.docs.some(x => {
+      if (!x || x.kind === 'menu' || !x.date || x.date > env.today || env.T - dnumOf(x.date) > 400 || isLater(x.title)) return false;
+      const u = termOfDoc(env, x), at = env.info.tAll.get(x.id) || '';
+      return !!u && semType(u.sem) === 'term' && u.sem !== t.sem && gs.every(g => g.some(w => at.includes(w)));
+    });
+  }
+  /* 지난 학기에 끝난 글이면 다음에 올 학기를 돌려준다 */
+  function pastTurn(env, an, d) {
+    let st = null;
+    try { st = env.A.statusAt(d, env.today, env.hm); } catch (_) { st = null; }
+    if (!st || ['open', 'upcoming', 'rolling', 'noend', 'result'].includes(st.state) || /결과|합격|명단/.test(d.title) || (d.per || []).some(p => p && (p.end || p.start || '') >= env.today)) return null;
+    const t = termOfDoc(env, d);
+    if (!t || env.T - dnumOf(d.date) > 1095 || env.T - dnumOf(lastDayOf(d, st)) < 60 || termEnds(t.y, t.sem) >= env.today || (an.ys.sem && an.ys.sem !== t.sem)) return null;      // 학기를 적지 않은 글은 다시 올라오는 글인지 알 수 없다
+    const next = { y: comingYear(t.sem, env.today), sem: t.sem };
+    return newerAlready(env, an, d, next) || noticeName(d.title).length < 2 ? null : { next, past: t };
+  }
+  /* 보던 글이 어느 학기의 무슨 글이고, 다음 학기의 글을 기다리는 지난 글인지 */
+  function turnInfo(env, d) {
+    env.flat = env.flat || makeFlat(env.KS); env.T = env.T || dnumOf(env.today); env.info = env.info || corpusInfo(env);
+    const t = termOfDoc(env, d), name = noticeName(d.title);
+    return t && name.length >= 2 ? { sem: t.sem, name: name.replace(R_SEASON_NAME, ' ').replace(/\s+/g, ' ').trim(), past: !!pastTurn(env, { ys: { ym: [] }, groups: [] }, d) } : null;
+  }
+  /* 고른 글보다 새 글 가운데 다음 학기의 같은 글이 있는가. 이름이 같거나, 물은 말이 제목에 다 든 글이면 같은 글로 본다 */
+  function newerAlready(env, an, d, next) {
+    const key = env.info.topicKey(d), groups = an.groups.filter(g => g.known && g.said && !g.aux).map(g => g.terms.filter(x => x[1] >= 0.85 && x[0].length >= 2).map(x => x[0])).filter(g => g.length);
+    return env.agent.docs.some(x => {
+      if (!x || x.kind === 'menu' || !(x.date > d.date) || x.date > env.today) return false;
+      if (!sameTerm(env.info.ys.get(x.id), next)) return false;
+      const t = env.info.tAll.get(x.id) || '';
+      return (key.length >= 3 && env.info.topicKey(x) === key) || (groups.length > 0 && groups.every(g => g.some(w => t.includes(w))));
+    });
+  }
+  /* '분할납부 4차'처럼 뒤 차수의 글을 골랐으면, 다음 학기에 먼저 올라올 글은 첫 차수다. 같은 학기에 물은 말을 제목에 달고 가장 먼저 올라온 글을 찾는다 */
+  function firstOfTerm(env, an, d, t) {
+    if (!t || an.rounds.length || !roundsOf(d.title).some(r => r > 1)) return null;
+    const groups = an.groups.filter(g => g.known && g.said && !g.aux).map(g => g.terms.filter(x => x[1] >= 0.6 && x[0].length >= 2).map(x => x[0])).filter(g => g.length);
+    return env.agent.docs.filter(x => {
+      if (!x || x.kind === 'menu' || !(x.date < d.date) || x.board !== d.board || x.dept !== d.dept || isLater(x.title) || roundsOf(x.title).some(r => r > 1)) return false;
+      const u = termOfDoc(env, x), at = env.info.tAll.get(x.id) || '';
+      return !!u && u.y === t.y && u.sem === t.sem && groups.length > 0 && groups.every(g => g.some(w => at.includes(w)));
+    }).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0] || null;
+  }
+  /* 아직 안 올라왔다는 말과 지난 글이 올라온 날 */
+  function notYetParts(env, d, t) {
+    const asked = ((env.an && env.an.rounds) || []).filter(r => roundsOf(d.title).includes(r)), name = noticeName(d.title) + (asked.length ? ' ' + asked[0] + '차' : '');
+    return [
+      { tag: '공지 아직 없음', text: termTitle(t.next, name) + ' 공지는 아직 올라오지 않았어요. 아래는 지난 ' + termText(t.past, name) + ' 공지의 내용이에요.' },
+      { tag: '지난 공지 올라온 날', text: env.A.fmt(d.date) },
+    ];
+  }
+  /* 같은 이름으로 학기마다 올라오는 글 가운데, 지난 한 해 안에 올라왔고 다음 차례의 글은 아직인 것을 먼저 올라올 차례대로 */
+  function turnsAhead(env, an, d) {
+    const base = firstOfTerm(env, an, d, termOfDoc(env, d)) || d, first = new Map();                         // 학기마다 처음 올라온 글
+    for (const x of env.info.sameTopic(base, 3)) {
+      const t = termOfDoc(env, x), age = env.T - dnumOf(x.date);
+      if (!t || age < 0 || age > 400 || isLater(x.title) || roundsOf(x.title).some(r => r > 1)) continue;
+      const k = t.y + '-' + t.sem, had = first.get(k);
+      if (!had || x.date < had.x.date) first.set(k, { x, t });
+    }
+    return [...first.values()].filter(v => !first.has(v.t.y + 1 + '-' + v.t.sem) && env.T - dnumOf(v.x.date) < 372 && termEnds(v.t.y, v.t.sem) < env.today).sort((p, q) => String(p.x.date).localeCompare(String(q.x.date)));
+  }
+  /* 학기를 말하지 않고 물어 고른 글의 신청이 끝났을 때, 다음 차례의 글이 아직 안 올라왔으면 알려 준다 */
+  function nextTurn(env, an, d, over) {
+    if (!over || env.pin || env.pinAt || env.markRef || env.roundRef || env.oldName || env.listZero || !asksAhead(env, an) || an.ys.sem || an.ys.ym.length) return null;
+    let st = null;
+    try { st = env.A.statusAt(d, env.today, env.hm); } catch (_) { st = null; }
+    const own = termOfDoc(env, d), year = an.ys.y || (/(?<![가-힣])내년/.test(env.rawQ) ? +env.today.slice(0, 4) + 1 : 0);      // '내년 기숙사 신청'처럼 해만 말했다
+    if (!st || st.state !== 'closed' || !own || (year && own.y >= year) || (d.per || []).some(p => p && p.role === 'apply' && (p.end || p.start || '') >= env.today)) return null;
+    // 신청하는 때를 물은 말에만 붙인다. '기숙사 퇴사', '계절학기 환불'처럼 다른 일을 물은 말은 제목이나 신청 기간의 이름표에 없는 이름말로 가린다
+    if (an.facets.some(f => !['when', 'how', 'limit'].includes(f.key))) return null;
+    const seen = (env.info.tAll.get(d.id) || '') + (st.period ? env.flat(st.period.label || '') : '');
+    if (an.groups.some(g => g.known && g.said && !g.aux && !g.terms.some(x => x[1] >= 0.6 && seen.includes(x[0])))) return null;
+    const ahead = turnsAhead(env, an, d)[0], next = ahead ? { y: ahead.t.y + 1, sem: ahead.t.sem } : null, step = next ? termKey(next.y, next.sem) - termKey(own.y, own.sem) : 0;
+    if (!next || ahead.x.id === d.id || step < 1 || step > 2 || (year && next.y !== year)) return null;      // 두 학기보다 멀면 그사이에 다른 글이 먼저 올라올 수 있다
+    const name = noticeName(ahead.x.title);
+    if (name.length < 2 || newerAlready(env, an, ahead.x, next)) return null;
+    const text = termTitle(next, name) + ' 공지는 아직 올라오지 않았어요. 지난 ' + termText(ahead.t, name) + ' 공지는 ' + env.A.fmt(ahead.x.date) + '에 올라왔어요.';
+    return year ? { tag: '공지 아직 없음', text: text + ' 아래는 가장 나중에 올라온 ' + termText(own, noticeName(d.title)) + ' 공지의 내용이에요.', target: { label: termTitle(next, name).slice(0, -name.length).trim(), topic: name, past: false } } : { tag: '다음 공지', text };
+  }
+  const isLater = title => R_LATER_STEP.test(cleanTitle(title)) || R_UNDO_STEP.test(cleanTitle(title)) || /결과|합격|명단/.test(title);
 
   // ───────── 말뭉치 정보(제목, 낱말 빈도). 자료가 바뀌면 새로 만든다 ─────────
   const CORPUS = new WeakMap();
@@ -758,6 +907,7 @@
   }
 
   const R_LATER_STEP = /최종|추가|연장|재공고|재모집|재공지|마지막|잔여|미달|미납/;
+  const R_UNDO_STEP = /신청\s*(?:변경|취소|포기|철회)/;                           // 이미 신청한 사람이 고치거나 무르는 일을 알리는 글
   // 제목에서 연도·학기만 바뀐 같은 부서의 글. 새 공지에서 쓰는 항목명이 바뀌어도
   // 옛 공지에 질문과 똑같은 항목명이 있다는 이유만으로 이전 학기로 돌아가지 않는다.
   function earlierEdition(env, an, current, other) {
@@ -923,6 +1073,7 @@
       const newer = scored.filter(x => {
         if (x === top || installment(env, an, x.d) || !(x.d.date > top.d.date) || x.titleHit < 1 || x.titleHit < top.titleHit || x.titleShare < top.titleShare - 0.05 || x.lit < top.lit || !sameHit(x)) return false;
         if (an.ys.sem && (env.info.ys.get(x.d.id) || {}).sem !== an.ys.sem) return false;
+        if (R_UNDO_STEP.test(cleanTitle(x.d.title)) && !R_UNDO_STEP.test(cleanTitle(top.d.title)) && !/변경|취소|포기|철회|바꾸|바꿀|바꿔/.test(env.rawQ)) return false;
         const gap = dnumOf(x.d.date) - dnumOf(top.d.date);
         const same = (!!sk && sk.length >= 6 && env.KS.seriesKey(x.d.title || '') === sk) || (env.info.topicKey(top.d).length >= 3 && env.info.topicKey(x.d) === env.info.topicKey(top.d) && !laterStep(x.d)) || kin(x);
         return gapTo(x) <= (gap >= 90 ? 0.18 : same ? 0.06 : 0) && fitsRound(x);
@@ -955,7 +1106,9 @@
     }
     // 신청이나 기간을 묻는 질문: 제목이 같은 만큼 맞는 글 가운데 지금 받고 있거나 곧 받을 글이 이미 끝난 글보다 먼저다
     if (!(only && only.length) && !settled && (an.applyQ || an.statusQ || an.facets.some(f => f.key === 'when')) && top.st && top.st.state === 'closed' && !R_RESULT_Q.test(env.rawQ)) {
-      const live = scored.filter(x => x !== top && !installment(env, an, x.d) && x.st && (x.st.state === 'open' || x.st.state === 'upcoming') && x.titleHit >= top.titleHit && x.titleShare >= top.titleShare - 0.05 && x.lit >= top.lit && sameHit(x) && gapTo(x) <= 0.1 && fitsRound(x))[0];
+      // '2학기 ○○ 신청'이라고 학기를 말했고 고른 글이 그 학기의 글이면, 학기가 다르거나 다른 일을 알리는 글로 바꾸지 않는다
+      const semOf = d => (env.info.ys.get(d.id) || {}).sem, own = !!an.ys.sem && semOf(top.d) === an.ys.sem, sameSem = x => !own || semOf(x.d) === an.ys.sem || (!semOf(x.d) && env.info.topicKey(x.d) === env.info.topicKey(top.d));
+      const live = scored.filter(x => x !== top && sameSem(x) && !installment(env, an, x.d) && x.st && (x.st.state === 'open' || x.st.state === 'upcoming') && x.titleHit >= top.titleHit && x.titleShare >= top.titleShare - 0.05 && x.lit >= top.lit && sameHit(x) && gapTo(x) <= 0.1 && fitsRound(x))[0];
       if (live) top = live;
     }
     // '○○장학금 △△ 동의 언제까지야?': 고른 글은 끝난 지난 글인데, 더 새 글에 물은 이름의 기간이 따로 적혀 있고 아직 지나지 않았으면 그 글이 답이다
@@ -2813,7 +2966,7 @@
     show.forEach((c, i) => {
       const d = env.agent.byId.get(c.id); if (!d) return;
       const p = c.period;
-      let t = '‘' + c.title + '’ ' + env.A.fmt(d.date, env.today) + ' 게시';
+      let t = '‘' + c.title + '’ ' + env.A.fmtDay(d.date, env.today) + ' 게시';
       if (p && p.text) t += ', ' + (perLabel(p.label) || plainLabel(c, p)) + ' ' + p.text;
       if (c.status && c.status.label && p && p.text) t += ' (' + c.status.label + ')';
       if (env.listFields) {
@@ -2978,11 +3131,12 @@
     // 아직 안 올라온 학기를 물은 경우의 안내는 그대로 둔다. 다만 물은 학년도·학기를 제목에 단 같은 주제의 공지가 이미 있으면(지난 학기를 물은 것) 아래에서 그 공지로 답한다
     const termAsked = !!(res.unpostedTarget && env.via === 'standard' && !env.pin);
     // 물은 학기의 공지가 아직 없으면(앞날의 학기) 같은 갈래의 가장 가까운 지난 학기 공지를 참고로 읽어 준다. 정규학기를 물었는데 계절학기 공지를 끌어오지 않는다
-    let termRef = null;
+    let termRef = null, termAskedYs = null;
     if (termAsked && !postedForAskedTerm(env, an)) {
       if (res.unpostedTarget.past) return res;
       termRef = nearestPastTerm(env, an);
       if (!termRef) return res;
+      termAskedYs = { y: an.ys.y, sem: an.ys.sem };
       an.ys = Object.assign({}, an.ys, { y: termRef.y, sem: termRef.sem, all: [termRef.y], acad: null, half: null, ym: [], mon: null });
     }
     const dbg = env.debug ? { gterms: an.groups.map(g => g.terms.map(t => t[0] + (t[1] === 1 ? '' : ':' + t[1])).join(',')), groups: an.groups.map(g => g.label + ':' + g.w.toFixed(2) + (g.known ? '' : '?') + (g.said ? '' : '~') + (g.aux ? '+' : '')), facets: an.facets.map(f => f.key), statusQ: an.statusQ, words: an.words, via: env.via || '' } : null;
@@ -3002,7 +3156,8 @@
     else if (raw && an.P.time === 'open' && an.statusQ && (raw.kind === 'list' || raw.kind === 'list0' || raw.noOpen)) {
       env.scopeOnly = (an.P && an.P.scope) || '';
       // 엔진이 거른 공지를 남김없이 살핀다. 카드로 받은 앞의 몇 건만 보면 모두 몇 건인지 틀리게 말한다
-      const fit = (raw.kind === 'list' ? raw.ids || [] : []).map(id => env.agent.byId.get(id)).filter(d => d && !stale(env, d) && scopeFits(env, env.scopeOnly, d) && !sideNotice(env, an, d));
+      const fit0 = (raw.kind === 'list' ? raw.ids || [] : []).map(id => env.agent.byId.get(id)).filter(d => d && !stale(env, d) && scopeFits(env, env.scopeOnly, d) && !sideNotice(env, an, d));
+      const inYear = an.ys.y ? fit0.filter(d => yearFits(env, an, d)) : fit0, fit = inYear.length ? inYear : fit0;
       const docs = fit.slice(0, (raw.intent && raw.intent.limit) || fit.length), left = fit.length - docs.length;                 // '세 건만 알려줘'라고 했으면 그만큼만 보인다
       for (const d of literalOpen(env, an)) if (!docs.some(x => x.id === d.id) && !sideNotice(env, an, d)) docs.push(d);
       const seenAt = env.skip ? docs.findIndex(d => d.id === env.skip) : -1;
@@ -3061,7 +3216,11 @@
     }
     // 2) 공지 하나를 골라 읽는다
     if (!an.groups.length && !only) return keep('주제 낱말 없음');
-    const pk = pickPrimary(env, an, res, raw, only);
+    let pk = pickPrimary(env, an, res, raw, only);
+    if (termAsked && !termRef && !only && pk && !inAskedTerm(env, an, pk.top.d) && !res.unpostedTarget.past) {      // 물은 학기의 글이 있기는 해도 물은 일을 다룬 글이 아니면, 그 일을 다룬 지난 학기의 글을 고른다
+      const ref = nearestPastTerm(env, an);
+      if (ref) { termRef = ref; termAskedYs = { y: an.ys.y, sem: an.ys.sem }; an.ys = Object.assign({}, an.ys, { y: ref.y, sem: ref.sem, all: [ref.y], acad: null, half: null, ym: [], mon: null }); pk = pickPrimary(env, an, res, raw, only); }
+    }
     if (dbg) dbg.next = [env.nextOnly, env.nextPart, env.nextWord].map(s => (s ? [...s].join(',') : ''));
     if (!pk) return keep('후보 없음');
     let top = pk.top;
@@ -3075,7 +3234,7 @@
       pk.scored = main;
       if (sideNotice(env, an, top.d) || !laterTerm(env, top.d, main[0].d)) top = main[0];
     }
-    if (termAsked && !sameTerm(env.info.ys.get(top.d.id), an.ys)) return keep('물은 학기의 공지가 아님');
+    if (termAsked && !inAskedTerm(env, an, top.d)) return keep('물은 학기의 공지가 아님');
     // 교내·교외로 좁혀 물었는데 접수 중인 공지가 없을 때 곁들이는 글: 주제가 똑같이 맞는 글 가운데 곧 열릴 글, 없으면 가장 최근에 끝난 글
     // (범위를 짚은 질문은 '교내 공모전'처럼 종류를 묻는 것이라 제목의 다른 낱말 수로 가까움을 따지지 않는다)
     if (env.listZero && env.scopeOnly && !only && top.st && top.st.state === 'closed') {
@@ -3125,9 +3284,10 @@
     const cards = [lead].concat(rest).slice(0, 4);
     env.readInfo = { id: top.d.id, covered: out.covered || [], labeled: out.labeled || [] };
     if (dbg) { dbg.mode = 'single'; dbg.id = top.d.id; }
+    // 물은 학기의 글이 아직 없으면 그 말을 맨 앞에 두고 지난 글을 읽어 준다
     if (termRef) {
-      const ut = res.unpostedTarget;
-      out.parts.unshift({ tag: '공지 아직 없음', text: '한국항공대 공지 게시판에 ‘' + (ut.label + ' ' + (ut.topic || '')).trim() + '’ 공지는 아직 올라오지 않았어요. 아래는 가장 가까운 지난 학기인 ' + termName(termRef.y, termRef.sem) + ' 공지의 내용이에요. 새 학기에는 달라질 수 있어요.' });
+      out.parts = notYetParts(env, top.d, { next: termAskedYs, past: termOfDoc(env, top.d) || termRef }).concat(out.parts);
+      env.termAsk = termAskedYs;
       return Object.assign({}, res, {
         kind: 'near', answer: joinParts(out.parts), answerParts: out.parts, sourceIds: out.ids, cards, near: [],
         allClosedOnly: false, clarifyChoices: undefined, reader: dbg || { mode: 'single', id: top.d.id },
@@ -3142,12 +3302,13 @@
     }
     if (env.roundRef) {
       const rr = env.roundRef, n = rr.ask.join('·') + '차', g = rr.got.join('·') + '차', ys = d => env.info.ys.get(d.id) || {}, tn = d => (ys(d).y && ys(d).sem ? termName(ys(d).y, ys(d).sem) + ' ' : '');
-      let note = (rr.later ? tn(top.d) + n + ' 공지는 아직 올라오지 않았어요. 아래는 먼저 올라온 ' : n + ' 공지는 찾지 못했어요. 아래는 ') + g + ' 공지의 내용이에요.';
+      let note = (rr.later ? tn(top.d) + n + ' 공지는 아직 올라오지 않았어요.' : n + ' 공지는 찾지 못했어요.');
       // 지난 학기의 같은 회차가 언제였는지 함께 알려 준다
       let st0 = null; if (rr.past && rr.later) { try { st0 = env.A.statusAt(rr.past, env.today, env.hm); } catch (_) { st0 = null; } }
       const p0 = st0 && st0.period && st0.period.role === 'apply' && (st0.period.start || st0.period.end) ? st0.period : null;
       const l0 = p0 ? cleanTag(String(p0.label || '')).replace(/^제?\d차\s*/, '') : '';
       if (p0) note += ' 지난 ' + tn(rr.past) + n + '는 ' + (/(?:기간|일정|일시|기한)$/.test(l0) && l0.length <= 20 ? l0 : '신청 기간') + '이 ' + env.A.periodText(p0, env.today) + '이었어요.';
+      note += (rr.later ? ' 아래는 먼저 올라온 ' : ' 아래는 ') + g + ' 공지의 내용이에요.';
       const said = parseBody(top.d, env.info).lines.map(l => String(l).replace(/^[\s\-–—·•※*○●■□]+/, '').trim()).filter(l => l.length >= 8 && l.length <= 170 && !/(?:경우|하며|이며|하여|및|또는|[은는을를의에,])$/.test(l) && roundsOf(l).some(r => rr.ask.includes(r))).slice(0, 2);
       const head = [{ tag: rr.later ? '공지 아직 없음' : '다른 회차', text: note }];
       if (said.length) head.push({ tag: '이 공지에 적힌 ' + n, text: said.join(' / ') });
@@ -3694,7 +3855,7 @@
   /* 고른 공지에 물은 것이 없으면 본문의 항목으로 적힌 공지를 찾아 그 공지를 읽는다. 물은 이름말과 값이 한 항목에 함께 있을 때만 답을 바꾼다 */
   async function fromBody(res, env, plain, out) {
     const an = env.an, kind = String(out && out.kind), mode = out && out.reader && out.reader.mode;
-    if (!an || !env.info || env.markRef || !/^(?:found|near|none)$/.test(kind) || GATE_LIST_MODES.has(mode) || env.via === 'followup' || env.via === 'datelist' || env.via === 'compare' || env.listAsk || an.statusQ || (an.P && an.P.post) || an.payout || an.prizeQ) return out;
+    if (!an || !env.info || env.markRef || env.termAsk || !/^(?:found|near|none)$/.test(kind) || GATE_LIST_MODES.has(mode) || env.via === 'followup' || env.via === 'datelist' || env.via === 'compare' || env.listAsk || an.statusQ || (an.P && an.P.post) || an.payout || an.prizeQ) return out;
     const ask = askedNames(env, an);
     if (!ask.G.length || toldInAnswer(env, ask, out)) return out;
     const hit = itemInBody(env, an, ask, kind !== 'found');
@@ -3705,6 +3866,8 @@
       const cur = env.agent.byId.get((out.sourceIds || [])[0]);
       if (earlierEdition(env, an, cur, hit.d)) return out;
       if (cur && cur.id !== hit.d.id && saysTitle(env, cur) && !saysTitle(env, hit.d)) return out;
+      const inYear = d => { const t = env.info.ys.get(d.id) || {}; return t.y === an.ys.y || (t.all || []).includes(an.ys.y); };
+      if (cur && an.ys.y && inYear(cur) && !inYear(hit.d)) return out;                          // 물은 해의 글로 답했으면 다른 해의 글로 넘어가지 않는다
     }
     const two = await refineOnce(res, Object.assign({}, plain, { pin: hit.d.id, pinAt: [hit.i, hit.at] }));
     if (!two || two.kind !== 'found' || !env.flat(two.answer).includes(env.flat(hit.text).slice(0, 24))) return out;
@@ -3788,7 +3951,7 @@
   }
   async function fromLine(res, env, plain, out) {
     const an = env.an, kind = String(out && out.kind), mode = out && out.reader && out.reader.mode;
-    if (!an || !env.info || env.markRef || !/^(?:found|near|none)$/.test(kind) || (kind !== 'none' && GATE_LIST_MODES.has(mode)) || env.via === 'followup' || env.via === 'datelist' || env.via === 'compare' || env.listAsk || an.statusQ || (an.P && an.P.post) || an.payout || an.prizeQ) return out;
+    if (!an || !env.info || env.markRef || env.termAsk || !/^(?:found|near|none)$/.test(kind) || (kind !== 'none' && GATE_LIST_MODES.has(mode)) || env.via === 'followup' || env.via === 'datelist' || env.via === 'compare' || env.listAsk || an.statusQ || (an.P && an.P.post) || an.payout || an.prizeQ) return out;
     if (kind === 'none' && out.noneWhy !== 'ground') return out;
     if (out.reader && out.reader.inBody) return out;
     const baseId = kind === 'none' ? env.gateId : (Array.isArray(out.sourceIds) && out.sourceIds[0]);
@@ -4040,7 +4203,46 @@
     const names = topicSay(env, xs, miss);
     return groundCaveat(near, names, '아래는 가장 가까운 공지의 내용이에요.', 'near', miss.map(x => x.say));
   }
-  const refine = async (res, env) => dropDated(await refineAll(res, env));
+  const refine = async (res, env) => {
+    const plain = env && !env.pin ? Object.assign({}, env) : null, out = dropDated(await refineAll(res, env)), told = lookAhead(out, env);
+    const at = !told || !env ? null : told.ahead ? (told.ahead.past ? told.ahead.id : null) : env.termAsk && told.kind === 'near' ? (told.sourceIds || [])[0] : null;
+    const old = at ? env.agent.byId.get(at) : null, first = old ? firstOfTerm(env, env.an, old, termOfDoc(env, old)) : null;
+    if (!first) return told;
+    const e = Object.assign({}, plain, { pin: first.id }), two = await refineOnce(res, e).catch(() => null);
+    return (two && two.kind === 'found' && !two.groundMiss && lookAhead(dropDated(two), Object.assign(e, { pin: null, an: env.an, termAsk: env.termAsk }))) || told;
+  };
+  /* 공지 하나로 답한 결과에, 다음에 올 학기의 글이 아직 없다는 말을 달아 둔다. 답 글에는 saysAhead가 맨 마지막에 붙인다(학과를 떼거나 메뉴를 견주는 앞 단계의 판단이 바뀌지 않게) */
+  function lookAhead(out, env) {
+    if (!out || !env || !env.an || !env.info || env.via === 'followup' || out.kind !== 'found' || out.groundMiss || !(out.reader && out.reader.mode === 'single')) return out;
+    const d = env.agent.byId.get((out.sourceIds || [])[0]);
+    if (!d) return out;
+    try {
+      const over = /마감됐어요|이미 지났어요/.test(((out.answerParts || [])[0] || {}).text || '');            // 신청이 끝났다고 답했다
+      const yet = comingTerm(env, env.an, d, over), name = yet ? noticeName(d.title) : '';
+      // '지금 할 수 있어?'에는 할 수 없다는 말이 먼저다. 해를 말하지 않았고 고른 글이 반년 안에 올라온 것이면 다음 차례는 멀었으므로 그 글의 내용부터 답한다
+      const after = yet && (env.listZero || (!(env.termAsk || env.an.ys).y && env.T - dnumOf(d.date) < 183));
+      const turn = after ? (isLater(d.title) ? null : { tag: '다음 공지', text: termTitle(yet.next, name) + ' 공지는 아직 올라오지 않았어요.' }) : yet ? null : nextTurn(env, env.an, d, over);      // '최종', '추가' 글은 먼저 올라오는 글이 따로 있어 다음 차례를 말하지 않는다
+      if (yet && !after) return Object.assign({}, out, { ahead: { id: d.id, past: yet.past, head: notYetParts(env, d, yet), target: { label: termTitle(yet.next, name).slice(0, -name.length).trim(), topic: name, past: false } } });
+      if (turn) return Object.assign({}, out, { ahead: { id: d.id, turn } });
+    } catch (_) { /* 덧붙이는 말이라 못 만들어도 답은 그대로 둔다 */ }
+    return out;
+  }
+  /* 달아 둔 말을 답에 붙인다. 다음 학기의 글이 아직 없으면 맨 앞에, 다음 차례를 알리는 말은 첫 항목 뒤에 둔다 */
+  function saysAhead(out) {
+    if (!out || !out.ahead) return out;
+    const a = out.ahead, r = Object.assign({}, out);
+    delete r.ahead;
+    if (r.page || r.kind !== 'found' || r.groundMiss || (r.sourceIds || [])[0] !== a.id || !Array.isArray(r.answerParts) || !r.answerParts.length) return r;
+    const parts = r.answerParts.slice();
+    const past = p => p.tag === '확인 필요' && /지난 공지예요/.test(p.text), at = parts.findIndex(past);      // 새 공지가 아직 없다고 알려 주므로 같은 말은 뺀다
+    const over = parts.findIndex(p => /\(마감 · \d+일 지남\)/.test(p.text));                       // 신청이 끝났다고 적은 줄
+    if (a.turn && !a.turn.target && at < 0 && !(over >= 0 && over <= 1)) return r;
+    if (a.turn) parts.splice(a.turn.target ? 0 : at >= 0 ? at : over + 1, 0, { tag: a.turn.tag, text: a.turn.text });
+    r.answerParts = (a.turn ? parts : a.head.concat(parts)).filter(p => !past(p));
+    r.answer = joinParts(r.answerParts);
+    const target = a.turn ? a.turn.target : a.target;
+    return target ? Object.assign(r, { kind: 'near', unpostedTarget: target }) : r;
+  }
   async function refineAll(res, env) {
     if (res && res.kind === 'none' && res.noneWhy === 'scope') return res;      // 엔진이 공지 밖 정보라고 본 질문은 그대로 둔다
     const plain = env && !env.pin ? Object.assign({}, env) : null;
@@ -4310,7 +4512,7 @@
       const how = await read('신청 방법 알려줘');
       return answer(got.r, [{ tag: '확인 안 됨', text: '이 공지에는 첨부파일이 없어요.' }].concat(how && how.has('how') ? how.parts.filter((p, i) => i && /방법|절차|제출처|접수처|서류/.test(p.tag || '')).slice(0, 1) : [], src(got.parts)));
     }
-    if (/(?:언제|며칠|몇\s*일)[^?？]{0,6}(?:올라|올린|올렸|게시|등록된|작성)|게시일|작성일|(?:올라온|올린|게시한|작성한)\s*(?:날|때|시간)/.test(q0) && d.date) return answer(got.r, [opener, { tag: '게시일', text: env.A.fmt(d.date, env.today) + '에 올라온 공지예요.' }].concat(src(got.parts)));
+    if (/(?:언제|며칠|몇\s*일)[^?？]{0,6}(?:올라|올린|올렸|게시|등록된|작성)|게시일|작성일|(?:올라온|올린|게시한|작성한)\s*(?:날|때|시간)/.test(q0) && d.date) return answer(got.r, [opener, { tag: '게시일', text: env.A.fmtDay(d.date, env.today) + '에 올라온 공지예요.' }].concat(src(got.parts)));
     const { r, an, has } = got, prize = p => /^대\s*상/.test(p.tag || '') && /상금|시상|상장|만\s*원/.test(p.text), parts = an.facets.some(f => f.key === 'who') ? got.parts.filter(p => !prize(p)) : got.parts, flat = env.flat || makeFlat(env.KS), parsed = parseBody(d, env.info), full = (d.bl || 0) <= String(d.body || '').length + 80 && !!d.hb;
     const plain = p => p !== parts[0] && p.tag && !/^(?:출처|참고|확인 필요|날짜 확인|그 밖의 내용|공지 아직 없음)$/.test(p.tag), care = parts.filter(p => /^(?:확인 필요|날짜 확인)$/.test(p.tag || ''));
     const items = (re, deep) => { const hit = parsed.items.filter(it => it.label && re.test(cleanTag(it.label).replace(/[(（][^)）]*[)）]/g, '').replace(/[^가-힣A-Za-z0-9]/g, '')) && (it.value || it.end > it.bodyStart)); return hit.filter(it => (deep ? !hit.some(o => o.i > it.i && o.end <= it.end) : !hit.some(o => o.i < it.i && o.end >= it.end))).slice(0, 3).map((it, i, all) => { const l = collapseSpaced(it.label), up = it.parent && all.some(o => o !== it && flat(o.label) === flat(it.label)) ? cleanHeading(it.parent.label) + ' ' : '', dup = up && /([가-힣]{2,4}) $/.exec(up); return partOf((dup && l.startsWith(dup[1]) ? up.slice(0, -dup[1].length - 1) : up) + l, blockText(parsed, it, 420).replace(/^\s*[:：]\s*/, ''), '공지 내용'); }).filter(p => p.text && !prize(p)); };
@@ -4379,6 +4581,6 @@
     return answer(r, [Object.assign(none, { text: none.text + fileSay })].concat(namesOf(guides), await reach(true), src(parts)));
   }
 
-  const api = { asksAbout, asksSchool, answerAbout, roundsOf, stageWords, refine, spanText, wordIn, groundCheck, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, renewedLater, stageSelfRow, markSideTopics, sideTail, targetFacet, prizeRun, prizeText };
+  const api = { asksAbout, asksSchool, answerAbout, roundsOf, stageWords, refine, saysAhead, noticeName, turnInfo, spanText, wordIn, groundCheck, parseBody, blockText, segsOf, pickBlocks, restParts, findHow, findFee, cleanTitle, yearSemOf, classify, tableRun, temporalTerms, FACETS, corpusInfo, renewedLater, stageSelfRow, markSideTopics, sideTail, targetFacet, prizeRun, prizeText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauReader = api;
 })(typeof self !== 'undefined' ? self : this);

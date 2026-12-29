@@ -116,11 +116,11 @@ function heldOf(d, [from, to, name]) {
   return { when: bits.map(t => `<span class="hold">${t}</span>`).join(' · '), left: dueOf(d).left };
 }
 /** 공지 한 줄. 최신순에서는 대표 날짜가 게시일이 아닐 때만 게시일을 덧붙인다 */
-function record(j, scope = '', showPosted = false, tail = '', days) {
+function record(j, scope = '', showPosted = false, tail = '', days, act = 'detail') {
   const d = docAt(j);
   if (!d) return '';
   const { when, left } = days?.[d.id] ? heldOf(d, days[d.id]) : dueOf(d, scope, showPosted);
-  return `<div class="resultItem"><button type="button" class="resultMain" data-act="detail:${j}">${pic(glyphOf(d))}<span><b>${esc(briefOf(d))}</b><small>${when}</small></span>${left}</button>${tail}</div>`;
+  return `<div class="resultItem"><button type="button" class="resultMain" data-act="${act}:${j}">${pic(glyphOf(d))}<span><b>${esc(briefOf(d))}</b><small>${when}</small></span>${left}</button>${tail}</div>`;
 }
 const results = (ids, max, more = 'more', days) =>
   ids
@@ -300,6 +300,7 @@ const aboutView = () =>
     kauPanel ? ' 나누던 대화는 이 탭을 닫을 때까지만 남아요.' : ''
   }</p>` +
   '<p>접수나 제출은 대신하지 않아요.</p>' +
+  `<a class="link" href="../agent/" target="_blank" rel="noopener noreferrer">개발자용 연결 안내${ic('open', 16)}</a>` +
   '<small class="credit">공지·홈페이지 이미지: 한국항공대학교 및 각 부서<br>글꼴: Pretendard · SIL OFL 1.1</small>';
 /* ───────── 찾기 ───────── */
 function queryIndex(fields = currentFilters()) {
@@ -557,44 +558,56 @@ function counselView() {
   );
 }
 
-/* ───────── 두 공지 비교 ───────── */
+/* ───────── 두 공지 비교 ─────────
+ * 빈 칸 두 개로 시작한다. 이름으로 찾거나 저장한 공지에서 고르면 왼쪽부터 차고, 두 칸이 다 차면 고르는 목록을 걷고 항목을 나란히 보인다 */
 const COMPARE_ROWS = ['기간', '일시', '대상', '자격', '방법', '제출처', '서류', '혜택', '장소', '문의'];
-function comparePool() {
-  const now = onePost(archive.filter(j => isLive(docAt(j)))).sort(byActive);
-  return [...new Set([...compare, ...[...saved].reverse(), ...now])].filter(j => docAt(j));
-}
-/** 공지를 보다가 왔으면 그 공지를 왼쪽에 두고, 모자란 칸은 저장한 공지와 신청 중인 공지로 채운다 */
-function pickCompare(first) {
-  compare = [...new Set([first, ...compare])].filter(j => docAt(j)).slice(0, 2);
-  for (const j of comparePool()) if (compare.length < 2 && !compare.includes(j)) compare.push(j);
+/** 고를 공지. 찾는 말이 있으면 찾은 공지를 최신순으로, 없으면 저장한 공지를 나중에 저장한 것부터 */
+function pickList() {
+  const word = pickWord.trim(),
+    ids = (word ? sortFind(filtered(archive, word), 'new') : [...saved].reverse()).filter(j => !compare.includes(j));
+  if (!ids.length)
+    return sub(word ? '이 이름의 공지를 찾지 못했어요. 다른 말로 찾아보세요.' : '저장한 공지가 없어요. 위에서 이름으로 찾아 고르세요.');
+  return `<h3 class="grouphead">${word ? '찾은 공지 ' + ids.length.toLocaleString('ko-KR') + '건' : '저장한 공지'}</h3><div class="bleed">${ids
+    .slice(0, pickLimit)
+    .map(j => record(j, '', !!word, '', undefined, 'put'))
+    .join('')}${ids.length > pickLimit ? btn('moreput', '공지 더 보기' + ic('down', 18, 2.2), 'morelist') : ''}</div>`;
 }
 function compareView() {
   const page = html => `<div class="pad compare">${html}</div>`;
   if (!loaded) return page(loading());
-  if (compare.length < 2)
-    return page(emptyBox('비교할 공지가 모자라요.', '공지를 두 건 이상 저장하면 비교할 수 있어요.', outline('find', '공지 찾기')));
-  const pool = comparePool(),
-    both = compare.map(docAt),
-    got = both.map(d => (d.quote === undefined ? null : digest(d, 14).list));
-  const pick = side => {
-    const d = both[side],
-      { when, left } = dueOf(d);
-    return `<div class="side"><label><select data-select="${side}" aria-label="${side ? '오른쪽' : '왼쪽'} 공지">${pool
-      .map(j => `<option value="${j}"${j === compare[side] ? ' selected' : ''}>${esc(briefOf(docAt(j)))}</option>`)
-      .join(
-        '',
-      )}</select>${ic('down', 18, 2.2)}</label>${btn('detail:' + compare[side], `<b>${esc(briefOf(d))}</b><small>${when}</small>${left}`)}</div>`;
+  const both = compare.map(j => docAt(j));
+  const slot = n => {
+    const d = both[n],
+      name = n ? '두 번째 공지' : '첫 번째 공지';
+    if (!d) return btn('seek', ic('plus', 24, 2) + `<span>${name}</span>`, 'slot', name + ' 고르기');
+    const { when, left } = dueOf(d);
+    return `<div class="side"><div class="top">${pic(glyphOf(d), 34)}${btn('drop:' + n, ic('close', 20, 2), 'ico', name + ' 빼기')}</div>${btn(
+      'detail:' + compare[n],
+      `<b>${esc(briefOf(d))}</b><small>${holdDate(when)}</small>${left}`,
+    )}</div>`;
   };
+  const slots = `<div class="vs">${slot(0)}${slot(1)}</div>`;
+  if (both.some(d => !d))
+    return page(
+      slots +
+        `<form class="lookup pickfind" role="search"><input type="search" enterkeyhint="search" aria-label="비교할 공지 찾기" placeholder="공지 이름이나 부서" value="${esc(
+          pickWord,
+        )}" maxlength="100"><button type="submit" aria-label="공지 찾기" class="ico">${ic('search', 22, 2.2)}</button></form><div id="picklist" aria-live="polite">${pickList()}</div>`,
+    );
+  const got = both.map(d => (d.quote === undefined ? null : digest(d, 14).list));
+  if (got.includes(null)) return page(slots + waiting);
   const cell = (n, k) => {
     const rows = got[n].filter(r => r.k === k);
-    return rows.length ? rows.map(r => rowText(r.v)).join('\n') : '<span class="none">발췌에 없음</span>';
+    return rows.length ? rows.map(r => rowText(r.v)).join('\n') : '<span class="none">원문에서 확인</span>';
   };
-  const table = got.includes(null)
-    ? waiting
-    : COMPARE_ROWS.filter(k => got.some(list => list.some(r => r.k === k)))
+  return page(
+    slots +
+      COMPARE_ROWS.filter(k => got.some(list => list.some(r => r.k === k)))
         .map(k => `<div class="values"><h3>${k}</h3><div><p>${cell(0, k)}</p><p>${cell(1, k)}</p></div></div>`)
-        .join('');
-  return page(`<div class="vs">${pick(0)}${pick(1)}</div>${table}` + sub('저장한 공지와 신청 중인 공지에서 고를 수 있어요.'));
+        .join('') +
+      sub('공지의 일부만 옮긴 글이에요. 전체 내용은 학교 원문에서 확인하세요.') +
+      outline('renew', '다른 공지 비교하기'),
+  );
 }
 
 /* ───────── 공지 하나 ───────── */

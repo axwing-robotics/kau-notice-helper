@@ -16,7 +16,7 @@
 2. 홈페이지 공통 서식의 `</head>` 앞에 아래 한 줄을 넣습니다. `/notice/`는 실제 설치 경로로 바꾸세요. 주소가 `/widget/`으로 시작한다면 `/notice`만 빼면 됩니다.
 
    ```html
-   <script defer src="/notice/widget/loader.js?v=28"></script>
+   <script defer src="/notice/widget/loader.js?v=29"></script>
    ```
 
 3. `/notice/widget/`에서 먼저 시험하고, 다른 깊이의 홈페이지에서도 열어 보세요. 로더는 홈페이지 주소가 아니라 자신의 주소를 기준으로 `loader.css`와 `../chat/`을 찾습니다. 폴더를 파일 탐색기에서 직접 열면 동작하지 않습니다. 배포는 HTTPS, 개발은 로컬 웹 서버를 사용하세요.

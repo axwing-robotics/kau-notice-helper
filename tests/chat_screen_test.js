@@ -96,6 +96,9 @@ async function screen() {
   const seen = [];
   for (const [i, k] of keys.entries()) for (const a of ['detail', 'context', 'prep', 'src', 'files', 'event', 'start', 'end']) { try { const h = await s.open(a + ':' + k); seen.push([a + ' 나쁜 공지 ' + i, h + s.run('head()')]); } catch (e) { /* 그런 화면이 없는 이름은 지나간다 */ } }
   for (const a of ['saved', 'compare', 'agenda', 'find']) { await s.open('home'); seen.push(['목록 ' + a, await s.open(a)]); }
+  await s.open('compare'); for (const k of keys.slice(0, 2)) seen.push(['비교 ' + k, await s.open('put:' + k)]);
+  check('C3 나쁜 공지 둘을 나란히 견준 화면', /class="values"/.test(s.html()) && /&lt;img src=x/.test(s.html()));
+  s.run("pickWord = '\"><img src=x onerror=alert(1)>'"); await s.open('drop:0'); s.run("pickWord = '\"><img src=x onerror=alert(1)>'"); seen.push(['비교할 공지 찾기', s.html()]); await s.open('renew');
   s.run('roomy.matches = true'); // 넓은 화면은 두 칸을 함께 그린다
   for (const a of ['home', 'find', 'detail:' + keys[0], 'src:' + keys[0], 'agenda', 'saved']) { await s.open(a); s.run('render()'); seen.push(['두 칸 ' + a, s.run("$('#studio').innerHTML")]); }
   s.run('roomy.matches = false; render()');

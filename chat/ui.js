@@ -12,6 +12,7 @@ const paths = {
   calendar: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M7 15h2m3 0h2',
   bookmark: 'M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z',
   close: 'm6 6 12 12M18 6 6 18',
+  plus: 'M12 5v14M5 12h14',
   left: 'm15 5-7 7 7 7',
   right: 'm9 5 7 7-7 7',
   up: 'M12 20V4M5 11l7-7 7 7',
@@ -107,8 +108,9 @@ let today = clock().date;
 const md = s => (s ? `${+s.slice(5, 7)}월 ${+s.slice(8, 10)}일` : '');
 const wk = s => '일월화수목금토'[new Date(s + 'T12:00:00Z').getUTCDay()];
 const dots = s => String(s || '').replaceAll('-', '.');
-/* 올해가 아닌 날짜에만 해를 붙인다 */
-const longMD = s => (s ? (s.slice(0, 4) !== today.slice(0, 4) ? s.slice(0, 4) + '년 ' : '') + md(s) : '');
+/* 올해가 아니거나 반년 넘게 떨어진 날짜에는 해를 붙인다. 12월에 보는 '1월 16일'은 다음 달로 읽히기 쉽다 */
+const farOff = s => s.slice(0, 4) !== today.slice(0, 4) || Math.abs(Date.parse(s) - Date.parse(today)) > 183 * 864e5;
+const longMD = s => (s ? (farOff(s) ? s.slice(0, 4) + '년 ' : '') + md(s) : '');
 /* 서버가 남긴 시각(2026-12-24T19:24:13+09:00)을 '12월 24일 19:24'로 */
 const stampText = iso => {
   const t = new Date(iso || '');

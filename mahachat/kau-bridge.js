@@ -1909,7 +1909,7 @@
 
   /* Detects multi-turn deictic / facet continuation vs topic switch (never hijacks queries with a new subject noun or calendar/list browse intent!) */
   function isFollowUpToPreviousTurn(rawQ, prevCard) {
-    return !!mineForm(rawQ, prevCard) || followsPrevious(rawQ, prevCard);
+    return !!turnForm(rawQ, prevCard, {}) || !!mineForm(rawQ, prevCard) || followsPrevious(rawQ, prevCard);
   }
   function followsPrevious(rawQ, prevCard) {
     if (!prevCard || !prevCard.id) return false;
@@ -3412,8 +3412,8 @@
               const evEnd = ep.end;
               const evTimeStr = ep.start_time ? (' ' + ep.start_time + (ep.end_time ? '~' + ep.end_time : '')) : (ep.end_time ? (' ~' + ep.end_time) : '');
               const evRangeTxt = evStart === evEnd
-                ? A.fmt(evStart, today) + evTimeStr
-                : (evStart.slice(0, 4) === evEnd.slice(0, 4) ? A.fmt(evStart, today) + ' ~ ' + A.fmt(evEnd, today) : A.fmt(evStart, today) + ' ~ ' + A.fmt(evEnd, evStart)) + evTimeStr;
+                ? A.fmtDay(evStart, today) + evTimeStr
+                : A.fmtDay(evStart, today) + ' ~ ' + A.fmt(evEnd, evStart) + evTimeStr;
               if (!c.period || (c.period.endISO !== evEnd && c.period.startISO !== evStart)) {
                 const prevPerTxt = c.period && c.period.text ? (' · 신청: ' + c.period.text) : '';
                 c.period = {
@@ -3430,7 +3430,7 @@
               const ap = ent.applyPer;
               if (!c.period || c.period.endISO !== ap.end) {
                 const dLeft = Math.max(0, A.dnum(ap.end) - todayNum);
-                const apStartTxt = ap.start ? A.fmt(ap.start, today) : '';
+                const apStartTxt = ap.start ? A.fmtDay(ap.start, today) : '';
                 const apEndTxt = A.fmt(ap.end, today) + (ap.end_time ? (' ' + ap.end_time) : '');
                 c.period = {
                   startISO: ap.start || null,
@@ -4482,6 +4482,31 @@
     }
     return pairs;
   }
+  /* '내년 1학기', '다음 학기', '돌아오는 2학기'를 공지 제목에 적는 꼴('2031학년도 1학기')로 풀어 쓴다.
+   * 새 학기 공지는 앞 학기의 끝 무렵에 올라온다: 1~2월에는 그해 1학기, 3~8월에는 2학기, 9~12월에는 다음 해 1학기가 다음 학기다.
+   * '이번 학기', '새 학기'는 어느 학기인지 갈리므로 그대로 둔다 */
+  /* '1학기 일정 알려줘'는 학사일정을 물은 말이다 */
+  const R_TERM_DAYS = /^\s*(?:(?:20\d{2}\s*(?:학년도|년도|년)|올해|내년|작년|이번|다음|지난|저번|새|돌아오는|다가오는)\s*)?(?:제?\s*[12]\s*)?학기(?:의)?\s*(?:주요\s*|전체\s*)?일정(?:이|은|을|들)?\s*(?:좀\s*)?(?:(?:알려|보여|정리해|말해)\s*(?:줘|주세요|줄래)[가-힣]*|뭐[가-힣]*|어떻게[가-힣\s]*|어떤[가-힣\s]*|궁금[가-힣]*|언제[가-힣]*)?\s*[?？!.~]*\s*$/;
+  /* 학기 말고는 무엇을 찾는지 말하지 않은 질문에서 떼어 볼 말 */
+  const R_TERM_PLAIN = /(?:내후년|내년|올해|금년|작년|지난해|재작년|다음|돌아오는|다가오는|오는)(?:도|의|에)?|(?:제\s*)?[12]?\s*학기(?:에는|에도|에|의|은|는|엔)?|공지(?:사항)?(?:은|는|이|가|을|를|들)?|게시글(?:은|이|을)?|소식(?:은|이|을)?|(?:올라|나)[가-힣]*|뭐[가-힣]*|무슨|어떤|거|것|게|있[가-힣]*|없[가-힣]*|새로|새|알려|보여|찾아|줘|주세요|줄래|목록|전부|다|좀|신청[가-힣]*|할|수|해야|해|하[가-힣]*|언제[가-힣]*/g;
+  const REL_YEAR = { 내년: 1, 내후년: 2, 올해: 0, 금년: 0, 작년: -1, 지난해: -1, 재작년: -2 };
+  function termForm(q, today) {
+    const s = String(q || '');
+    if (!/학기|방학/.test(s) || !ISO_DATE_RE.test(today || '')) return s;
+    if (R_TERM_DAYS.test(s)) return s.replace(/(?:주요\s*|전체\s*)?일정/, '학사일정');
+    if (/20\d{2}/.test(s) || !s.replace(R_TERM_PLAIN, ' ').replace(/[^가-힣A-Za-z0-9]/g, '')) return s;
+    const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+    const season = function (w) { return /^(?:여름|하계)$/.test(w) ? '여름' : '겨울'; };
+    let out = s.replace(/(?<![가-힣])(내후년|내년|올해|금년|작년|지난해|재작년)(?:도)?(?:의|에)?\s*(?:(?:제\s*)?([12])\s*학기|(여름|겨울|하계|동계)\s*(?=방학|계절\s*학기|학기))/g, function (all, w, n, se) {
+      return y + REL_YEAR[w] + '학년도 ' + (n ? n + '학기' : season(se) + ' ');
+    });
+    if (out !== s) return out;
+    out = s.replace(/(?<![가-힣])(?:다음|돌아오는|다가오는|오는)\s*(?:제\s*)?([12])\s*학기/, function (all, n) {
+      return (n === '1' ? (m <= 2 ? y : y + 1) : m <= 8 ? y : y + 1) + '학년도 ' + n + '학기';
+    });
+    if (out !== s) return out;
+    return s.replace(/(?<![가-힣])(?:다음|돌아오는|다가오는|오는)\s*학기(?!\s*(?:중|마다))/, m <= 2 ? y + '학년도 1학기' : m <= 8 ? y + '학년도 2학기' : y + 1 + '학년도 1학기');
+  }
   function titleSpelling(q, data, today) {
     if (!data || !data.alias || !data.corpus || !Array.isArray(data.corpus.docs) || !/[가-힣]{3}/.test(q)) return q;
     let index = spellingCache.get(data);
@@ -4749,12 +4774,35 @@
   async function ask(queryText, opt) {
     const o = opt || {};
     if (!loadedCtx) await init();
+    const turn = !o.noReader && (o.prevCard || o.prevCards) ? turnForm(queryText, (o.prevCards || [o.prevCard])[0], o) : '';
+    if (turn) {
+      const r = await ask(turn, Object.assign({}, o, { prev: null, prevCard: null, prevCards: null }));
+      return r ? Object.assign(r, { q: queryText.trim() }) : r;
+    }
     const mine = !o.noReader && (o.prevCard || o.prevCards) ? mineForm(queryText, (o.prevCards || [o.prevCard])[0]) : null;
     if (mine) {
       const r = await askWhole(mine.ask, Object.assign({}, o, { mine: mine.can ? mineOf(mine.u) : null }));
       return r ? Object.assign(r, { q: queryText.trim() }) : r;
     }
-    return canAnswer(await askUnit(queryText, opt), queryText, o);
+    const out = await canAnswer(await askUnit(queryText, opt), queryText, o), RD = root.KauReader;
+    return RD && RD.saysAhead ? RD.saysAhead(out) : out;                 // 다음 학기의 글이 아직 없으면 그 말을 먼저 한다
+  }
+  /* 보던 공지에 이어 '언제 올라와?', '이번엔 언제야?', '2학기는 언제야?'처럼 다른 차례를 물은 말이면, 그 공지의 이름을 넣은 새 질문으로 바꾼다 */
+  const R_TURN = /^(?:(?:그럼|그러면|근데|그런데|그래서|혹시)\s+)?(?:(이번|올해|내년|다음|작년|재작년|새)?(?:도)?\s*(?:(?:제\s*)?([12])\s*학기|(여름|겨울|하계|동계)\s*(?:방학|계절\s*학기)?|번|학기|해)?\s*(?:새로운\s*|새\s*)?(?:모집\s*|신청\s*)?(공지|글|안내)?\s*(?:에는|에|엔|은|는|이|가|도)?\s*)언제(?:쯤|\s*쯤)?(?:에)?\s*((?:올라|나[와올오]|뜨|떠|해|하|야|예|에요|이야|인|였|이었|시작|열|모집|신청|받|되|돼)[가-힣\s]*)?[?？!.~]*$/;
+  const R_TURN_BARE = /^(?:(?:그럼|그러면|근데|그런데)\s+)?(?:(이번|올해|내년|다음|작년|재작년)?\s*(?:(?:제\s*)?([12])\s*학기|(여름|겨울|하계|동계)\s*(?:방학|계절\s*학기)))\s*(?:에는|엔|은|는)\s*[?？!.~]*$/;
+  function turnForm(rawQ, prevCard, o) {
+    const RD = root.KauReader, agent = loadedCtx && loadedCtx.agent, d = agent && prevCard && prevCard.id ? agent.byId.get(String(prevCard.id).replace(/^#/, '')) : null;
+    const q = String(rawQ || '').trim(), m = d && RD && RD.turnInfo ? R_TURN.exec(q) || R_TURN_BARE.exec(q) : null;
+    if (!m || (m[3] && /방학/.test(q) && m.length > 4 && !/신청|모집|접수|공지|올라|나[와올오]|받/.test(q))) return '';      // '여름방학은 언제야?'는 학사일정을 물은 말이다
+    const own = RD.turnInfo(readerEnv(q, ISO_DATE_RE.test(o.today || '') ? o.today : currentAsof, HM_RE.test(o.hm || '') ? o.hm : currentHm, {}), d);
+    if (!own) return '';
+    const word = function (sem) { return /^[12]$/.test(sem) ? sem + '학기' : sem === 'S' ? '여름방학' : '겨울방학'; };
+    const sem = m[2] || (m[3] ? (/여름|하계/.test(m[3]) ? 'S' : 'W') : ''), rel = m[1] || '', past = /왔|렸|였|었|했/.test(m[5] || '');
+    const tail = own.name + (/신청|모집|선발|접수/.test(own.name) ? '' : ' 신청') + (past ? ' 언제였어?' : ' 언제야?');
+    if (/작년/.test(rel)) return rel + ' ' + word(sem || own.sem) + ' ' + own.name + ' 언제였어?';
+    if (sem && (sem !== own.sem || rel)) return (rel && !/^(?:새|이번)$/.test(rel) ? rel + ' ' : '') + word(sem) + ' ' + tail;
+    // 다른 때를 짚지 않았으면, 보던 글이 지난 학기의 글이고 앞으로를 물었을 때만 바꾼다
+    return !past && own.past && (rel || sem || /^(?:올라|나[와올오]|뜨|떠)/.test(m[5] || '')) ? word(own.sem) + ' ' + tail : '';
   }
   const mineOf = function (u) { return { names: u.said.concat(u.who), unit: !u.who.length, known: u.known, has: function (t) { return mineIn(u, t); } }; };
   /* 처지를 말하고 되는지 물었으면, 찾은 공지에 적힌 대상과 그 처지가 적힌 줄로 답한다 */
@@ -4766,7 +4814,7 @@
     const title = unitFlat(d.title), named = u.nouns.some(function (w) { return title.includes(w.replace(/(?<=..)(?:할|하는|하려면|하면|해도|해)$/, '')); });
     if (!named || (out.groundMiss || []).some(function (w) { return !near(w); }) || unitElse(u, d, units)) return out;       // 물은 일을 다룬 글이 아니다
     const card = { id: d.id, title: d.title }, r = await askWhole('누가 신청할 수 있어?', Object.assign({}, o, { prev: { id: d.id }, prevCard: card, prevCards: [card], mine: mineOf(u) }));
-    return r && r.kind === 'found' && r.about ? Object.assign(r, { q: queryText.trim(), reader: out.reader }) : out;
+    return r && r.kind === 'found' && r.about ? Object.assign(r, { q: queryText.trim(), reader: out.reader }, out.ahead && { ahead: out.ahead }) : out;
   }
   async function askUnit(queryText, opt) {
     const o = opt || {};
@@ -4803,7 +4851,7 @@
     if (!o.prev && !o.prevCard) {
       if (typeof queryText === 'string') {
         askToday = ISO_DATE_RE.test(o.today || '') ? o.today : currentAsof;      // 해를 안 적은 날짜를 읽을 때 쓴다
-        queryText = titleSpelling(queryText, loadedCtx && loadedCtx.DATA, askToday);
+        queryText = termForm(titleSpelling(queryText, loadedCtx && loadedCtx.DATA, askToday), askToday);
         // 학점 기준과 해당 과정의 신청 자격을 구분한다. 이수 단위를 붙여 쓴 질문도 같은 형태로 읽는다.
         if (/전공|학위|과정/.test(queryText) && !/신청|선발|지원|장학|교류|교환|성적|평점|수강|등록|변경|학점당/.test(queryText)) {
           queryText = queryText.replace(/이수\s*학점/g, '이수 학점').replace(/이수\s*기준/g,'이수 요건')
@@ -4926,7 +4974,7 @@
   const DINING = { menu: '교내식단표', read: '교내 식당 운영시간', place: /식당/, title: /운영|휴무|휴업|미운영/, when: /방학|동계|하계|여름|겨울|연휴|추석|설날|명절|시험|개교기념일|\d\s*월|지난|작년|언제부터|다시/ };
   const STANDING_ASKS = [
     Object.assign({
-      ask: new RegExp(R_DINING + '[^.?!]{0,10}(?:메뉴|식단|반찬|가격|얼마|뭐\\s*(?:야|지|나|먹|있)|뭔|뭘)|식단표|(?:오늘|내일|이번\\s*주)\\s*(?:점심|저녁|아침|급식)?\\s*(?:식단|메뉴)|(?:오늘|내일)\\s*(?:점심|저녁|급식)\\s*(?:은|는)?\\s*(?:뭐|알려|$|[?？])'),
+      ask: new RegExp(R_DINING + '[^.?!]{0,10}(?:메뉴|식단|반찬|가격|얼마|뭐\\s*(?:야|지|나|먹|있)|뭔|뭘)|식단표|(?:기숙사|생활관)\\s*(?:식당|밥)[^.?!]{0,6}(?:메뉴|식단|반찬|뭐\\s*(?:야|지|나|먹))|(?:오늘|내일|이번\\s*주)\\s*(?:점심|저녁|아침|급식)?\\s*(?:식단|메뉴)|(?:오늘|내일)\\s*(?:학교\\s*)?(?:점심|저녁|아침|급식|밥)\\s*(?:은|는)?\\s*(?:뭐|알려|$|[?？])'),
       only: true,
       tail: ['식단', '그날의 식단은 홈페이지 ‘교내식단표’에서 볼 수 있어요.'],
       text: '그날의 식단은 홈페이지 ‘교내식단표’에서 볼 수 있어요.',
@@ -4936,6 +4984,15 @@
       tail: ['식단', '그날의 식단은 홈페이지 ‘교내식단표’에서 볼 수 있어요.'],
       text: '지금 식당 운영 시간을 알린 공지는 없어요. 홈페이지 ‘교내식단표’에서 확인해 주세요.',
     }, DINING),
+    {
+      // 카페, 편의점, 복사실, 은행의 위치와 여닫는 시간은 홈페이지의 표에 있다
+      ask: /^(?!.*(?:알바|아르바이트|채용|모집|공모|대출|캠프|장학|공사|계좌|납부|통장|이벤트|할인|휴점|휴무|휴업|제휴|신청|창업|스터디|20\d{2})).*(?:(?:(?<![가-힣])카페(?!인)|커피\s*(?:숍|점|전문점)|편의점|(?<![가-힣])매점|[Gg][Ss]\s*25|세븐\s*일레븐|복사\s*(?:실|집|점)|(?<![가-힣])(?:우리\s*)?은행|[Aa][Tt][Mm]|블루\s*포트|편의\s*시설)[^.?!]{0,10}(?:몇\s*시|언제까지|언제\s*(?:열|여|닫)|시간|어디|위치|있(?:어|나|니|을까|습니까)|문\s*(?:열|여|닫)|영업|운영|알려|$|[?？])|(?:프린트|프린터|인쇄|복사)(?:는|은|를|을|기)?\s*(?:어디|할\s*(?:수\s*있는\s*)?(?:곳|데)|하는\s*(?:곳|데)))/,
+      menu: '교내 편의시설',
+      place: /카페|커피|편의점|매점|복사|은행/,
+      when: /방학|연휴|추석|설날|\d\s*월|지난|다시/,
+      title: /휴점|휴무|휴업|공사|폐점|(?:운영|영업)\s*(?:시간|안내|중단|변경)/,
+      text: '교내 카페, 편의점, 복사실, 은행의 위치와 운영 시간은 홈페이지 ‘교내 편의시설’에 안내돼 있어요.',
+    },
     {
       ask: /(?:도서관|열람실|학술정보관)[^.?!]{0,8}(?:몇\s*시|(?:이용|운영|개관|개방)\s*시간|언제까지\s*(?:열|여|해|하)|언제\s*(?:열|여|닫)|문\s*(?:열|여|닫))/,
       menu: '학술정보관(도서관)',

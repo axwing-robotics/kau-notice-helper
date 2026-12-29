@@ -22,10 +22,17 @@ const simplify = s =>
     .replace(/(공지|공고)’ 공지(?=는|를|에|의|가)/g, '$1’')
     .replace(/([가-힣])’이에요/g, (m, c) => ((c.charCodeAt(0) - 0xac00) % 28 ? m : c + '’예요'))
     .trim();
+/** '그날의 식단은 홈페이지 ‘교내식단표’에서 볼 수 있어요. https://…'처럼 홈페이지 메뉴를 알려 준 말의 주소. 그 말 아래에 바로 가는 단추를 둔다 */
+const menuUrl = t => String(t).match(/홈페이지 ‘[^’]{2,30}’[^‘]*\s(https?:\/\/\S+)$/)?.[1] || '';
 const compactParts = parts =>
   (parts || [])
     .filter(p => !/(출처|참고 공지)/.test(p.tag || ''))
-    .map(p => ({ ...p, text: simplify(p.text), ...(/링크$|주소$/.test(p.tag || '') ? { urls: String(p.text).match(/https?:\/\/\S+/g) || [] } : {}) }))
+    .map(p => ({
+      ...p,
+      text: simplify(p.text),
+      ...(schoolLink(menuUrl(p.text)) ? { go: menuUrl(p.text) } : {}),
+      ...(/링크$|주소$/.test(p.tag || '') ? { urls: String(p.text).match(/https?:\/\/\S+/g) || [] } : {}),
+    }))
     .filter(p => p.text || p.urls?.length);
 const officePhone = s => s.replace(/\b(0\d{1,2})\s*-\s*(\d{3,4})\s*-\s*(\d{4})\b/g, (_, a, b, c) => a + '-' + b + '-' + c);
 /** 전화번호 하나는 줄 끝에서 갈라지지 않게 묶고, '02-300-0111, 0112'처럼 이어진 두 번호는 되도록 같은 줄에 둔다 */
@@ -260,7 +267,10 @@ const askFirst = d => askables(d).slice(0, 3);
 const toldKinds = (r, d) => {
   const parts = r.parts?.length ? r.parts : splitAnswer(r.answer) || [],
     a = layAnswer(r.q, parts, true, r.quote || r.about ? '' : d.quote, d, r.about);
-  return a.rows.slice(0, a.show).map(x => x.k);
+  return a.rows
+    .slice(0, a.show)
+    .map(x => x.k)
+    .concat(a.ahead ? ['기간', '일시'] : []); // 아직 없는 공지의 때를 물었으면 지난 공지의 다른 날짜는 권하지 않는다
 };
 /** 이어서 물을 만한 것. 이 대화에서 이미 답한 항목은 다시 권하지 않는다 */
 function nextAsks(r, max) {
@@ -360,9 +370,27 @@ const namedDay = (q, rows, name) =>
     .map(w => w.replace(/(?:은|는|이|가|을|를|도|의)$/, ''))
     .filter(w => w.length > 1 && !/^(?:신청|접수|모집|등록|기간|기한|일정|날짜|마감|언제|며칠|까지|알려)/.test(w) && !name.includes(w))
     .some(w => rows.slice(0, 2).some(r => (r.k === '기간' || r.k === '일시') && (r.name || '').includes(w) && /\d/.test(r.v)));
+/** 물은 공지가 아직 없다는 답이면 그 말, 덧붙인 말, 아래에 옮긴 지난 공지의 이름으로 나눈다. parts는 나머지 항목이다 */
+const NOT_YET = /^(.{2,70}? 공지는) (아직 올라오지 않았어요)\.\s*(.*?)\s*(?:아래는 ([^.]{2,60}? 공지)의 내용이에요\.)?$/;
+function notYet(parts) {
+  const p = (parts || []).find(x => x.tag === '공지 아직 없음'),
+    m = p && String(p.text).match(NOT_YET),
+    on = m && parts.find(x => x.tag === '지난 공지 올라온 날');
+  return m ? { name: m[1], say: m[2], more: m[3], from: m[4] || '', day: on?.text || '', parts: parts.filter(x => x !== p && x !== on) } : null;
+}
+const notYetHead = a => title('<small>' + esc(a.name) + '</small>' + esc(a.say)) + (a.more ? '<p class="say">' + inlineText(a.more) + '</p>' : '');
+/** 아래에 옮긴 내용이 어느 공지의 것이고 언제 올라왔는지 */
+const notYetFrom = a => (a.from ? '<h3 class="grouphead">' + esc(a.from) + '</h3>' : '') + (a.day ? sub(inlineText(a.day) + '에 올라왔어요.') : '');
 const SUM_ASK = /요약|정리해|(?:전체|전부|무슨|어떤)\s*내용|내용(?:이|은)?\s*(?:뭐|알려)/;
+const toHomepage = url => aLink(url, '홈페이지에서 보기' + ic('open', 18, 2), 'outline');
 /** 물은 항목을 앞에 두고 나머지는 접을 줄로 나눈다. 상태는 기간 줄에 있으므로 같은 말을 문장으로 되풀이하지 않는다 */
 function layAnswer(q, parts, one, quote, d, about) {
+  const ahead = notYet(parts);
+  if (ahead) parts = ahead.parts;
+  // 홈페이지 메뉴를 알려 준 말은 단추와 함께 따로 보인다. 그 말이 답이면(공지의 항목보다 먼저 왔으면) 맨 위에, 덧붙인 말이면 아래에 둔다
+  const menu = (parts || []).find(p => p.go),
+    first = menu && parts.find(p => p.tag) === menu;
+  if (menu) parts = parts.filter(p => p !== menu);
   const got = answerRows(q, parts, one, quote, d?.title || '', about);
   const { head, rows, notes, missing } = got;
   const rounds = one && d && !about ? roundPeriods(d.periods) : null,
@@ -424,8 +452,22 @@ function layAnswer(q, parts, one, quote, d, about) {
     ...(closing ? [] : lost),
     ...head.filter(x => !(one && ((told && STATUS_LINE.test(x)) || (lost.length && /(?:를 찾았어요|확인한 내용이에요)\.$/.test(x))))),
   ];
-  const show = SUM_ASK.test(q) ? 6 : Math.max(2, Math.min(asked + 1, 4));
+  let show = SUM_ASK.test(q) ? 6 : Math.max(2, Math.min(asked + 1, 4));
   if (one && d && !about) leadRow(q, rows, asked, show, parts, d);
+  // 홈페이지 메뉴가 답이면 공지의 줄은 답 코드가 준 차례 그대로 잇는다
+  if (first) {
+    const top = squash(parts.find(p => p.tag)?.tag || ''),
+      i = rows.findIndex(r => top && squash(r.name) === top);
+    if (i > 0) rows.unshift(...rows.splice(i, 1));
+  }
+  // 지난 공지의 내용은 물은 항목만 보이고 나머지는 접는다
+  if (ahead && !SUM_ASK.test(q)) show = rows.slice(0, Math.max(1, Math.min(asked, 4))).filter((r, i) => !i || (r.k && !isTime(r))).length;
+  // 다음 차례의 공지가 아직 없다는 말과, 먼저 올라온 공지에 적힌 그 회차의 말은 첫 줄 바로 뒤에 둔다
+  const next = rows.findIndex(r => r.name === '다음 공지' || (ahead && /^이 공지에 적힌/.test(r.name)));
+  if (next > 0) {
+    rows.splice(1, 0, rows.splice(next, 1)[0]);
+    if (next >= show) show++;
+  }
   const absent =
     asked && missed.length && got.absent && LOST[got.absent]
       ? sub(LOST[got.absent] + ' 이 공지 발췌에서 찾지 못했어요. 원문에서 확인해 주세요.')
@@ -443,6 +485,9 @@ function layAnswer(q, parts, one, quote, d, about) {
   const slip = notes.find(x => /공지에는 연도가/.test(x)) || '',
     slipAt = slip ? rows.slice(0, show).findIndex(r => daysIn(slip).some(x => daysIn(r.v).includes(x))) : -1;
   return {
+    ahead,
+    menu,
+    first,
     lead,
     asksNow,
     now: now && md(today) + '(' + wk(today) + ') 기준, ' + now,
@@ -598,10 +643,15 @@ function headline(q, a, d) {
     !r && !later && (timely || !/[?？]|얼마|몇|어디|누가|누구|어떻게|뭐|뭘|무엇|무슨|어떤|왜|언제/.test(q)) && say(actOf(d.label) || actOf(d.title));
   return { html: esc(briefOf(d)) + (now ? ',<br>' + now : ''), told: !!now || quiet };
 }
+/** 먼저 올라온 공지가 지금 신청을 받고 있으면 언제까지인지 한 줄로 알린다 */
+function stillOpen(r, d) {
+  const x = r && d && spanOf(d).step === 'open' && ownPeriod(r, d) && saidWhen(d, actOf(r.name) || actOf(d.label) || actOf(d.title));
+  return x ? '<p class="say"><span class="key">' + x[0] + '</span> ' + x[1] + '</p>' : '';
+}
 const part = (name, html, cls = '') => '<div class="part' + cls + '">' + (name ? '<h3>' + esc(name) + '</h3>' : '') + '<p>' + html + '</p></div>';
 function answerHtml(q, parts, one, quote, d, about) {
   const a = layAnswer(q, parts, one, quote, d, about),
-    big = one && d ? headline(q, a, d) : null;
+    big = one && d && !a.ahead && !a.first ? headline(q, a, d) : null;
   const rows = a.rows.slice(0, a.show),
     rest = a.rows.slice(a.show),
     now = big?.told ? '' : a.now;
@@ -617,11 +667,20 @@ function answerHtml(q, parts, one, quote, d, about) {
     (a.others.length ? part(rest.length ? '그 밖의 내용' : '', rowText(a.others.join('\n'))) : '');
   const basis = one && d ? basisOf(d) : '';
   return (
+    (a.first
+      ? '<p class="say">' +
+        inlineText(a.menu.text) +
+        '</p>' +
+        toHomepage(a.menu.go) +
+        (one && d ? '<h3 class="grouphead">' + esc(briefOf(d)) + '</h3>' : '')
+      : '') +
+    (a.ahead ? notYetHead(a.ahead) + notYetFrom(a.ahead) + (one ? stillOpen(rows[0], d) : '') : '') +
     (big
       ? (basis ? '<p class="basis">' + basis + '</p>' : '') + '<h2>' + (big.cap ? '<small>' + esc(big.cap) + '</small>' : '') + big.html + '</h2>'
       : '') +
     (big?.told ? [] : a.lead).map(x => '<p class="say">' + inlineText(x) + '</p>').join('') +
     rows.map(line).join('') +
+    (a.menu && !a.first ? part(a.menu.tag, inlineText(a.menu.text)) + toHomepage(a.menu.go) : '') +
     a.absent +
     a.notes.map(x => sub(d && /^이 공지는 이미지로 올라와/.test(x) ? picNote(d) : inlineText(x))).join('') +
     (folded ? '<details><summary>공지 내용 더 보기' + ic('down', 18, 2.2) + '</summary>' + folded + '</details>' : '')
@@ -771,7 +830,7 @@ function searchResult(r, last = true) {
         told.map(p => '<p class="say">' + inlineText(p.text) + '</p>').join('') +
         rows.map(p => part(p.tag, day(p.text))).join('') +
         tips.map(p => sub(inlineText(p.text))).join('') +
-        aLink(r.page.url, (r.page.title === '학사일정' ? '학교 학사일정 열기' : '홈페이지에서 보기') + ic('open', 18, 2), 'outline') +
+        (r.page.title === '학사일정' ? aLink(r.page.url, '학교 학사일정 열기' + ic('open', 18, 2), 'outline') : toHomepage(r.page.url)) +
         (one ? sourceCard(j, '같은 날짜가 적힌 공지') : ''),
     );
   }
@@ -811,11 +870,17 @@ function searchResult(r, last = true) {
   if (one && !r.quote && !r.about) parts = contactFirst(r.q, parts);
   const given = one && !r.quote ? handover(r, d) : null,
     lost = given?.only && parts.find(p => p.tag === '확인 안 됨');
-  if (given?.only) return out((lost ? '<p class="say">' + inlineText(lost.text) + '</p>' : '') + given.html + sourceCard(j), asks(nextAsks(r, 3)));
+  const ahead = one ? notYet(parts) : null,
+    card = one ? sourceCard(j, /^지난 /.test(ahead?.from || '') ? '지난 공지' : undefined) : '';
+  if (given?.only)
+    return out(
+      (ahead ? notYetHead(ahead) + notYetFrom(ahead) : '') + (lost ? '<p class="say">' + inlineText(lost.text) + '</p>' : '') + given.html + card,
+      asks(nextAsks(r, 3)),
+    );
   const text = parts.length
     ? answerHtml(r.q, parts, one, one && !r.quote && !r.about ? d.quote : '', d, r.about)
     : '<p class="say">' + inlineText(r.answer) + '</p>';
-  return out((text || '<p class="say">공지 원문에서 확인해 주세요.</p>') + (given?.html || '') + (one ? sourceCard(j) : ''), asks(next));
+  return out((text || '<p class="say">공지 원문에서 확인해 주세요.</p>') + (given?.html || '') + card, asks(next));
 }
 /** 대화 전체. 지난 문답을 위에 두고 새 문답을 아래에 잇는다 */
 const askView = () => {

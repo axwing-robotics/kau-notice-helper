@@ -31,6 +31,8 @@
   const wdOf = s => WD[new Date(dnum(s) * 864e5).getUTCDay()];
   const kstNow = () => { const k = new Date(Date.now() + 9 * 3600e3); return { date: k.toISOString().slice(0, 10), hm: k.toISOString().slice(11, 16) }; };
   const fmt = (s, ref) => { if (!s) return ''; const y = s.slice(0, 4), md = `${+s.slice(5, 7)}월 ${+s.slice(8, 10)}일(${wdOf(s)})`; return ref && y === ref.slice(0, 4) ? md : `${y}년 ${md}`; };
+  /* 오늘과 반년 넘게 떨어진 날짜에는 해를 붙인다. 12월에 '1월 16일'이라고만 하면 지난 1월의 날짜를 다음 달로 읽는다 */
+  const fmtDay = (s, today) => fmt(s, s && today && Math.abs(dnum(s) - dnum(today)) <= 183 ? today : '');
   const fmtShort = s => s ? `${s.slice(0, 4)}.${s.slice(5, 7)}.${s.slice(8, 10)}` : '';
   const fmtRange = (aNum, bNum, refIso) => {
     const refY = refIso ? +refIso.slice(0, 4) : 0;
@@ -278,8 +280,8 @@
   }
   function periodText(p, ref) {
     if (!p) return '';
-    const a = p.start ? fmt(p.start, ref) + (p.start_time ? ' ' + tm(p.start_time) : '') : '';
-    const b = p.end ? fmt(p.end, a ? p.start : ref) + (p.end_time ? ' ' + tm(p.end_time) : '') : '';   // 끝나는 날의 해는 시작한 날과 다를 때만 적는다
+    const a = p.start ? fmtDay(p.start, ref) + (p.start_time ? ' ' + tm(p.start_time) : '') : '';
+    const b = p.end ? (a ? fmt(p.end, p.start) : fmtDay(p.end, ref)) + (p.end_time ? ' ' + tm(p.end_time) : '') : '';   // 끝나는 날의 해는 시작한 날과 다를 때만 적는다
     if (a && b && p.start === p.end && !p.end_time) return a;
     if (a && b) return `${a} ~ ${b}`;
     if (b) return `${b}까지`;
@@ -1295,7 +1297,7 @@
         latest = latest.slice().sort(newest);
         const lastCards = latest.slice(0, 3).map(toC);
         const ans0 = postWin
-          ? `${rangeTxt}에 올라온 ${topicTxt}${what}는 없어요.${lastCards.length ? ` 가장 최근 글은 ${fmt(latest[0].date, today)}에 올라왔어요.` : ''}${staleNote}`
+          ? `${rangeTxt}에 올라온 ${topicTxt}${what}는 없어요.${lastCards.length ? ` 가장 최근 글은 ${fmtDay(latest[0].date, today)}에 올라왔어요.` : ''}${staleNote}`
           : `${topicTxt}${what}를 찾지 못했어요. 학교 대표전화(02-300-0114) 또는 kau.ac.kr에서 직접 확인해 주세요.`;
         return Object.assign(base, { kind: 'list0', intent: P, cards: [], more: 0, unknown: [], window: winP, answer: ans0, latestCards: lastCards, external: [], coverage: cov0, bestOther: null, fresh, meta: { last_crawl: meta.last_crawl, with_body: meta.with_body } });
       }
@@ -1642,6 +1644,6 @@
     return { ask, card, statusAt, parseQuery, meta, cover, docs, docsAsOf, ix, byId, bm25, fuse };
   }
 
-  const api = { makeAgent, isResultNotice, statusAt, statusLabel, isOpenNow, postKey, periodText, parseQuery, asksEligibility, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtRange, scopeOf, scopeWhy, organizer };
+  const api = { makeAgent, isResultNotice, statusAt, statusLabel, isOpenNow, postKey, periodText, parseQuery, asksEligibility, guard, maskForLog, kstNow, dnum, fromNum, fmt, fmtDay, fmtRange, scopeOf, scopeWhy, organizer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KauAgent = api;
 })(typeof self !== 'undefined' ? self : this);

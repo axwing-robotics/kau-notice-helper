@@ -25,7 +25,9 @@ let calScope = 'end',
   calSel = '';
 let advice = '',
   choice = '',
-  compare = [];
+  compare = [-1, -1], // 견줄 공지의 자리. 빈 칸은 -1이다
+  pickWord = '', // 비교할 공지를 찾는 말
+  pickLimit = 10;
 let findSlot = null; // 찾기 화면의 지금 조건을 남긴 최근 검색. 조건만 바꾸는 동안에는 이 기록을 갈아 끼운다
 const prevState = [];
 const isTabRoot = name => ['start', 'find', 'agenda', 'saved'].includes(name);
@@ -472,6 +474,7 @@ function calendarFile(j) {
 }
 
 /* ───────── 누르기 ───────── */
+const seekNew = () => ((pickWord = ''), (pickLimit = 10));
 const tab = (name, change) => {
   if (isTabRoot(name)) return begin(name, change);
   if (phase !== name) return go(name, -1, change);
@@ -488,11 +491,22 @@ const actions = {
   past: () => tab('past'),
   agenda: () => tab('agenda'),
   counsel: () => tab('counsel', () => (advice = choice = '')),
-  compare: () => tab('compare', () => pickCompare(prevState.at(-1)?.notice)),
+  compare: () => tab('compare', () => seekNew()),
+  seek: () => $('.pickfind input')?.focus(),
+  put(n) {
+    const at = compare.indexOf(-1);
+    if (at < 0 || compare.includes(n)) return;
+    compare[at] = n;
+    seekNew();
+    render();
+  },
+  drop: n => ((compare[n] = -1), seekNew(), render()),
+  moreput: (n, v, at) => ((pickLimit += 10), render(at)),
+  renew: () => ((compare = [-1, -1]), seekNew(), render()),
   menu: () => go('menu'),
   handoff: n => KauHand.open(n),
   handTask: n => KauHand.choose(n),
-  handCopy: (n, value) => KauHand.copy(value),
+  handCopy: () => KauHand.copy(),
   about: () => go('about', -1),
   detail: n => go('detail', n),
   src: n => go('src', n),
@@ -611,6 +625,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
+  if (e.target.matches('.pickfind')) return e.target.querySelector('input').blur(); // 찾은 공지는 쓰는 동안 이미 나와 있다
   if (e.target.matches('.lookup')) return applyFilters();
   if (!e.target.matches('.talk')) return;
   const box = e.target.querySelector('input');
@@ -620,10 +635,16 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.matches('.talk input')) draft = e.target.value;
+  // 글을 쓰는 칸은 그대로 두고 아래 목록만 바꾼다. 칸까지 다시 그리면 한글을 치다가 끊긴다
+  if (e.target.matches('.pickfind input')) {
+    pickWord = e.target.value;
+    pickLimit = 10;
+    $('#picklist').innerHTML = pickList();
+  }
 });
 document.addEventListener('change', e => {
   const t = e.target,
-    { field, check, select } = t.dataset,
+    { field, check } = t.dataset,
     at = scroller()?.scrollTop || 0;
   if (field) return changeFilter(field, t.value);
   if (check !== undefined) {
@@ -634,14 +655,6 @@ document.addEventListener('change', e => {
     $$('[data-check]')
       .find(x => x.dataset.check === check)
       ?.focus({ preventScroll: true });
-  }
-  if (select !== undefined) {
-    const side = +select,
-      j = +t.value;
-    if (j === compare[1 - side]) compare[1 - side] = compare[side];
-    compare[side] = j;
-    render(at);
-    $(`[data-select="${side}"]`)?.focus({ preventScroll: true });
   }
 });
 if (kauPanel) kauPanel.peel = peel;
@@ -704,8 +717,7 @@ async function resumeTalk() {
   setFilters(kept.find);
   ({ word: searchTerm, sort: filterSort, limit } = kept.find);
   [calScope, calMonth, calSel] = kept.cal;
-  compare = kept.compare.map(seatOf).filter(j => j >= 0);
-  if (compare.length < 2) pickCompare();
+  compare = kept.compare.map(seatOf);
   draft = kept.draft;
   prevState.splice(0, prevState.length, ...trail);
   usePage(last);

@@ -641,7 +641,10 @@
 h2 + .say {
   margin-top: 12px;
 }
-h2 + .say,
+.grouphead + .say {
+  margin-top: 6px;
+}
+:is(h2, .grouphead) + .say,
 .say + .say {
   font-size: 17px;
   line-height: 25.5px;
@@ -674,6 +677,12 @@ h2 + .say,
 .answerText > .muted,
 .widget .inner > .muted,
 .widget .part + .muted {
+  margin-top: 14px;
+}
+.answerText > .grouphead + .muted {
+  margin-top: 2px;
+}
+.muted + .say {
   margin-top: 14px;
 }
 .answerText > .outline {
@@ -1335,24 +1344,28 @@ h2 + .say,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+.widget .vs .slot {
+  flex-direction: column;
+  gap: 6px;
+  height: auto;
+  min-height: 128px;
+  border-radius: 18px;
+  background: var(--g100);
+  color: var(--g600);
+  font-size: 15px;
+  font-weight: 600;
+}
 .vs .side {
   display: flex;
   flex-direction: column;
-  padding: 6px;
   border-radius: 18px;
   background: var(--g100);
 }
-.vs label {
-  position: relative;
-}
-.vs label svg {
-  display: none;
-}
-.widget .vs select {
-  height: 44px;
-  margin: 0;
-  background-color: var(--card);
-  font-size: 15px;
+.vs .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 2px 0 14px;
 }
 .vs .side > button {
   flex: 1;
@@ -1360,7 +1373,8 @@ h2 + .say,
   align-items: flex-start;
   justify-content: flex-start;
   gap: 4px;
-  padding: 12px 8px 10px;
+  padding: 4px 14px 14px;
+  text-align: left;
 }
 .vs .side b {
   line-height: 23px;
@@ -1380,6 +1394,12 @@ h2 + .say,
 }
 .widget .vs .left small {
   margin: 0;
+}
+.widget .pickfind {
+  margin-top: 16px;
+}
+#picklist > .muted {
+  margin-top: 18px;
 }
 .values {
   margin-top: 20px;
@@ -1405,6 +1425,9 @@ h2 + .say,
 }
 .compare > .muted {
   margin-top: 22px;
+}
+.compare > .outline {
+  margin-top: 16px;
 }
 
 /* ───────── 메뉴, 이용 안내, AI 비서에게 맡기기 ───────── */
@@ -1439,14 +1462,12 @@ h2 + .say,
   color: var(--onW);
   box-shadow: inset 0 0 0 1.5px var(--main);
 }
-.widget :is(.delegate-label, .delegate-connect h3) {
-  margin: 26px 0 8px;
-  font-size: 17px;
-  line-height: 25.5px;
-  font-weight: 700;
+.widget .delegate-how {
+  margin-top: 6px;
+  color: var(--g800);
+  font-weight: 600;
 }
-.widget :is(.delegate-preview, .delegate-url) {
-  overflow: auto;
+.widget .delegate-preview {
   padding: 16px;
   border-radius: 16px;
   background: var(--g50);
@@ -1457,30 +1478,11 @@ h2 + .say,
   overflow-wrap: anywhere;
   user-select: text;
 }
-.widget .delegate-preview {
-  max-height: 292px;
-}
-.widget :is(.delegate-preview, .delegate-url):focus-visible {
-  outline: 3px solid #7fabf7;
+.widget .delegate-preview:focus {
+  outline: none;
 }
 .p-handoff .muted {
-  margin: 10px 0 14px;
-}
-.delegate-connect {
-  margin: 30px -20px 0;
-  padding: 0 20px;
-  border-top: 12px solid var(--g100);
-}
-.delegate-connect .outline {
-  margin-top: 10px;
-}
-.widget .delegate-guide {
-  min-height: 48px;
-  margin-top: 4px;
-  gap: 2px;
-  color: var(--g700);
-  font-size: 15px;
-  font-weight: 600;
+  margin-top: 14px;
 }
 
 /* ───────── 손을 올렸을 때, 눌렀을 때 ───────── */
@@ -1556,6 +1558,15 @@ h2 + .say,
 }
 /* 좁은 휴대폰: 옆 여백과 그림 칸만 줄인다 */
 @container panel (max-width: 350px) {
+  /* 칸이 좁으면 옆 여백과 글씨를 줄여 '종합정보시스템에서' 같은 긴 낱말이 쪼개지지 않게 한다 */
+  .widget .values h3 {
+    padding-left: 4px;
+  }
+  .values p {
+    padding: 2px 0 0 4px;
+    font-size: 15px;
+    line-height: 22.5px;
+  }
   .widget .resultMain {
     grid-template-columns: 34px minmax(0, 1fr) auto;
     gap: 0 10px;

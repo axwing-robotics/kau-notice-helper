@@ -125,7 +125,7 @@
   const rel = (r, t) => (num(r[1]) < t ? 'past' : num(r[0]) > t ? 'future' : 'now');
   function rowPart(A, r, today, tag) {
     const t = num(today), w = rel(r, t), one = r[0] === r[1];
-    const when = A.fmt(r[0], today) + (one ? '' : ' ~ ' + A.fmt(r[1], r[0]));
+    const when = (A.fmtDay || A.fmt)(r[0], today) + (one ? '' : ' ~ ' + A.fmt(r[1], r[0]));
     const st = w === 'past' ? '지남' : w === 'now' ? (one ? '오늘' : '진행 중') : num(r[0]) - t === 1 ? '내일' + (one ? '' : '부터') : num(r[0]) - t + '일 뒤' + (one ? '' : ' 시작');
     return { tag: tag || r[2].replace(/\s*\(\s*제\s*\d+\s*회\s*\)/, ''), text: when + ' (' + st + ')' + (r[3] ? '. 학사일정에는 요일이 다르게 적혀 있으니 한 번 더 확인해 주세요' : '') };
   }

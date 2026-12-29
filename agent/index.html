@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="../assets/favicon.png" />
   <link rel="icon" type="image/svg+xml" href="../assets/app_icon.svg" />
   <link rel="alternate" type="text/markdown" href="../llms.txt" title="llms.txt" />
-  <link rel="stylesheet" href="./agent.css?v=28" />
+  <link rel="stylesheet" href="./agent.css?v=29" />
 </head>
 <body>
   <header class="ag-hero">
@@ -98,7 +98,7 @@
       <p class="ag-muted" role="status" id="copyUrlMsg"></p>
       <h3 class="ag-sub">연결이 끝나면 이렇게 확인하세요</h3>
       <p>“공지 도우미의 <code>list_deadlines</code>로 7일 안에 신청이 마감되는 공지 5개를 원문 주소와 함께 알려 줘.”</p>
-      <p>특정 공지는 공지 도우미에서 <strong>AI 비서에게 맡기기</strong>를 눌러 요청문을 복사하세요. 비서가 <code>get_notice</code>에 해당 공지 번호를 넣어 조회할 수 있어요.</p>
+      <p>공지 하나를 자세히 볼 때는 제목을 말하세요. 비서가 <code>search_notices</code>로 찾고 <code>get_notice</code>로 내용을 읽어요.</p>
       <div class="ag-tabs" role="tablist" id="cfgTabs">
         <button type="button" role="tab" class="ag-tab active" data-cfg="url" aria-selected="true">주소형 설정 파일</button>
         <button type="button" role="tab" class="ag-tab" data-cfg="http" aria-selected="false">httpUrl 방식</button>
@@ -148,7 +148,7 @@
   <script src="../js/agent.js"></script>
   <script src="../js/data_loader.js"></script>
   <script src="../chat/kau-bridge.js"></script>
-  <script src="../chat/handoff.js?v=28"></script>
-  <script src="./agent.js?v=28"></script>
+  <script src="../chat/handoff.js?v=29"></script>
+  <script src="./agent.js?v=29"></script>
 </body>
 </html>
