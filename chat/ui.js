@@ -3,37 +3,27 @@
 const $ = x => document.querySelector(x);
 const $$ = x => Array.from(document.querySelectorAll(x));
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const pad = n => String(n).padStart(2, '0');
 /* index.html의 data-v. 화면 파일을 고치면 이 번호를 올려 옛 파일이 남아 쓰이지 않게 한다 */
 const APP_VERSION = '?v=' + (document.documentElement.dataset.v || '0');
 
 const paths = {
   home: 'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
-  panel: 'M3 5h18v14H3z M3 11h18m-11 3h4',
   book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
   calendar: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M7 15h2m3 0h2',
-  tasks: 'M3 6l2 2 4-5m3 3h9M3 13l2 2 4-5m3 3h9M3 20l2 2 4-5m3 3h9',
-  columns: 'M3 4h7v16H3zm11 0h7v16h-7z',
   bookmark: 'M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z',
-  chat: 'M21 12c0 4.7-4 8-9 8-1.4 0-2.7-.3-4-.8L3 21l1.4-5A8 8 0 0 1 3 12c0-4.5 4-8.5 9-8.5s9 4 9 8.5ZM8 12h.2m3.7 0h.2m3.7 0h.2',
   close: 'm6 6 12 12M18 6 6 18',
   left: 'm15 5-7 7 7 7',
   right: 'm9 5 7 7-7 7',
   up: 'M12 20V4M5 11l7-7 7 7',
   down: 'm5 9 7 7 7-7',
   open: 'M6 18 18 6M7 6h11v11',
-  monitor: 'M3 4h18v13H3zM8 21h8m-4-4v4',
-  phone: 'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2ZM11 18h2',
   search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2 5.5 5 5',
   menu: 'M3 6h18M3 12h18M3 18h18',
   doc: 'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4',
-  plus: 'M5 12h14m-7-7v14',
-  download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l4 2',
-  expand: 'M4 10V4h6m10 10v6h-6M4 4l6 6m4 4 6 6',
-  refresh: 'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+  expand: 'M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5',
+  shrink: 'M20 10h-6V4M4 14h6v6M14 10l6.5-6.5M10 14l-6.5 6.5',
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-9v.4',
-  clip: 'm10 13 6-6a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9m-10 8a6 6 0 0 0 9 9l8-8',
   moon: 'M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z',
   filter: 'M4 7h16M7 12h10M10 17h4',
   check: 'm6 12.5 4.2 4L18 8',
@@ -68,7 +58,7 @@ const pics = {
 };
 const pic = (n, size = 40) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 40 40" fill="none">${pics[n]}</svg>`;
 
-const art = { logo: 'assets/logo_kau.png', face: '../assets/app_icon.svg', hello: 'assets/notice_plane.svg', icon: '../assets/app_icon.svg' };
+const art = { face: '../assets/app_icon.svg' };
 
 /* 누르는 것은 모두 data-act 하나로 처리한다(app.js의 actionFor) */
 const btn = (action, content, cls = '', aria = '', attr = '') =>

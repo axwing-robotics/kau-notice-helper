@@ -1,4 +1,4 @@
-/* 도우미 창. 휴대폰, 홈페이지 예시, 학교 페이지에 넣은 창이 모두 이 파일을 쓴다.
+/* 도우미 창. 휴대폰, 학교 페이지에 띄운 작은 창, 전체 화면이 모두 이 파일을 쓴다.
  * 누르는 줄은 56px 이상, 글은 17px, 보조 글은 15px로 맞춘다. 색과 크기는 여기 변수만 고치면 된다. */
 .widget {
   --g50: #f9fafb;
@@ -87,6 +87,10 @@
   display: flex;
   flex-direction: column;
   background: var(--page);
+}
+/* 가로로 돌린 휴대폰은 카메라 자리만큼 글을 안쪽에 둔다 */
+.widget :is(.page, .sheet) {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 .widget .p-start {
   --page: var(--g100);
@@ -358,6 +362,7 @@
   border-radius: 16px;
   font-size: 17px;
   font-weight: 650;
+  text-align: center;
 }
 .widget .primary {
   background: var(--main);
@@ -585,10 +590,6 @@
 }
 .prototype span {
   display: block;
-}
-/* 홈페이지 예시에서는 위쪽 띠에 학생 팀 표기가 이미 있다 */
-.pcframe .prototype span {
-  display: none;
 }
 
 /* ───────── 대화 ───────── */
@@ -1501,48 +1502,18 @@ h2 + .say,
 }
 
 /* ───────── 놓이는 자리에 따른 크기 ───────── */
-/* 휴대폰 틀의 상태 줄은 앱 바탕색을 따르고, 시트가 뜨면 함께 어두워진다 */
-.phone .screen {
-  background: white;
+#studio.web {
+  height: 100vh;
+  height: 100dvh;
 }
-.phone .screen:has(.p-start) {
-  background: #f2f4f6;
+/* 두 칸을 놓을 수 없는 태블릿에서는 가운데 한 줄로 모아, 글줄이 지나치게 길어지지 않게 한다 */
+@media (min-width: 681px) and (min-height: 481px), (min-width: 1000px) {
+  .widget:not(.wide) {
+    max-width: 680px;
+    margin: 0 auto;
+  }
 }
-.phone .screen:has(.sheet) .sys {
-  background: #747c8b;
-  color: white;
-}
-[data-theme='dark'] .phone .screen {
-  background: #17171c;
-}
-[data-theme='dark'] .phone .screen:has(.p-start) {
-  background: #101013;
-}
-[data-theme='dark'] .phone .sys {
-  background: none;
-  color: white;
-}
-[data-theme='dark'] .phone .screen:has(.sheet) .sys {
-  background: #08080a;
-}
-.phone .widget {
-  --foot: 26px;
-}
-.phone .widget::after {
-  content: '';
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
-  z-index: 12;
-  width: 124px;
-  height: 5px;
-  margin-left: -62px;
-  border-radius: 3px;
-  background: var(--g900);
-  pointer-events: none;
-}
-/* 창은 휴대폰보다 낮아서 줄 사이만 조금 좁힌다. 글자 크기는 그대로다 */
-.pcframe .widget,
+/* 학교 페이지에 띄운 작은 창은 휴대폰보다 낮아서 줄 사이만 조금 좁힌다. 글자 크기는 그대로다 */
 .popup .widget {
   --head: 60px;
   --row: 64px;
@@ -1550,57 +1521,15 @@ h2 + .say,
   --gap: 8px;
   --day: 48px;
 }
-:is(.pcframe, .popup) .calmove {
+.popup .calmove {
   margin-top: 2px;
 }
-:is(.pcframe, .popup) .daylist {
+.popup .daylist {
   margin-top: 2px;
   border-top-width: 10px;
 }
-:is(.pcframe, .popup) .widget .daylist .grouphead {
+.popup .widget .daylist .grouphead {
   padding: 12px 20px 2px;
-}
-.pcframe .widget {
-  width: 402px;
-  height: min(calc(100% - 108px), 686px);
-  border-radius: 26px;
-  box-shadow:
-    0 0 0 1px #d5dbe3,
-    0 20px 48px #14233f38;
-}
-[data-theme='dark'] .pcframe .widget {
-  box-shadow:
-    0 0 0 1px #3c3c47,
-    0 20px 48px #0009;
-}
-.pcframe .widget.tall {
-  width: min(510px, 55%);
-  height: calc(100% - 108px);
-}
-@media (min-width: 901px) and (max-height: 760px) {
-  .pcframe .widget {
-    height: min(calc(100% - 94px), 686px);
-  }
-}
-@media (max-width: 590px) {
-  .studio.pc .pcframe .widget.tall {
-    width: 510px;
-  }
-  .pc #stage [data-pane='chat'] .widget {
-    height: calc(100% - 16px);
-  }
-  .pc #stage [data-pane='board'] .widget {
-    display: none;
-  }
-}
-/* 기기 자체에서 볼 때는 홈 막대를 그리지 않는다 */
-@media (max-width: 590px), (max-width: 960px) and (pointer: coarse), (max-width: 960px) and (max-height: 500px) {
-  .studio.mobile .phone .widget {
-    --foot: max(10px, env(safe-area-inset-bottom));
-  }
-  .studio.mobile .phone .widget::after {
-    display: none;
-  }
 }
 /* 좁은 휴대폰: 옆 여백과 그림 칸만 줄인다 */
 @container panel (max-width: 350px) {
@@ -1650,5 +1579,242 @@ h2 + .say,
   }
   .widget .sheethead {
     padding-top: 8px;
+  }
+}
+
+/* ───────── 넓은 화면 ─────────
+ * 단독 사이트와 전체 화면으로 키운 창. 회색 바탕에 흰 칸 두 개를 두고, 아래 탭은 위쪽 메뉴로 옮긴다 */
+.widget.wide {
+  --span: 1120px;
+  --head: 60px;
+  --row: 68px;
+  --day: clamp(56px, calc((100cqh - 256px) / 5), 92px);
+  --gap: 16px;
+  --foot: 14px;
+  --out: 28px;
+  container: none;
+  display: grid;
+  grid-template: 'nav nav' 76px 'main pane' minmax(0, 1fr) / minmax(0, 31fr) minmax(0, 24fr);
+  gap: 0 20px;
+  padding: 0 max(var(--out), calc((100% - var(--span)) / 2)) var(--out);
+  background: var(--g100);
+}
+@media (min-width: 1680px) {
+  .widget.wide {
+    --span: 1260px;
+  }
+}
+[data-theme='dark'] .widget.wide {
+  background: #101013;
+}
+.widget.wide :is(.main, .pane) {
+  container: panel / size;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--card);
+}
+.widget.wide .main {
+  grid-area: main;
+}
+.widget.wide .pane {
+  grid-area: pane;
+}
+.widget.wide .page:not(.p-start) {
+  --page: var(--card);
+}
+.widget.wide :is(.main, .pane):has(> .p-start),
+.widget.wide .p-start {
+  border-radius: 0;
+  background: none;
+}
+.widget.wide .main:not(:has(+ .pane)) {
+  grid-column: 1 / -1;
+}
+/* 위쪽 메뉴 */
+.wnav {
+  grid-area: nav;
+  display: flex;
+  align-items: center;
+}
+.widget .wbrand {
+  gap: 10px;
+  height: 48px;
+}
+.wbrand img {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.wbrand b {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.wnav nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 32px;
+}
+.wnav nav button {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  color: var(--g600);
+  font-size: 17px;
+  font-weight: 600;
+}
+.wnav nav svg {
+  display: none;
+}
+.wnav nav .on {
+  color: var(--g900);
+  font-weight: 750;
+}
+.wtools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.wtools button {
+  gap: 6px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: var(--g700);
+  font-size: 15px;
+  font-weight: 600;
+}
+.wtools button:last-child {
+  margin-right: -12px;
+}
+.wtools .bar {
+  width: 1px;
+  height: 16px;
+  margin: 0 8px;
+  background: var(--g300);
+}
+/* 칸 안쪽 */
+.widget.wide .home {
+  padding: 0;
+}
+.widget.wide .home .talk {
+  height: 64px;
+  border-radius: 24px;
+  padding-right: 12px;
+}
+.widget.wide .main .home .talk input {
+  padding-left: 24px;
+}
+.widget.wide .pane .homebody {
+  margin-top: 0;
+}
+.widget.wide .main .pad:not(.home) {
+  padding-inline: 28px;
+}
+.widget.wide .main .bleed,
+.widget.wide .main .picks {
+  margin-inline: -28px;
+}
+.widget.wide .main .bleed .resultMain,
+.widget.wide .main .bleed .morelist {
+  padding-inline: 28px;
+}
+.widget.wide .main .picks {
+  padding-inline: 28px;
+}
+.widget.wide .main > :is(.p-find, .p-agenda, .p-saved) > .scroll > .pad {
+  padding-top: 28px;
+}
+.widget.wide .pane .pad {
+  padding-inline: 24px;
+}
+.widget.wide .pane .bleed {
+  margin-inline: -24px;
+}
+.widget.wide .pane .prep {
+  margin-inline: -24px;
+  padding-inline: 24px;
+}
+.widget.wide .pane .cta {
+  margin-inline: -24px;
+  padding-inline: 24px;
+}
+.widget.wide .pane .home {
+  padding: 0;
+}
+.widget.wide .corner {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  right: 14px;
+  min-height: 0;
+  padding: 0;
+}
+.widget.wide .corner ~ .scroll > .pad {
+  padding-top: 28px;
+}
+.widget.wide .panehead {
+  padding: 24px 24px 8px;
+  min-height: 0;
+}
+.widget.wide .panehead b {
+  font-size: 20px;
+  line-height: 29px;
+}
+.widget.wide .p-day .pad {
+  padding: 26px 0 16px;
+}
+.widget.wide .p-day :is(.grouphead, .muted) {
+  margin: 0;
+  padding: 0 24px 8px;
+}
+.widget.wide .p-day .resultMain {
+  padding-inline: 24px;
+}
+.widget.wide .calgrid {
+  margin-top: 24px;
+}
+.widget.wide .entry {
+  padding: 8px 20px 20px;
+}
+.widget.wide .under {
+  position: absolute;
+  inset: 0;
+}
+.widget.wide .srcbtn.picked,
+.widget.wide .resultItem:has(> .picked),
+.widget.wide .calnotice:has(.picked) {
+  background: var(--mainW);
+}
+.widget.wide .calnotice:has(.picked) {
+  padding-bottom: 1px;
+}
+/* 푸른 바탕 위에서도 작은 글이 또렷하게 */
+.widget.wide :is(.resultItem, .calnotice):has(.picked) small {
+  color: var(--g700);
+}
+[data-theme='light'] .widget.wide :is(.resultItem, .calnotice):has(.picked) {
+  --red: #c2202d;
+}
+.widget.wide .srcbtn.shown {
+  display: none;
+}
+.widget.wide .pane h2 {
+  text-wrap: pretty;
+}
+.widget.wide .p-day .resultItem + .grouphead,
+.widget.wide .p-day .muted + .grouphead {
+  margin-top: 14px;
+}
+/* 학교 페이지에서 키웠을 때는 돌아가는 두 단추만 글로 적는다 */
+.popup .wtools button:not(.keep) span {
+  display: none;
+}
+@media (max-width: 1160px) {
+  .wtools button:not(.keep) span {
+    display: none;
   }
 }

@@ -38,7 +38,7 @@ node scripts/serve_local.js
 ```
 
 - 대화: http://127.0.0.1:8795/chat/
-- 팝업 시연: http://127.0.0.1:8795/widget/
+- 홈페이지에 띄운 모습: http://127.0.0.1:8795/widget/
 - 질문: `POST http://127.0.0.1:8795/api/chat`
 - 도구: `POST http://127.0.0.1:8795/mcp`
 - 종료: 터미널에서 Ctrl+C
@@ -70,17 +70,16 @@ node tests/home_full_test.js
 node tests/find_panel_test.js
 node tests/tab_state_test.js
 node tests/notice_date_test.js
-node tests/phone_keys_test.js
 node tests/context_route_test.js
 ```
 
 - **서버와 공개본**: 운영 서버에는 학교 공지 본문과 일부 첨부의 비공개 색인이 있다. 이 저장소에는 공지별 360자 이내의 발췌와 제목, 날짜, 첨부 주소가 있다. 개인정보와 저작권 때문에 원본 DB, 본문 전체, 첨부파일, 과거 OCR 원자료는 동봉하지 않는다. 같은 코드를 실행해도 기본 공개 자료만으로는 모든 운영 답변이 재현되지 않는다.
 - **첫 화면**: 묻는 칸, 곧 마감되는 공지 세 건, 자주 쓰는 기능 다섯 개만 둡니다. 답변은 결론 한 줄을 먼저 보여 주고, 근거 공지를 누르면 답에 쓴 문장을 칠해서 보여 줍니다.
-- **휴대폰 보기**: 채팅이 화면 전체를 씁니다. PC에서 질문이나 검색 칸을 누르면 한글·영문·숫자를 입력할 수 있는 자판이 열립니다. 실제 휴대폰에서는 기기 자판을 씁니다. 홈페이지 예시와 팝업은 접을 수 있고, 메뉴에서 창을 넓힐 수 있습니다.
+- **화면 크기**: 휴대폰에서는 화면을 가득 채우고, 태블릿에서는 가운데 한 줄로 모읍니다. PC에서는 왼쪽에서 묻고 찾고, 오른쪽에 공지와 근거를 펼칩니다.
 - **찾기**: 기본은 최신순입니다. 필터 단추 하나에서 신청 상태, 공지 종류, 게시 연도를 고르고, 적용한 조건은 하나씩 해제합니다. 적용하기 전에 몇 건이 나오는지 단추에 표시합니다. 마감 임박순은 남은 신청 기한을 한국 시각으로 비교하며, 지난 공지나 마감이 없는 공지는 뒤에 둡니다.
 - **첨부 검색**: [PDF·HWP·HWPX 색인 재현](docs/attachments.md). 공지 ID 1~5개를 지정해 `scripts/index_public.py`로 학교 공개 첨부를 별도 경로에 색인한다. `KAU_ATTACHMENTS`로 연결한다. 파일을 웹 공개 디렉터리에 넣지 않는다.
 - **AI 비서에게 맡기기**: 공지에서 준비 서류, 일정 계획, 문의 초안을 고른 뒤 미리 본 요청문을 복사한다. MCP 지원 비서에는 `/mcp`를 연결한다. 도구는 읽기 전용이다. 다른 서비스로 자동 제출하거나 계정에 접속하지 않는다. [비서 연결 안내](agent/)
-- **팝업**: [설치와 해제](widget/README.md). 시연은 승인된 동일 출처 안에서만 작동한다. 학교 홈페이지에는 설치하지 않았다.
+- **홈페이지에 띄우는 창**: 오른쪽 아래 단추를 누르면 작은 창이 뜨고, 전체 화면으로 키울 수 있습니다. 창을 연 채 다른 페이지로 넘어가도 나누던 대화가 이어지고, 공지 글을 읽는 중이면 그 공지부터 묻습니다. 학교 게시판을 본뜬 [시연 페이지](https://kau.13-209-92-75.sslip.io/widget/)에서 써 볼 수 있습니다. 같은 출처 안에서만 작동하며 학교 홈페이지에는 설치하지 않았습니다. [설치와 해제](widget/README.md)
 - **배포**: [서버 및 운영 입력](worker/README_AWS.md). `pipeline/refresh.sh`는 소규모 재현용, `pipeline/refresh_aws.sh`는 운영 갱신용이다. `refresh_server.sh`는 이전 환경의 관리용이며 로컬 실행 대상이 아니다.
 
 ## 이 저장소에 있는 것
@@ -88,7 +87,7 @@ node tests/context_route_test.js
 | 위치 | 내용 |
 |---|---|
 | `index.html`, `js/go_chat.js` | 첫 주소로 들어오면 `chat/`으로 넘기는 쪽지. 저장소 맨 위가 GitHub Pages 맨 위입니다 |
-| `chat/` | 대화 화면. 게시판, 찾기, 일정, 저장, 맞춤 상담, 두 공지 비교가 들어 있습니다. `store.js`가 자료를 읽고, `worker-modules.js`가 검색 파일을 병렬로 준비합니다. 지원하지 않는 환경은 기존 작업자로 다시 시도합니다. `worker.js`와 `kau-bridge.js`가 검색 코드를 화면 뒤에서 돌리고, `notice-text.js`와 `answer.js`가 공지 글을 항목으로 나눠 보여 줍니다 |
+| `chat/` | 대화 화면. 찾기, 일정, 저장, 맞춤 상담, 두 공지 비교가 들어 있습니다. `store.js`가 자료를 읽고, `worker-modules.js`가 검색 파일을 병렬로 준비합니다. 지원하지 않는 환경은 기존 작업자로 다시 시도합니다. `worker.js`와 `kau-bridge.js`가 검색 코드를 화면 뒤에서 돌리고, `notice-text.js`와 `answer.js`가 공지 글을 항목으로 나눠 보여 줍니다 |
 | `agent/` | 개인 AI에 연결하는 방법을 안내하는 화면 |
 | `mcp/` | AI 비서 연결 서버 코드. 질문 API `/api/chat`도 이 서버가 받습니다. 형식은 `mcp/README.md`에 있습니다 |
 | `mahachat/` | 옛 주소 호환. 넘김 쪽지와 서버가 읽는 사본만 있습니다 |
@@ -96,7 +95,7 @@ node tests/context_route_test.js
 | `data/` | 공개용 데이터. 공지 본문 전체는 없고, 제목·게시일·부서·원문 링크·신청 기간·본문에서 짧게 옮긴 글·검색용 낱말만 있습니다 |
 | `js/data_loader.js` | 데이터 불러오기. 처음에는 `corpus_index.json`만 받고, 답을 보여 줄 때 필요한 `bodies/` 파일만 나중에 받습니다 |
 | `collector/`, `scripts/` | 학교 게시판 증분 수집기, 독립 실행과 재현 도구 |
-| `widget/` | 홈페이지용 팝업 로더, 설치 예제와 스타일 |
+| `widget/` | 홈페이지에 띄우는 창의 로더(`loader.js`, `loader.css`)와, 학교 게시판을 본뜬 시연 페이지(`index.html`, `demo.js`, `demo.css`) |
 | `engine/` | 공지에서 신청 기간을 읽는 코드(`period_extract.py`), 말뭉치 만들기(`build_corpus.py`), 그림으로만 올라온 공지의 글자 읽기(`embedded_images.py`, `read_pictures.py`, `ocr_images.py`), 학교 학사일정 읽기(`school_calendar.py`) |
 | `pipeline/` | 글자 정리(`clean_corpus.js`), 공개용 데이터 만들기(`build_public.py`), 공개 전 점검(`check_repo.sh`, `pii_scan.py`), 자동 갱신(`refresh_aws.sh`) |
 | `worker/` | 서버 배포 설정과 안내(`README_AWS.md`, `deploy/aws/`), 언어모델 프록시 서버 코드 |

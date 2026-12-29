@@ -39,15 +39,21 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  border-radius: 32px;
-  padding: 8px 20px 8px 9px;
-  box-shadow: 0 3px 16px #06275935;
+  border-radius: 20px;
+  padding: 9px 20px 9px 10px;
+  /* 창의 머리와 같은 모양이라 단추가 그대로 창으로 커지는 것처럼 보인다 */
+  background: #fff;
+  color: #191f28;
+  font-weight: 700;
+  box-shadow:
+    0 8px 28px #0627593d,
+    0 0 0 1px #10264914;
 }
 img {
   display: block;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
 }
 button:focus-visible,
 a:focus-visible {
@@ -55,8 +61,44 @@ a:focus-visible {
   outline-offset: 3px;
 }
 @media (hover: hover) {
-  button:hover {
+  dialog button:hover {
     background: #1550c2;
+  }
+  :host > button:hover {
+    background: #f2f4f6;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: open 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-origin: 100% 100%;
+  }
+  /* 작은 창이 있던 자리에서 화면 가득 펼친다 */
+  dialog.wide[open] {
+    animation: grow 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* 페이지를 옮길 때마다 창이 튀어 오르지 않게 한다 */
+  dialog.again:not(.wide)[open] {
+    animation: none;
+  }
+}
+@media print {
+  :host {
+    display: none;
+  }
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes grow {
+  from {
+    clip-path: inset(calc(100% - 730px) 24px 24px calc(100% - 426px) round 26px);
+  }
+  to {
+    clip-path: inset(0 round 0);
   }
 }
 dialog {
@@ -66,7 +108,9 @@ dialog {
   position: fixed;
   inset: auto var(--edge) calc(var(--kau-b) + var(--edge)) auto;
   width: min(402px, 100vw - 2 * var(--edge));
-  height: min(686px, var(--kau-h) - 2 * var(--edge));
+  /* 학교 페이지의 위쪽 메뉴는 가리지 않는다 */
+  height: min(706px, var(--kau-h) - var(--edge) - 96px);
+  z-index: 2147483000;
   max-width: none;
   max-height: none;
   margin: 0;
@@ -86,9 +130,21 @@ dialog {
     --kau-h: 100dvh;
   }
 }
+/* 닫힌 창은 자리를 지킨 채 보이지만 않게 한다. 없애면 안에서 읽던 자리를 잃어, 다른 페이지에서 다시 열 때 맨 위로 돌아간다 */
+dialog:not([open]) {
+  display: block;
+  visibility: hidden;
+}
 dialog.wide {
-  width: min(560px, 100vw - 2 * var(--edge));
-  height: min(860px, var(--kau-h) - 2 * var(--edge));
+  --edge: 0px;
+  width: 100%;
+  height: var(--kau-h);
+  border-radius: 0;
+  box-shadow: none;
+}
+dialog.dark {
+  background: #17171c;
+  color: #fff;
 }
 dialog::backdrop {
   background: #0e264217;
@@ -102,6 +158,13 @@ dialog > div {
   justify-content: center;
   gap: 16px;
   padding: 20px;
+  /* 보통은 이 글이 보이기 전에 창 안이 그려진다. 늦어질 때만 보인다 */
+  animation: late 0s 0.6s both;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
 }
 p {
   margin: 0;
@@ -115,6 +178,11 @@ iframe {
   width: 100%;
   height: 100%;
   border: 0;
+}
+iframe.wait {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
 }
 @media (max-width: 540px), (max-height: 460px) {
   :host > button {

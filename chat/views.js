@@ -1,4 +1,4 @@
-/* 화면 그리기: 게시판, 도우미 창, 그 안의 쪽들. 상태는 app.js가 갖고 여기서는 글만 만든다 */
+/* 화면 그리기: 도우미 창의 틀과 그 안의 쪽들. 상태는 app.js가 갖고 여기서는 글만 만든다 */
 'use strict';
 
 /* ───────── 함께 쓰는 조각 ───────── */
@@ -33,51 +33,8 @@ const noticeDay = s => {
   return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === s ? s : '';
 };
 const noticeHm = t => (typeof t === 'string' && /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(t) ? t.padStart(5, '0') : '');
-const noticeTime = (day, hm = '') => (day ? `<time datetime="${day}${hm ? 'T' + hm + '+09:00' : ''}">${dots(day)}${hm ? ' ' + hm : ''}</time>` : '');
-const noticePost = d => (noticeDay(d.date) ? `<span class="notice-post">게시 ${noticeTime(d.date)}</span>` : '');
 
-function noticeDate(d, scope = '') {
-  const application = ['open', 'upcoming', 'closed'].includes(d.state);
-  const start = application ? noticeDay(d.start) : '',
-    end = application ? noticeDay(d.end) : '';
-  const { date, hm } = clock();
-  const past = (day, time) => day < date || (day === date && !!time && time < hm);
-  const beg = noticeHm(d.beg),
-    tm = noticeHm(d.tm);
-  const closed = d.state === 'closed' || (end && past(end, tm));
-  const before = start > date || (start === date && beg > hm);
-  const showStart = start && (scope === 'start' || (!scope && !closed && (before || !end)));
-  let label,
-    value,
-    state,
-    left = '';
-  if (!scope && showStart && end && !closed) {
-    const opening = noticeDate(d, 'start');
-    const closing = noticeDate(d, 'end');
-    return { ...closing, html: opening.html + closing.html };
-  }
-  if (showStart) {
-    label = '신청 시작';
-    value = noticeTime(start, beg);
-    state = before ? 'upcoming' : 'info';
-  } else if (end) {
-    label = closed ? '마감' : '마감일';
-    value = noticeTime(end, tm);
-    state = closed ? 'closed' : before ? 'upcoming' : 'open';
-    if (!closed) {
-      const days = (Date.parse(end) - Date.parse(date)) / 86400000;
-      left = ` <span class="date-left">${days ? 'D-' + days : 'D-day'}</span>`;
-    }
-  } else {
-    const status = d.state === 'rolling' ? '상시' : stateText(d);
-    const prefix = status === '게시' ? '' : `<strong>${status}</strong> · `;
-    return { posted: true, html: `<span class="date-line">${prefix}${noticePost(d)}</span>` };
-  }
-  const html = `<span class="date-line"><strong class="st-${state}">${label}</strong> ${value}${left}</span>`;
-  return { html, left, past: showStart ? past(start, beg) : closed };
-}
-
-/* ───────── 도우미 창의 날짜 글 ─────────
+/* ───────── 날짜 글 ─────────
  * 목록 한 줄에는 언제까지인지와 며칠 남았는지만 쓴다. 게시일이나 행사일은 마감일로 쓰지 않는다 */
 const dayPlus = (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10);
 const daysTo = day => Math.round((Date.parse(day) - Date.parse(clock().date)) / 864e5);
@@ -174,98 +131,18 @@ function sourceCard(j, label = '근거 공지') {
   return btn('src:' + j, `${ic('doc', 22, 1.9)}<span><b>${esc(d.title)}</b><small>${who}</small></span>${ic('right', 18, 2.2)}`, 'srcbtn');
 }
 
-/* ───────── 바깥 틀 ───────── */
-const stops = [
-  ['home', '첫 화면', '검색하거나 읽고 있는 공지에 바로 질문'],
-  ['search', '공지 찾기', '종류와 신청 상태, 게시 연도로 검색'],
-  ['calendar', '일정', '신청 시작일과 마감일을 달력에서 확인'],
-  ['bookmark', '저장함', '책갈피를 누른 공지를 한곳에서 확인'],
-  ['chat', '맞춤 상담', '내 상황에 맞는 공지만 골라 보기'],
-];
-const themeName = () => (theme === 'dark' ? '라이트 모드' : '다크 모드');
-const topBrand = () =>
-  `<div class="identity"><img src="${art.icon}" alt=""><div><strong>KAU 공지 도우미</strong><span>엑스윙 학생 팀 시제품 · 학교 공식 서비스가 아닙니다</span></div></div><div class="switch" role="group" aria-label="보기 방식">${nav(
-    'mobile',
-    ic('phone') + '휴대폰 보기',
-    view === 'mobile',
-  )}${nav('pc', ic('monitor') + '홈페이지 예시', view === 'pc')}</div><div class="rightacts">${btn(
-    'theme',
-    ic(theme === 'dark' ? 'sun' : 'moon') + `<span>${theme === 'dark' ? '밝게' : '어둡게'}</span>`,
-    'gridact',
-    themeName(),
-  )}${btn('about', ic('info', 17) + '<span>이용 안내</span>', 'gridact', '이용 안내')}</div>`;
-const guide = () =>
-  `<div class="caption"><span>한국항공대학교 홈페이지 공지에서 찾아요</span><h1>KAU 공지 도우미</h1><p>바로 묻거나, 공지를 읽다<br>궁금한 부분만 이어서 물어보세요.</p></div><nav aria-label="바로 가기" class="steps">${stops
-    .map(([icon, name, text], n) => btn('demo:' + n, `<i>${ic(icon)}</i><span><b>${name}</b><small>${text}</small></span>`, 'step', name))
-    .join('')}</nav><div class="sidefoot">${btn('hide', '', 'minor')}<small class="checkedAt"></small></div>`;
-const phoneStatus = () =>
-  '<div class="sys" aria-hidden="true"><b>9:41</b><i></i><svg width="64" height="14" viewBox="0 0 64 14" fill="currentColor"><path d="M2 12V9h3v3zm4 0V7h3v5zm4 0V4h3v8zm4 0V2h3v10zM22 5Q30-2 38 5l-2 2q-6-5-12 0zm3 3q5-5 10 0l-2 2q-3-3-6 0zm3 3q2-2 4 0l-2 2z"/><rect x="42" y="2" width="19" height="10" rx="2.4" fill="none" stroke="currentColor"/><rect x="44" y="4" width="15" height="6" rx="1"/><path d="M62 5h1.5v4H62z"/></svg></div>';
-
-/* ───────── 학교 게시판 ───────── */
-const siteList = () => {
-  const list = board === '전체' ? archive : archive.filter(j => docAt(j).board === board);
-  return siteWord ? filtered(list, siteWord) : list;
-};
-const shortBoard = b => (b === '장학/대출공지' ? '장학' : b.replace('공지', ''));
-function siteRows() {
-  if (!loaded) return `<div class="sitewait">${loading()}</div>`;
-  const list = siteList();
-  if (!list.length) return '<p class="fine">제목이나 부서에 그 말이 든 공지가 없어요.</p>';
-  return (
-    list
-      .slice(0, siteLimit)
-      .map(j => {
-        const d = docAt(j),
-          when = noticeDate(d);
-        return btn(
-          'read:' + j,
-          `<span>${shortBoard(d.board)}</span><strong>${esc(d.title)}${when.posted ? '' : when.html}</strong><span>${esc(d.dept)}</span><span class="site-post"><span>게시</span> ${noticeTime(noticeDay(d.date))}</span>`,
-          'siterow',
-        );
-      })
-      .join('') + (list.length > siteLimit ? btn('siteMore', '공지 더 보기' + ic('down', 16), 'morelist') : '')
-  );
-}
-/** digest가 계산한 기간만 다시 그린다. 공지에서 읽은 항목과 본문은 그대로 둔다. */
-function noticeField(d, row) {
-  if (!row.period && !row.rounds) return rowText(row.v);
-  const period = () => (noticeDay(d.start) ? noticeDate(d, 'start').html : '') + noticeDate(d, 'end').html;
-  if (row.period) return period();
-  return row.rounds
-    .map(x => {
-      const name = x.n + x.unit + ': ';
-      if (dated(d) && d.start === x.start && d.end === x.end) return name + period();
-      return name + noticeTime(noticeDay(x.start), noticeHm(x.bt)) + ' ~ ' + noticeTime(noticeDay(x.end), noticeHm(x.et));
-    })
-    .join('<br>');
-}
-function siteArticle(j) {
-  const d = docAt(j);
-  const { list, lines } = digest(d);
-  const text = list.map(r => `<p><b>${esc(r.name)}</b>${noticeField(d, r)}</p>`).join('') + lines.map(x => `<p>${rowText(x)}</p>`).join('');
-  return `<article><h3>${esc(d.title)}</h3><small>${esc(d.dept)} &nbsp; ${noticePost(d)}</small><div class="articletext">${
-    d.quote === undefined ? waiting : text || `<p>${noBody(d)}</p>`
-  }</div><div class="articlefoot">${aLink(d.url, '학교 원문 열기' + ic('open', 16), 'outline')}${d.at?.length ? btn('files:' + j, ic('clip') + '첨부파일 ' + d.at.length + '개', 'outline') : ''}</div>${
-    text ? '<p class="fine">공지의 일부만 옮긴 글이에요. 전체 내용은 학교 원문에서 확인하세요.</p>' : ''
-  }<div class="pair">${btn('siteBack', '목록', 'outline')}${btn('connect:' + j, '이 글에 질문하기', 'primary')}</div></article>`;
-}
-function campus() {
-  const reading = upper === 'read';
-  const tabs = BOARDS.map(b => nav('board:' + b, boardName(b), !reading && b === board)).join('');
-  const side = BOARDS.map(b => nav('board:' + b, b === '전체' ? '공지사항' : boardName(b), b === (reading ? docAt(chosen).board : board))).join('');
-  const search = `<input class="searchBoard" type="search" maxlength="100" placeholder="공지 제목이나 부서" aria-label="게시판에서 찾기" value="${esc(siteWord)}">`;
-  return `<div class="campus" aria-label="공지 게시판"><div class="camphead"><img src="${art.logo}" alt="한국항공대학교"><div class="fake-nav" aria-hidden="true"><span>KAU소식</span><span>입학/교육</span><b>항대생활</b><span>학교소개</span><span>연구/산학</span></div>${btn(
-    'siteSearch',
-    ic('search', 21),
-    'ico',
-    '공지 검색',
-  )}${btn('boardmenu', ic('menu', 22), 'ico', '게시판 선택')}</div><div class="campmain"><div class="campnav"><b>항대생활</b><span>교육과정</span><span>수업 및 성적</span><span>학생민원</span><span>장학 및 대출</span><b>KAU광장</b>${side}</div><div class="board"><div class="desk-trail">항대생활 &nbsp; / &nbsp; KAU광장 &nbsp; / &nbsp; 공지사항</div><h2>${
-    reading ? boardName(docAt(chosen).board) : board === '전체' ? '공지사항' : boardName(board)
-  }</h2>${
-    reading
-      ? siteArticle(chosen)
-      : `<div class="bnav">${tabs}</div>${upper === 'search' ? search : ''}<div class="sitetable"><div class="thead"><span>구분</span><span>제목</span><span>작성 부서</span><span>게시일</span></div><div class="siterows">${siteRows()}</div></div>`
-  }</div></div></div>`;
+/* ───────── 쪽 하나를 이루는 값 ───────── */
+const pageState = () => ({ phase, notice, detailKind, liveState, advice, choice, delegation });
+const usePage = p => void ({ phase, notice, detailKind, liveState, advice, choice, delegation } = p);
+/** 잠깐 다른 쪽이 된 것처럼 그린다. trail은 그 쪽까지 온 길이다 */
+function drawAs(state, trail, draw) {
+  const now = pageState(),
+    road = prevState.splice(0, prevState.length, ...trail);
+  usePage({ ...now, ...state });
+  const html = draw();
+  usePage(now);
+  prevState.splice(0, prevState.length, ...road);
+  return html;
 }
 
 /* ───────── 도우미 창 틀 ─────────
@@ -280,8 +157,8 @@ const heads = {
   menu: '메뉴',
   handoff: 'AI 비서에게 맡기기',
   about: '이용 안내',
-  boardmenu: '게시판 선택',
 };
+const themeName = () => (theme === 'dark' ? '라이트 모드' : '다크 모드');
 const isSheet = name => ['src', 'files', 'event'].includes(name);
 /** 답변에서 올린 근거라면 그 답의 첫 항목. 근거 글에서 같은 줄을 찾아 칠한다 */
 function usedRow() {
@@ -300,7 +177,7 @@ const sheetName = () => {
   return d?.quote && evidence(d, usedRow()).hit ? '이 문장을 보고 답했어요' : '공지에 이렇게 적혀 있어요';
 };
 function head() {
-  const shut = popupView() ? btn('hide', ic('close', 24, 2), 'ico', '공지 도우미 접기') : '';
+  const shut = kauPanel && !wide ? sizeButton() + btn('hide', ic('close', 24, 2), 'ico', '공지 도우미 접기') : '';
   if (isSheet(phase))
     return `<div class="widgethead sheethead"><b>${sheetName()}</b><div class="flex"></div>${btn('back', ic('close', 24, 2), 'ico', '닫기')}</div>`;
   if (isTabRoot(phase))
@@ -313,19 +190,22 @@ function head() {
   const keepable = ['ask', 'context', 'detail'].includes(phase) && docAt(notice);
   return `<div class="widgethead sub">${btn('back', ic('left', 26, 2), 'ico', '이전 화면')}<b>${heads[phase] || ''}</b><div class="flex"></div>${keepable ? isave(notice) : ''}${shut}</div>`;
 }
+/** 작은 창과 전체 화면을 오가는 단추 */
+const sizeButton = () => btn('enlarge', ic(tall ? 'shrink' : 'expand', 21, 2), 'ico size', tall ? '작은 창으로 보기' : '전체 화면으로 보기');
 const talk = hint =>
   `<form class="talk" role="search"><input type="text" maxlength="350" aria-label="공지 질문" autocomplete="off" enterkeyhint="send" placeholder="${hint}" value="${esc(
     draft,
   )}"><button aria-label="질문 보내기" class="submit" type="submit">${ic('up', 20, 2.6)}</button></form>`;
 const entry = () =>
   ['ask', 'context'].includes(phase) ? `<div class="entry">${talk(phase === 'ask' ? '이어서 물어보세요' : '이 공지에 물어보세요')}</div>` : '';
+const tabs = () => [
+  ['home', 'home', '홈', 'start'],
+  ['find', 'search', '찾기', 'find'],
+  ['agenda', 'calendar', '일정', 'agenda'],
+  ['saved', 'bookmark', '저장함', 'saved'],
+];
 const bottomNav = () =>
-  `<nav aria-label="도우미 탭" class="railnav">${[
-    ['home', 'home', '홈', 'start'],
-    ['find', 'search', '찾기', 'find'],
-    ['agenda', 'calendar', '일정', 'agenda'],
-    ['saved', 'bookmark', '저장함', 'saved'],
-  ]
+  `<nav aria-label="도우미 탭" class="railnav">${tabs()
     .map(([a, icon, label, root]) => {
       const on = activeTab() === root;
       return btn(a, solid(icon) + `<span>${label}</span>`, on ? 'on' : '', '', `aria-pressed="${on}"${on ? ' aria-current="page"' : ''}`);
@@ -336,14 +216,9 @@ const pageHtml = () => `${head()}<div class="scroll" aria-live="polite">${conten
 /** 창 전체. 시트는 바로 앞 화면을 뒤에 깔고 그 위에 올린다. 뒤 화면은 보이기만 하고 눌리지 않는다 */
 function frame() {
   if (!isSheet(phase)) return `<div class="page p-${phase}">${pageHtml()}</div>`;
-  const p = prevState.findLast(x => !isSheet(x.phase));
-  const sheet = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${sheetName()}">${pageHtml()}</div><button type="button" class="dim" data-act="back" tabindex="-1" aria-label="닫기"></button>`;
-  if (!p) return sheet;
-  const now = { phase, notice, liveState, advice, choice, delegation };
-  ({ phase, notice, liveState, advice, choice, delegation } = p);
-  const back = `<div class="page under p-${phase}" inert aria-hidden="true">${pageHtml()}</div>`;
-  ({ phase, notice, liveState, advice, choice, delegation } = now);
-  return sheet + back;
+  const p = prevState.findLast(x => !isSheet(x.phase)),
+    sheet = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${sheetName()}">${pageHtml()}</div><button type="button" class="dim" data-act="back" tabindex="-1" aria-label="닫기"></button>`;
+  return sheet + (p ? drawAs(p, [...prevState], () => `<div class="page under p-${phase}" inert aria-hidden="true">${pageHtml()}</div>`) : '');
 }
 
 /* ───────── 첫 화면과 메뉴 ───────── */
@@ -363,7 +238,7 @@ function searchLabel(e) {
   ];
 }
 /** 첫 카드: 곧 마감되는 순서로 세 건. 신청 중인 공지가 없으면 곧 열리는 공지를 보인다 */
-function soonCard() {
+function soonCard(max = 3) {
   if (loadError) return `<section class="card">${loading()}</section>`;
   if (!loaded)
     return `<section class="card" aria-busy="true"><h2>곧 마감돼요</h2><p class="muted" role="status">공지를 불러오고 있어요.</p></section>`;
@@ -381,13 +256,21 @@ function soonCard() {
     ? btn('openings', `신청 중인 공지 ${all}건 보기` + ic('right', 16, 2.2), 'foot')
     : btn('fresh', '최신 공지 보기' + ic('right', 16, 2.2), 'foot');
   return `<section class="card"><h2>${name}</h2>${list
-    .slice(0, 3)
+    .slice(0, max)
     .map(j => record(j))
     .join('')}${foot}</section>`;
 }
-const homeBody = () => {
+/** 학교 공지 글 위에 떠 있으면 그 공지부터 보인다 */
+const hereCard = () => {
+  const j = kauPanel ? seatOf(kauPanel.notice) : -1;
+  return j < 0
+    ? ''
+    : `<section class="card menu">${line('connect:' + j, glyphOf(docAt(j)), esc(briefOf(docAt(j))), '보고 있는 공지에 질문하기')}</section>`;
+};
+const homeBody = () => hereCard() + (wide ? soonCard(5) : soonCard() + homeMenus());
+const homeMenus = () => {
   const newest = archive.length ? noticeDay(docAt(archive[0]).date) : '';
-  return `${soonCard()}<section class="card menu">${line('counsel', 'person', '나에게 맞는 공지', '상태만 고르면 찾아 드려요')}${line(
+  return `<section class="card menu">${line('counsel', 'person', '나에게 맞는 공지', '상태만 고르면 찾아 드려요')}${line(
     'fresh',
     'page',
     '새로 올라온 공지',
@@ -402,27 +285,16 @@ const homeView = () => `<div class="pad home">${talk('궁금한 공지를 물어
 const toggle = (action, name, on) =>
   btn(action, `<span>${name}</span><i aria-hidden="true"></i>`, 'switchrow', '', `role="switch" aria-checked="${on}"`);
 const menuView = () =>
-  toggle('theme:menu', '다크 모드', theme === 'dark') +
-  (popupView() ? toggle('enlarge', '창 넓게 보기', tall) : '') +
-  btn('about', '<span>이용 안내</span>' + ic('right', 18, 2.2), 'switchrow');
+  toggle('theme:menu', '다크 모드', theme === 'dark') + btn('about', '<span>이용 안내</span>' + ic('right', 18, 2.2), 'switchrow');
 const aboutView = () =>
   title('학교 공지에서<br>필요한 내용을 찾아요') +
   `<p>한국항공대학교 홈페이지에 올라온 공지를 서버가 30분마다 확인해요. 지금 자료는 ${checkedText().replace(/ (?:기준|확인)$/, '')} 기준이에요.</p>` +
   '<p>답은 공지에 적힌 내용에서 찾아요. 공지에 없는 내용은 찾지 못했다고 알려 드려요. 신청 자격이나 금액처럼 중요한 조건은 원문에서 확인하세요.</p>' +
-  '<p>질문은 답을 찾는 팀 서버로 보내고, 서버에는 남기지 않아요. 서버에 닿지 않으면 이 기기에서 찾아요. 최근 검색과 저장한 공지, 서류 체크는 이 브라우저에만 남아요. 홈의 최근 검색에서 기록을 지울 수 있어요.</p>' +
+  `<p>질문은 답을 찾는 팀 서버로 보내고, 서버에는 남기지 않아요. 서버에 닿지 않으면 이 기기에서 찾아요. 최근 검색과 저장한 공지, 서류 체크는 이 브라우저에만 남아요. 홈의 최근 검색에서 기록을 지울 수 있어요.${
+    kauPanel ? ' 나누던 대화는 이 탭을 닫을 때까지만 남아요.' : ''
+  }</p>` +
   '<p>접수나 제출은 대신하지 않아요.</p>' +
   '<small class="credit">공지·홈페이지 이미지: 한국항공대학교 및 각 부서<br>글꼴: Pretendard · SIL OFL 1.1</small>';
-const boardMenuView = () =>
-  '<div class="bleed">' +
-  BOARDS.map(b =>
-    line(
-      'board:' + b,
-      { '장학/대출공지': 'coin', 학사공지: 'cap', 행사공지: 'flag', 일반공지: 'mega' }[b] || 'page',
-      b === '전체' ? '전체 공지' : boardName(b),
-    ),
-  ).join('') +
-  '</div>';
-
 /* ───────── 찾기 ───────── */
 function queryIndex(fields = currentFilters()) {
   const { kind, status, from, to } = fields;
@@ -516,6 +388,10 @@ function savedView() {
 const weekStart = s => dayPlus(s, -new Date(s).getUTCDay());
 function calendarView() {
   if (!loaded) return `<div class="pad calendar">${loading()}</div>`;
+  const { grid, day } = calendarParts();
+  return `<div class="pad calendar">${grid}${wide ? '' : `<div class="daylist">${day}</div>`}</div>`;
+}
+function calendarParts() {
   const { date: today } = clock();
   const from = calFrom || weekStart(today),
     days = Array.from({ length: 35 }, (_, i) => dayPlus(from, i)),
@@ -550,18 +426,19 @@ function calendarView() {
     })
     .join('');
   const all = map.get(active) || [];
-  return `<div class="pad calendar"><div class="caltop"><h2>${here ? '5주 안에' : longMD(from) + '부터<br>5주 동안'}<br><span class="key">${sum}건</span>이 ${verb}</h2><div class="seg" role="group" aria-label="날짜 기준">${nav(
+  const grid = `<div class="caltop"><h2>${here ? '5주 안에' : longMD(from) + '부터<br>5주 동안'}<br><span class="key">${sum}건</span>이 ${verb}</h2><div class="seg" role="group" aria-label="날짜 기준">${nav(
     'calmode:end',
     '마감',
     end,
   )}${nav('calmode:start', '시작', !end)}</div></div><div class="calgrid">${[...'일월화수목금토'].map(t => `<b>${t}</b>`).join('')}${cells}</div><div class="calmove">${btn(
     'calmove:-1',
     ic('left', 18, 2.2) + '이전 5주',
-  )}${here && !calSel ? '' : btn('caltoday', '오늘')}${btn('calmove:1', '다음 5주' + ic('right', 18, 2.2))}</div>${
-    active
-      ? `<div class="daylist"><h3 class="grouphead">${wkDay(active)}</h3>${all.length ? all.map(j => record(j, calScope)).join('') : sub('이날은 일정이 없어요.')}</div>`
-      : `<div class="daylist">${sub('이 기간에 확인된 일정이 없어요.')}</div>`
-  }</div>`;
+  )}${here && !calSel ? '' : btn('caltoday', '오늘')}${btn('calmove:1', '다음 5주' + ic('right', 18, 2.2))}</div>`;
+  const dayRows = (k, list) =>
+    `<h3 class="grouphead">${wkDay(k)}</h3>${list.length ? list.map(j => record(j, calScope)).join('') : sub('이날은 일정이 없어요.')}`;
+  const later = wide ? keys.filter(k => k > active) : [];
+  const day = active ? dayRows(active, all) + later.map(k => dayRows(k, map.get(k))).join('') : sub('이 기간에 확인된 일정이 없어요.');
+  return { grid, day };
 }
 /** 달력에 넣을 일정. 시작일을 골랐으면 시작일을, 아니면 마감일을 쓴다 */
 const eventOf = j => {
@@ -713,11 +590,10 @@ function compareView() {
 
 /* ───────── 공지 하나 ───────── */
 function contextView(j) {
-  const d = docAt(j),
-    here = upper === 'read' && chosen === j;
-  return `<div class="pad connected">${pic(glyphOf(d), 48)}<p class="basis">${here ? '읽고 있는 공지' : '이 공지에 질문하기'}</p>${title(esc(briefOf(d)))}<p class="when">${dueOf(d).when}</p>${
-    d.quote === undefined ? waiting : asks([...askFirst(d), ['detail:' + j, '이 공지 요약해 줘']])
-  }${sourceCard(j)}${KauHand.link(j)}</div>`;
+  const d = docAt(j);
+  return `<div class="pad connected">${pic(glyphOf(d), 48)}<p class="basis">${kauPanel?.notice === d.id ? '보고 있는 공지' : '이 공지에 질문하기'}</p>${title(esc(briefOf(d)))}<p class="when">${dueOf(d).when}</p>${
+    d.quote === undefined ? waiting : asks([...askFirst(d), ...(wide ? [] : [['detail:' + j, '이 공지 요약해 줘']])])
+  }${wide ? '' : sourceCard(j) + KauHand.link(j)}</div>`;
 }
 /** 요약 화면의 큰 제목: 공지 이름과 지금 할 일이 언제인지 */
 function detailTitle(d) {
@@ -771,6 +647,7 @@ function prepView(d) {
 }
 const askOrOpen = (j, d) => {
   const web = aLink(d.url, '학교 원문 열기', 'primary');
+  if (web && talking(j)) return `<div class="cta">${web}</div>`;
   return `<div class="cta${web ? ' two' : ''}">${btn('connect:' + j, '질문하기', web ? 'outline' : 'primary')}${web}</div>`;
 };
 function articleView(j, d) {
@@ -834,6 +711,83 @@ const pastView = () =>
       sub('이 브라우저에만 남아요. 누르면 같은 조건으로 다시 찾아요.')
     : `<div class="blank">${pic('clock', 64)}${emptyBox('최근 검색이 없어요.', '질문하거나 조건을 골라 찾으면 여기에 남아요.', outline('ask', '새 질문 시작하기'))}</div>`;
 
+/* ───────── 넓은 화면 ─────────
+ * 작은 창과 같은 쪽을 그대로 쓰고 놓는 자리만 바꾼다. 아래 탭은 바깥 메뉴로 나가고,
+ * 위로 덮이던 공지 요약과 근거는 오른쪽 칸에 놓인다. 그동안 왼쪽 칸은 그대로 남는다 */
+const inMain = name => ['start', 'find', 'agenda', 'saved', 'ask', 'context', 'counsel', 'compare', 'past'].includes(name);
+/** 왼쪽 칸에 남을 쪽(main), 거기까지 온 길(road), 오른쪽 칸에 차례로 연 쪽(opened) */
+function wideSpots() {
+  const at = inMain(phase) ? prevState.length : prevState.findLastIndex(p => inMain(p.phase));
+  if (at === prevState.length) return { main: pageState(), road: [...prevState], opened: [] };
+  if (at < 0) return { main: { phase: 'start', notice: -1, liveState: null, scroll: 0 }, road: [], opened: [...prevState, pageState()] };
+  return { main: prevState[at], road: prevState.slice(0, at), opened: [...prevState.slice(at + 1), pageState()] };
+}
+/** 왼쪽 쪽에 딸려 오른쪽 칸에 먼저 보일 쪽 [쪽, 공지]. 답이 공지 하나에서 나왔으면 그 근거, 목록이면 맨 첫 줄의 공지다. 없으면 null */
+let side = null;
+function sidePage(html) {
+  if (!loaded || ['start', 'agenda', 'past', 'compare'].includes(phase)) return null;
+  if (phase === 'context') return ['detail', notice];
+  if (phase === 'ask' && liveState?.ids?.length === 1 && !liveState.other) return ['src', liveState.ids[0]];
+  const row = /data-act="detail:(\d+)"/.exec(phase === 'ask' ? html.slice(Math.max(0, html.lastIndexOf('<div class="turn'))) : html);
+  return row ? ['detail', +row[1]] : null;
+}
+/** 지금 왼쪽 칸에서 이 공지로 이야기하는 중인지 */
+const talking = j => {
+  const main = wide && prevState.findLast(p => inMain(p.phase));
+  return !!main && ['ask', 'context'].includes(main.phase) && main.notice === j;
+};
+/** 오른쪽 칸의 한 쪽. 돌아갈 데가 있을 때만 뒤로 단추를 둔다 */
+function paneHtml(canBack) {
+  const body = `<div class="scroll" aria-live="polite">${contentView()}</div>`;
+  if (phase === 'src') return `<div class="page p-src"><div class="widgethead panehead"><b>${sheetName()}</b></div>${body}</div>`;
+  const keep = phase === 'detail' && docAt(notice) ? isave(notice) : '';
+  const top = canBack
+    ? `<div class="widgethead sub">${btn('back', ic('left', 26, 2), 'ico', '이전 화면')}<b>${heads[phase] || ''}</b><div class="flex"></div>${keep}</div>`
+    : `<div class="widgethead corner">${keep}</div>`;
+  return `<div class="page p-${phase}">${top}${body}</div>`;
+}
+function wideFrame() {
+  const { main, road, opened } = wideSpots(),
+    here = [...road, main];
+  const left = drawAs(
+    main,
+    road,
+    () =>
+      `<div class="page p-${phase}">${isTabRoot(phase) ? '' : head()}<div class="scroll" aria-live="polite">${contentView()}</div>${entry()}</div>`,
+  );
+  const first = (side = drawAs(main, road, () => sidePage(left)));
+  const base = () => {
+    if (main.phase === 'agenda' && loaded)
+      return `<div class="page p-day"><div class="scroll" aria-live="polite"><div class="pad">${calendarParts().day}</div></div></div>`;
+    if (first) return drawAs({ phase: first[0], notice: first[1] }, here, () => paneHtml(false));
+    return main.phase === 'compare'
+      ? ''
+      : `<div class="page p-start"><div class="scroll"><div class="pad home"><div class="homebody">${homeMenus()}</div></div></div></div>`;
+  };
+  const draw = n => drawAs(opened[n], [...here, ...opened.slice(0, n)], () => paneHtml(n > 0 || !first || first[0] !== phase));
+  let right;
+  const top = opened.length - 1;
+  if (top < 0) right = base();
+  else if (!isSheet(phase) || (phase === 'src' && first?.[0] === 'src' && !top)) right = draw(top);
+  else {
+    const under = opened.findLastIndex(p => !isSheet(p.phase));
+    right = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${sheetName()}">${pageHtml()}</div><button type="button" class="dim" data-act="back" tabindex="-1" aria-label="닫기"></button><div class="under" inert aria-hidden="true">${under < 0 ? base() : draw(under)}</div>`;
+  }
+  return `${wideNav()}<div class="main">${left}</div>${right ? `<div class="pane">${right}</div>` : ''}`;
+}
+const wideNav = () =>
+  `<header class="wnav"><button type="button" class="wbrand" data-act="home"><img alt="" src="${art.face}"><b>공지 도우미</b></button><nav aria-label="도우미 메뉴">${tabs()
+    .map(([a, icon, label, root]) =>
+      btn(a, solid(icon, 22) + `<span>${label}</span>`, activeTab() === root ? 'on' : '', '', activeTab() === root ? 'aria-current="page"' : ''),
+    )
+    .join(
+      '',
+    )}</nav><div class="wtools">${btn('theme', ic(theme === 'dark' ? 'sun' : 'moon', 20, 2) + `<span>${themeName()}</span>`, '', themeName())}${btn('about', ic('info', 20, 2) + '<span>이용 안내</span>', '', '이용 안내')}${
+    kauPanel
+      ? `<i class="bar"></i>${btn('enlarge', ic('shrink', 20, 2) + '<span>작은 창으로</span>', 'keep', '작은 창으로 보기')}${btn('hide', ic('close', 22, 2) + '<span>닫기</span>', 'keep', '공지 도우미 접기')}`
+      : ''
+  }</div></header>`;
+
 /* ───────── 지금 쪽 ───────── */
 const wholePage = {
   start: homeView,
@@ -848,7 +802,6 @@ const innerPage = {
   about: aboutView,
   menu: menuView,
   handoff: KauHand.view,
-  boardmenu: boardMenuView,
   past: pastView,
   ask: askView,
   detail: () => articleView(notice, docAt(notice)),
@@ -860,11 +813,14 @@ const contentView = () => (wholePage[phase] ? wholePage[phase]() : `<div class="
 
 /** 지금 쪽을 그리는 데 발췌가 필요한 공지 */
 function needs() {
+  if (!wide) return needsHere();
+  const { main, road, opened } = wideSpots();
+  return [...new Set([...needsHere(), ...drawAs(main, road, needsHere), ...opened.map(p => p.notice), side ? side[1] : -1])].filter(j => docAt(j));
+}
+function needsHere() {
   const list = [];
-  if (upper === 'read') list.push(chosen);
   if (['context', 'detail', 'src', 'files', 'handoff'].includes(phase)) list.push(notice);
-  if (phase === 'ask' && liveState && !liveState.wait)
-    list.push(...(liveState.spans?.map(x => x.j) || (liveState.ids?.length === 1 ? liveState.ids : [])));
+  if (phase === 'ask' && !liveState?.wait && liveState?.ids?.length === 1) list.push(...liveState.ids);
   if (phase === 'compare') list.push(...compare);
   if (phase === 'counsel' && advice !== '' && choice !== '') list.push(...counselList().ids);
   return list.filter(j => docAt(j));

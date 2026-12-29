@@ -46,7 +46,7 @@ async function main() {
   const j = run('archive.find(k => docAt(k).state === "open" && docAt(k).body) ?? archive[0]');
   const doc = run('docAt(' + j + ')');
   const open = 'handoff:' + j;
-  for (const action of ['read', 'detail', 'src']) {
+  for (const action of ['connect', 'detail', 'src']) {
     const html = await s.open(action + ':' + j);
     check('공지별 진입: ' + action, html.includes('data-act="' + open + '"'));
   }

@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const P = path.join(__dirname, '..');
-const SCREEN = ['ui.js', 'embed.js', 'store.js', 'notice-text.js', 'offices.js', 'answer.js', '../js/pii_mask.js', 'handoff.js', 'views.js', 'phone-keys.js', 'app.js'];
+const SCREEN = ['ui.js', 'embed.js', 'store.js', 'notice-text.js', 'offices.js', 'answer.js', '../js/pii_mask.js', 'handoff.js', 'views.js', 'app.js'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const copy = x => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
 const basics = () => ({ console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, setImmediate, queueMicrotask, URL, URLSearchParams, TextEncoder, TextDecoder, performance, Blob, AbortController });
@@ -24,8 +24,8 @@ function element(name) {
 }
 
 /** grab(주소) → { ok, status, body } 로 자료 읽기를 바꿔 끼울 수 있다. server(보낸 본문) → 답 객체를 주면 질문 API 노릇을 한다(없으면 404라 화면이 제 자료로 답한다)
- *  kept에 앞 화면의 store를 주면 같은 브라우저에서 새로 연 것처럼 남긴 것을 이어받는다 */
-async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'data'), search = '', grab, server, wait = true, kept } = {}) {
+ *  kept에 앞 화면의 store를 주면 같은 브라우저에서 새로 연 것처럼, session에 앞 화면의 session을 주면 같은 탭에서 다른 페이지로 옮긴 것처럼 남긴 것을 이어받는다 */
+async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'data'), search = '', grab, server, wait = true, kept, session = new Map() } = {}) {
   const fetched = [], files = [], els = new Map(), store = kept || new Map(), sent = [];
   const get = async (url, opt) => {
     fetched.push(String(url));
@@ -57,13 +57,14 @@ async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'da
     terminate() {}
   }
   const $ = sel => { if (!els.has(sel)) els.set(sel, element(sel)); return els.get(sel); };
+  const drawer = m => ({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) });
   const root = element('html'); root.dataset = { v: '1', theme: 'light' };
   const trail = { state: null, replaceState(s) { trail.state = s; }, pushState(s) { trail.state = s; }, go() {}, back() {} };
   const ctx = Object.assign(basics(), {
     document: { querySelector: $, querySelectorAll: () => [], documentElement: root, body: element('body'), activeElement: null, hidden: false, addEventListener() {}, fonts: { ready: Promise.resolve() },
       createElement: tag => { const e = element(tag); if (tag === 'a') e.click = () => files.push({ name: e.download, href: e.href }); return e; } },
     location: { origin: 'http://127.0.0.1', hostname: '127.0.0.1', search, href: 'http://127.0.0.1/chat/' + search, hash: '' }, history: trail,
-    localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
+    localStorage: drawer(store), sessionStorage: drawer(session),
     matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, innerWidth: 390, innerHeight: 844, scrollTo() {}, requestAnimationFrame: f => setTimeout(f, 0), getComputedStyle: () => ({}),
     fetch: get, Worker: RoomWorker, ResizeObserver: class { observe() {} disconnect() {} },
   });
@@ -75,7 +76,7 @@ async function openScreen({ data = process.env.KAU_DATA_SLIM || path.join(P, 'da
   const run = code => vm.runInContext(code, ctx);
   const until = async (code, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (run(code)) return true; await sleep(15); } return false; };
   const s = {
-    run, until, els, store, fetched, files, blobs, sent,
+    run, until, els, store, session, fetched, files, blobs, sent,
     /** 지금 도우미 창에 그려지는 HTML */
     html: () => run('contentView()'),
     all: () => run('head() + contentView() + entry() + bottomNav()'),

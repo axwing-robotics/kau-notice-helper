@@ -14,7 +14,7 @@ const NOW = '?asof=2026-12-24&hm=20:00';
 
 // ───────── C1 정적 검사 ─────────
 function c1() {
-  const styles = ['chat.css','panel.css','phone-keys.css'];
+  const styles = ['chat.css', 'panel.css'];
   const html = rd('chat/index.html'), css = styles.map(f => rd('chat/' + f)).join('\n'), font = rd('chat/assets/font/pretendard.css');
   const csp = (html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/) || [])[1] || '';
   const dir = n => (csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1).join(' ');
@@ -96,8 +96,9 @@ async function screen() {
   const seen = [];
   for (const [i, k] of keys.entries()) for (const a of ['detail', 'context', 'prep', 'src', 'files', 'event', 'start', 'end']) { try { const h = await s.open(a + ':' + k); seen.push([a + ' 나쁜 공지 ' + i, h + s.run('head()')]); } catch (e) { /* 그런 화면이 없는 이름은 지나간다 */ } }
   for (const a of ['saved', 'compare', 'agenda', 'find']) { await s.open('home'); seen.push(['목록 ' + a, await s.open(a)]); }
-  s.run("board='전체'; upper='list'; siteWord='나쁜시험'"); seen.push(['게시판 목록', s.run('campus()')]);
-  s.run(`upper='read'; chosen=${keys[0]}`); seen.push(['게시판 글', s.run('campus()')]);
+  s.run('roomy.matches = true'); // 넓은 화면은 두 칸을 함께 그린다
+  for (const a of ['home', 'find', 'detail:' + keys[0], 'src:' + keys[0], 'agenda', 'saved']) { await s.open(a); s.run('render()'); seen.push(['두 칸 ' + a, s.run("$('#studio').innerHTML")]); }
+  s.run('roomy.matches = false; render()');
   for (const q of [X, SC + ' 휴학 신청 언제까지야', '"><svg onload=alert(1)> 장학금', "' onfocus=alert(1) autofocus='"]) { await s.ask(q); seen.push(['질문 ' + q, s.html() + s.run('head() + entry()')]); }
   for (const [n, h] of seen) { const l = leaks(h); check('C3 글자로만 나온다: ' + n, !l.length, l.slice(0, 4).join(' | ')); }
   check('C3 나쁜 공지가 실제로 화면에 나왔다(시험이 비지 않았다)', seen.filter(([, h]) => /&lt;img src=x/.test(h)).length >= 12, seen.filter(([, h]) => /&lt;img src=x/.test(h)).length);

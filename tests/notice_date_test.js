@@ -1,5 +1,5 @@
 // node tests/notice_date_test.js: 실제 공지나 서버 없이 화면의 날짜만 확인한다.
-// 도우미 창은 '언제까지, 며칠 남음'으로 쓰고, 학교 게시판 예시는 날짜와 시각을 그대로 적는다.
+// 목록에는 '언제까지, 며칠 남음'으로 쓰고, 공지 글에서 옮긴 기간은 날짜와 시각을 그대로 적는다.
 'use strict';
 const { openScreen } = require('./_screen');
 const { check, done } = require('./_mini');
@@ -16,14 +16,12 @@ const fixture = {
   const read = expr => s.text(s.run(expr)).replace(/\s+/g, ' ').trim();
   const put = (patch = {}) => s.run(`docs[0] = ${JSON.stringify({ ...fixture, ...patch })}`);
   const row = (patch = {}, scope = '') => (put(patch), read(`record(0, '${scope}')`));
-  const board = (patch = {}) => (put(patch), read('siteRows()'));
   const verify = (name, actual, expected, exclude) =>
     check(name, expected.test(actual) && (!exclude || !exclude.test(actual)), actual);
   const odd = /D-|D--|NaN|undefined|null|Invalid/;
   const future = /1월 1일 월요일 오후 6시까지 3일 남음/;
   const post = /12월 23일 게시/;
 
-  // ───────── 도우미 창 ─────────
   verify('해를 넘겨도 날짜 차이는 3일', row(), future, odd);
   verify('저장함도 같은 글', read('savedView()'), future, odd);
   verify('최신순은 올라온 날이 앞, 남은 날은 옆', read('findView()'), /합성 자료 12월 23일 게시 3일 남음/, odd);
@@ -69,17 +67,6 @@ const fixture = {
   row();
   verify('발췌 원문은 치환하지 않음', read('sourceView(0, docs[0])'), /12월 28일 이후 양식 작성/);
   verify('일반 답변의 기간 문구 유지', s.run('fieldParts(docs[0], 0)[0].text'), /12월 24일 09:00 ~ 2029년 1월 1일 18:00/, /남음/);
-
-  // ───────── 학교 게시판 예시 ─────────
-  const dated = /마감일 2029\.01\.01 18:00 D-3/;
-  const posted = /게시 2028\.12\.23/;
-  verify('게시판 목록의 마감 표기', board(), dated, /D-0\b|D--|NaN/);
-  verify('게시판 글은 시작과 마감을 따로', read('siteArticle(0)'), /신청 시작 2028\.12\.24 09:00 마감일 2029\.01\.01 18:00 D-3/);
-  verify('게시판: 마감 시각과 같은 분', board({ end: '2028-12-29', tm: '12:30' }), /12:30 D-day/);
-  verify('게시판: 마감 시각 직후', board({ end: '2028-12-29', tm: '12:29' }), /마감 2028\.12\.29 12:29/, /D-/);
-  verify('게시판: 신청 예정은 시작과 마감을 구별', board({ state: 'upcoming', start: '2028-12-30' }), /신청 시작 2028\.12\.30 09:00 마감일 2029\.01\.01 18:00 D-3/, /D-1\b/);
-  verify('게시판: 신청 공지가 아니면 게시일만', board({ state: 'info' }), posted, /D-|마감/);
-  verify('게시판: 회차마다 따로, 남은 일수는 한 번', (put({ periods: [['1차 신청', '2028-12-01', '2028-12-05'], ['2차 신청', fixture.start, fixture.end, fixture.beg, fixture.tm]] }), read('siteArticle(0)')), /1차: 2028\.12\.01 ~ 2028\.12\.05 2차: 신청 시작 .* 18:00 D-3/, /D-3.*D-3/);
 
   // ───────── 한국 시각의 자정 ─────────
   const realClock = await openScreen({ grab: offline });

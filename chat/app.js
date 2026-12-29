@@ -1,18 +1,11 @@
 /* 화면 상태와 움직임: 쪽 이동, 누르기, 질문, 새 자료 확인 */
 'use strict';
-let view = 'mobile', // 'mobile' 휴대폰 보기, 'pc' 홈페이지 예시
-  phase = 'start', // 도우미 창에 보이는 쪽
+let phase = 'start', // 지금 보이는 쪽
   drawn = '', // 방금 그린 쪽. 시트가 새로 열릴 때만 움직임을 준다
-  hidden = false, // 도우미 창을 접었는지
-  tall = false, // 창을 넓혔는지
-  pane = 'both', // 좁은 화면에서 홈페이지 예시의 어느 쪽을 키웠는지
+  tall = false, // 학교 페이지에 띄운 창을 전체 화면으로 키웠는지
+  wide = false, // 넓은 화면이라 두 칸으로 그리는지
   theme = 'light';
-let board = '전체',
-  upper = '', // 게시판 쪽에 보이는 것: '' 목록, 'search' 찾기 칸, 'read' 글 하나
-  chosen = -1,
-  siteWord = '',
-  siteLimit = 15;
-let notice = -1, // 도우미 창에 연결한 공지
+let notice = -1, // 지금 이야기하는 공지
   detailKind = '',
   draft = '',
   liveState = null, // 지금 보는 대화
@@ -40,50 +33,78 @@ const activeTab = () => (isTabRoot(phase) ? phase : prevState[0]?.phase || 'star
 const tabScroll = new Map();
 const linked = () => notice >= 0 && ['context', 'detail', 'prep', 'src', 'files', 'ask', 'event'].includes(phase);
 
-/* ───────── 그리기 ───────── */
-// 실제 삽입 창은 폭이 좁아도 접을 수 있는 팝업이다.
-const popupView = () => !!kauPanel || view === 'pc';
-function showCase(at = 0) {
-  if (kauPanel) {
-    $('#studio').className = 'popup';
-    $('#studio').innerHTML = '<div class="overlay"></div>';
-    return render(at);
-  }
-  const phone = view === 'mobile';
-  $('#bar').innerHTML = topBrand();
-  const host = $('#studio');
-  host.className = 'studio ' + view;
-  host.innerHTML = `<aside id="guide">${guide()}</aside><div id="stage">${
-    phone ? '' : '<div class="pczoom" role="group" aria-label="홈페이지 예시 확대"></div>'
-  }<div class="play"><div class="machine ${phone ? 'phone' : 'pcframe'}"><div class="screen">${
-    phone ? phoneStatus() : ''
-  }<div class="window">${phone ? '' : campus()}<div class="overlay"></div></div></div></div></div></div>`;
-  if (phone) $('.sidefoot button')?.remove();
-  render(at);
-  fit();
-}
+/* ───────── 그리기 ─────────
+ * 휴대폰, 학교 페이지에 띄운 작은 창, 전체 화면이 모두 같은 쪽을 그린다. 자리가 넓으면 두 칸으로 나눠 놓을 뿐이다 */
+/** 두 칸을 놓을 자리가 있는지. 단독 사이트는 창이 넓을 때, 학교 페이지에 띄운 창은 전체 화면으로 키웠을 때다 */
+const roomy = window.matchMedia('(min-width: 1000px) and (min-height: 540px)');
+const isWide = () => roomy.matches && (!kauPanel || tall);
+/** 지금 쪽이 놓인 칸의 움직이는 자리 */
+const scroller = () => $(!wide ? '.widget .scroll' : inMain(phase) ? '.main .scroll' : '.pane .scroll');
 function render(at = 0) {
-  const over = $('.overlay');
-  if (!over) return;
-  // 홈페이지 예시에서 접거나 키운 뒤 휴대폰으로 돌아와도 대화는 항상 화면을 채운다.
-  if (!popupView()) hidden = tall = false;
-  if (kauPanel) kauPanel.size(tall);
-  over.className = 'overlay' + (hidden ? ' closed' : '') + (tall ? ' big' : '');
-  over.innerHTML = hidden
-    ? btn('hide', `<img alt="" src="${art.face}">${upper === 'read' ? '이 공지에 질문' : '공지 도우미'}`, 'launcher')
-    : `<section class="widget state-${phase}${tall ? ' tall' : ''}${isSheet(phase) && phase !== drawn ? ' rising' : ''}" aria-label="공지 도우미">${frame()}</section>`;
-  drawn = hidden ? '' : phase;
-  if (!hidden) {
+  const box = $('#studio');
+  kauPanel?.size(tall);
+  wide = isWide();
+  if (wide) renderWide(box, at);
+  else {
+    box.innerHTML = `<section class="widget${rising()}" aria-label="공지 도우미">${frame()}</section>`;
     $('.widget .scroll').scrollTop = at;
     const under = isSheet(phase) && $('.under .scroll');
     if (under) under.scrollTop = prevState.findLast(p => !isSheet(p.phase))?.scroll || 0;
   }
-  if (smallPC()) zoomPC();
-  updateSteps();
+  drawn = phase;
+  paint();
   loadNeeds();
 }
+const rising = () => (isSheet(phase) && phase !== drawn ? ' rising' : '');
+/** 밝기를 맞춘다. 휴대폰 브라우저의 위쪽 띠도 지금 화면의 바탕색을 따른다 */
+function paint() {
+  const gray = wide || phase === 'start';
+  document.documentElement.dataset.theme = theme;
+  $('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? (gray ? '#101013' : '#17171c') : gray ? '#f2f4f6' : '#ffffff');
+}
+/** 넓은 화면은 두 칸을 함께 그린다. 바뀌지 않은 칸은 읽던 자리를 지킨다 */
+let drawnMain = '',
+  drawnPane = '';
+function renderWide(box, at) {
+  const spots = wideSpots(),
+    last = spots.opened.at(-1),
+    mainKey = spots.road.length + spots.main.phase + (spots.main.liveState?.q || '');
+  const was = [$('.main .scroll')?.scrollTop || 0, $('.pane .scroll')?.scrollTop || 0];
+  box.innerHTML = `<section class="widget wide${rising()}" aria-label="공지 도우미">${wideFrame()}</section>`;
+  const first = side, // wideFrame이 고른 오른쪽 첫 쪽
+    paneKey = last ? spots.opened.length + last.phase + last.notice : 'first' + first + (spots.main.phase === 'agenda' ? calSel + calFrom : '');
+  const left = $('.main .scroll'),
+    pane = $('.pane .scroll');
+  left.scrollTop = inMain(phase) ? at : mainKey === drawnMain ? was[0] : spots.main.scroll || 0;
+  if (pane) pane.scrollTop = paneKey === drawnPane ? was[1] : last ? at : 0;
+  drawnMain = mainKey;
+  drawnPane = paneKey;
+  // 오른쪽에 펼친 공지가 왼쪽 목록의 어느 줄인지 표시한다
+  const j = last ? last.notice : first?.[1];
+  if (j >= 0) for (const act of ['detail:' + j, 'src:' + j]) $$(`.main [data-act="${act}"]`).at(-1)?.classList.add('picked');
+  // 근거가 바로 오른쪽에 펼쳐져 있으면 마지막 답의 근거 단추는 같은 것을 두 번 보이는 셈이다
+  if (spots.main.phase === 'ask' && (last || { phase: first?.[0] }).phase === 'src')
+    $$('.main .turn').at(-1)?.querySelector('.srcbtn.picked')?.classList.add('shown');
+}
+/** 왼쪽에서 다른 것을 고르면 오른쪽에 열어 둔 쪽들은 걷어 낸다 */
+function closePane() {
+  if (inMain(phase)) return;
+  while (!inMain(phase) && prevState.length) usePage(prevState.pop());
+  if (!inMain(phase)) ((phase = 'start'), (notice = -1));
+  matchTrail();
+}
 /** 자료가 새로 왔을 때 글만 바꾼다. 쓰던 질문과 읽던 자리는 그대로 둔다 */
-function refreshView(withBoard = upper === 'read') {
+function refreshView() {
+  if (wide) {
+    // 쓰던 칸은 건드리지 않고 나머지 칸만 다시 그린다
+    const typing = document.activeElement?.matches('input,select') && document.activeElement.closest('.main');
+    if (!typing) return render(scroller()?.scrollTop || 0);
+    const next = document.createElement('div');
+    next.innerHTML = wideFrame();
+    if (phase === 'start') $('.main .homebody').innerHTML = homeBody();
+    if ($('.pane')) $('.pane').innerHTML = next.querySelector('.pane')?.innerHTML || '';
+    return loadNeeds();
+  }
   const box = $('.widget .scroll');
   if (box && !(document.activeElement?.matches('input,select') && box.contains(document.activeElement))) {
     const at = box.scrollTop;
@@ -91,18 +112,14 @@ function refreshView(withBoard = upper === 'read') {
     box.scrollTop = at;
   } else if (box && phase === 'start') $('.homebody').innerHTML = homeBody(); // 질문을 쓰는 동안에도 아래 카드는 새로 그린다
   if (isSheet(phase) && $('.sheethead b')) $('.sheethead b').textContent = sheetName();
-  if (withBoard && !document.activeElement?.matches('.searchBoard')) updateCampus($('.campus')?.scrollTop || 0);
-  updateSteps();
   loadNeeds();
 }
 /** 이어 물은 대화에서 방금 물은 말이 맨 위에 오게 한다 */
 function showTurn() {
-  const box = $('.widget .scroll'),
+  const box = wide ? $('.main .scroll') : $('.widget .scroll'),
     turn = $$('.widget .turn').at(-1);
   if (!box || !turn || !liveState?.before?.length) return;
-  const view = box.getBoundingClientRect(),
-    k = view.height / box.offsetHeight || 1; // 휴대폰 틀은 화면에 맞춰 줄여 그린다
-  box.scrollTop += (turn.getBoundingClientRect().top - view.top) / k - 8;
+  box.scrollTop += turn.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
 }
 async function loadNeeds() {
   if (!loaded) return;
@@ -112,74 +129,6 @@ async function loadNeeds() {
   refreshView();
   if (phase === 'ask') showTurn();
 }
-function updateCampus(at = 0) {
-  if (kauPanel || view !== 'pc') return;
-  $('.campus').outerHTML = campus();
-  $('.campus').scrollTop = at;
-}
-function updateSteps() {
-  const active = ['start', 'find', 'agenda', 'saved', 'counsel'].indexOf(phase);
-  $$('.step').forEach((b, n) => {
-    b.classList.toggle('sel', !hidden && n === active);
-    b.setAttribute('aria-pressed', String(!hidden && n === active));
-  });
-  const fold = $('.sidefoot button');
-  if (fold) fold.innerHTML = ic(hidden ? 'chat' : 'doc', 16) + (hidden ? '대화창 열기' : '게시판 보기');
-  updateStamp();
-  document.documentElement.dataset.theme = theme;
-  // 휴대폰 브라우저의 위쪽 띠도 지금 화면의 바탕색을 따른다
-  const home = phase === 'start';
-  $('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? (home ? '#101013' : '#17171c') : home ? '#f2f4f6' : '#ffffff');
-}
-const updateStamp = () => $$('.checkedAt').forEach(x => (x.textContent = checkedText() + ' · 신청과 제출은 학교에서'));
-
-/* 기기 틀을 창 크기에 맞춘다 */
-const smallPC = () => view === 'pc' && window.innerWidth <= 590;
-function zoomPC() {
-  const bar = $('.pczoom'),
-    host = $('.play'),
-    device = $('.machine');
-  if (!bar || !host || !device) return;
-  if (!smallPC()) {
-    device.style.removeProperty('left');
-    host.style.removeProperty('height');
-    host.removeAttribute('data-pane');
-    return;
-  }
-  bar.innerHTML = [
-    ['both', '전체 배치'],
-    ['board', '게시판 확대'],
-    ['chat', '대화창 확대'],
-  ]
-    .map(([key, name]) => nav('zoom:' + key, name, key === pane))
-    .join('');
-  const w = host.clientWidth,
-    scale = w / (pane === 'both' ? 1000 : pane === 'board' ? 570 : tall ? 556 : 434);
-  const h = pane === 'both' ? Math.round(w * 0.85) : Math.max(540, Math.round(Math.min(760, window.innerHeight - 204)));
-  host.dataset.pane = pane;
-  host.style.height = h + 'px';
-  device.style.width = '1000px';
-  device.style.height = h / scale + 'px';
-  device.style.left = (pane === 'chat' ? w - 1000 * scale : 0) + 'px';
-  device.style.setProperty('--scale', scale);
-  host.scrollLeft = 0;
-}
-function fit() {
-  const host = $('.play'),
-    device = $('.machine');
-  if (!host || !device) return;
-  zoomPC();
-  if (smallPC()) return;
-  const w = host.clientWidth,
-    h = host.clientHeight;
-  const z = view === 'pc' ? Math.min(1, w / 990, h / 665) : window.innerWidth <= 590 ? 1 : Math.min(1, (w - 10) / 396, (h - 10) / 816);
-  device.style.setProperty('--scale', z);
-  if (view === 'pc') {
-    device.style.width = w / z + 'px';
-    device.style.height = h / z + 'px';
-  }
-}
-
 /* ───────── 쪽 이동 ─────────
  * 탭 네 개는 같은 첫 자리다. 하위 화면의 실제 부모만 prevState에 넣고,
  * 브라우저에는 탭과 깊이만 남긴다. 팝업은 바깥 페이지의 기록을 쓰지 않는다. */
@@ -217,18 +166,13 @@ function matchTrail() {
   for (let n = depth + 1; n <= prevState.length; n++) history.pushState({ kau: n, kauTab: root }, '');
 }
 function savePage() {
-  prevState.push({
-    ...{ phase, notice, detailKind, liveState, hidden, advice, choice, delegation },
-    ...{ board, upper, chosen, siteLimit, siteWord },
-    scroll: $('.widget .scroll')?.scrollTop || 0,
-    siteAt: $('.campus')?.scrollTop || 0,
-  });
+  prevState.push({ ...pageState(), scroll: scroller()?.scrollTop || 0 });
   matchTrail();
 }
 function clearTrail(root) {
   const first = prevState[0];
-  if (first && !first.hidden) tabScroll.set(first.phase, first.scroll);
-  else if (!hidden && isTabRoot(phase)) tabScroll.set(phase, $('.widget .scroll')?.scrollTop || 0);
+  if (first) tabScroll.set(first.phase, first.scroll);
+  else if (isTabRoot(phase)) tabScroll.set(phase, scroller()?.scrollTop || 0);
   prevState.length = 0;
   phase = root;
   matchTrail();
@@ -240,11 +184,10 @@ function back() {
     return;
   }
   cancelWait();
-  const p = prevState.pop();
-  ({ phase, notice, detailKind, liveState, hidden, advice, choice, delegation } = p);
-  ({ board, upper, chosen, siteLimit, siteWord } = p);
-  updateCampus(p.siteAt);
-  render(p.scroll);
+  const beside = wide && !inMain(phase),
+    p = prevState.pop();
+  usePage(p);
+  render(beside && inMain(phase) ? $('.main .scroll').scrollTop : p.scroll);
   matchTrail();
 }
 function onTrailPop(e) {
@@ -265,11 +208,6 @@ function cancelWait() {
   runId++;
   if (liveState?.wait) Object.assign(liveState, { wait: false, answer: '검색을 중단했어요. 다시 질문해 주세요.' });
 }
-/** 좁은 화면에서 게시판만 키워 둔 채 도우미를 쓰면 대화창 쪽으로 옮긴다 */
-const showChat = () => {
-  hidden = false;
-  if (smallPC() && pane === 'board') pane = 'chat';
-};
 function go(next, j = notice, change) {
   if (isTabRoot(next)) return begin(next, change, true);
   cancelWait();
@@ -278,7 +216,6 @@ function go(next, j = notice, change) {
   notice = j;
   change?.();
   retry(j);
-  showChat();
   render();
 }
 /** 앞서 못 받은 공지 글은 다시 열 때 한 번 더 받아 본다 */
@@ -295,40 +232,17 @@ function begin(root = 'start', change, resetScroll = !!change) {
   liveState = delegation = null;
   $('#toast').classList.remove('show');
   change?.();
-  showChat();
   render(resetScroll ? 0 : tabScroll.get(root));
 }
-/** 공지 하나를 연결한다. 게시판에서 고른 글은 게시판에도 펼친다 */
-function connect(j, site = false) {
+/** 공지 하나를 연결한다. 이어서 묻는 말은 이 공지에서 답을 찾는다 */
+function connect(j) {
   if (!docAt(j)) return;
   cancelWait();
   savePage();
   retry(j);
   notice = j;
   phase = 'context';
-  if (site) {
-    upper = 'read';
-    chosen = j;
-    updateCampus();
-  }
-  if (!site || !hidden) showChat();
   render();
-}
-/** 게시판 목록을 바꾸거나 찾기 칸을 연다 */
-function openBoard(name, word = false) {
-  const keepClosed = hidden || view === 'mobile' || word;
-  cancelWait();
-  clearTrail('start');
-  board = name;
-  upper = word ? 'search' : '';
-  siteWord = '';
-  siteLimit = 15;
-  notice = chosen = -1;
-  hidden = keepClosed;
-  if (smallPC() && pane === 'chat') pane = 'board';
-  updateCampus();
-  render();
-  $('.searchBoard')?.focus();
 }
 const currentFilters = () => ({ kind: filterBoard, status: filterState, from: fromYear, to: toYear });
 function setFilters(fields) {
@@ -395,17 +309,14 @@ function changeFilter(field, value) {
   if (filterDraft) syncFilterFields();
   else applyFilters(fields);
 }
-// 팝업의 Esc 닫기보다 먼저, 열려 있는 필터만 취소한다.
-window.addEventListener(
-  'keydown',
-  e => {
-    if (phase !== 'find' || hidden || !filterDraft || e.key !== 'Escape' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    toggleFilters(false);
-  },
-  true,
-);
+/** Esc 한 번에 한 겹씩 걷는다: 필터, 올라온 시트, 전체 화면. 걷을 것이 없으면 false를 돌려주고, 학교 페이지에 띄운 창은 그때 닫힌다 */
+function peel() {
+  if (filterDraft) toggleFilters(false);
+  else if (isSheet(phase) || (!kauPanel && !isTabRoot(phase))) back();
+  else if (tall) actionFor('enlarge');
+  else return false;
+  return true;
+}
 
 /* ───────── 질문 ───────── */
 // 분반만 답하면 방금 물은 날짜를 채워 질문한다. 주제나 날짜를 새로 적었다면 그대로 보낸다.
@@ -425,7 +336,7 @@ async function ask(q, { quiet = false, from } = {}) {
   if (!q || pending) return;
   if (from === undefined && phase === 'ask' && linked()) q = completeLesson(q, liveState?.lesson, docAt(notice));
   const rid = ++runId,
-    state = { q, wait: true, ids: [], before: phase === 'ask' ? talked() : [] };
+    state = { q, from, wait: true, ids: [], before: phase === 'ask' ? talked() : [] };
   let at = from === undefined && linked() ? notice : -1;
   if (!quiet) noteSearch({ t: 'ask', q, id: at >= 0 ? docAt(at).id : from });
   if (phase !== 'ask') savePage();
@@ -433,7 +344,6 @@ async function ask(q, { quiet = false, from } = {}) {
   phase = 'ask';
   liveState = state;
   pending = true;
-  showChat();
   const finish = extra => {
     pending = false;
     Object.assign(state, { limit: 8 }, extra, { wait: false });
@@ -554,14 +464,13 @@ function calendarFile(j) {
 /* ───────── 누르기 ───────── */
 const tab = (name, change) => {
   if (isTabRoot(name)) return begin(name, change);
-  if (phase !== name || hidden) return go(name, -1, change);
+  if (phase !== name) return go(name, -1, change);
   change?.();
   render();
 };
 const actions = {
   home: () => tab('start'),
   back,
-  demo: (n, v, at) => actionFor(['home', 'find', 'agenda', 'saved', 'counsel'][n], at),
   find: () => tab('find'),
   fresh: () => tab('find', () => (clearFields(), (filterSort = 'new'))),
   openings: () => tab('find', () => (clearFields(), (filterState = 'open'), (filterSort = 'active'))),
@@ -575,14 +484,12 @@ const actions = {
   handTask: n => KauHand.choose(n),
   handCopy: (n, value) => KauHand.copy(value),
   about: () => go('about', -1),
-  boardmenu: () => go('boardmenu', -1),
   detail: n => go('detail', n),
   src: n => go('src', n),
   files: n => go('files', n),
   event: n => go('event', n, () => (detailKind = canAdd(docAt(n), 'end') ? 'end' : 'start')),
   eventkind: (n, v, at) => ((detailKind = v), render(at)),
   connect: n => connect(n),
-  read: n => connect(n, true),
   field: n => askField(n),
   try: (n, v) => ask(v, { quiet: true }),
   ask() {
@@ -603,21 +510,6 @@ const actions = {
   },
   advice: n => go('counsel', -1, () => (advice = n)),
   choose: n => go('counsel', -1, () => ((choice = n), noteSearch({ t: 'counsel', a: TOPICS[advice]?.[0], c: PEOPLE[n]?.[0] }))),
-  board: (n, v) => openBoard(v),
-  siteSearch: () => openBoard('전체', true),
-  siteBack() {
-    // 목록에서 바로 온 글이면 보던 자리로, 아니면 지금 게시판 목록으로
-    if (prevState.at(-1)?.upper !== 'read' && prevState.length) return back();
-    if (!isTabRoot(phase)) savePage();
-    upper = '';
-    chosen = -1;
-    updateCampus();
-    render();
-  },
-  siteMore() {
-    siteLimit += 15;
-    $('.siterows').innerHTML = siteRows();
-  },
   save(n, v, at) {
     const on = !saved.has(n);
     if (on) saved.add(n);
@@ -629,29 +521,12 @@ const actions = {
   theme() {
     theme = theme === 'dark' ? 'light' : 'dark';
     keep('theme', theme);
-    if (!kauPanel) $('#bar').innerHTML = topBrand();
     $('.switchrow[data-act^="theme"]')?.setAttribute('aria-checked', String(theme === 'dark'));
-    updateSteps();
+    paint();
   },
-  mobile: (n, v, at) => changeView('mobile', at),
-  pc: (n, v, at) => changeView('pc', at),
-  zoom(n, v) {
-    pane = v;
-    if (pane === 'chat' && hidden) {
-      hidden = false;
-      render();
-    }
-    fit();
-  },
-  hide() {
-    if (!popupView()) return;
-    if (kauPanel) return kauPanel.close();
-    hidden = !hidden;
-    if (hidden && pane === 'chat') pane = 'both';
-    render();
-  },
+  hide: () => kauPanel?.close(),
   enlarge(n, v, at) {
-    if (!popupView()) return;
+    if (!kauPanel) return;
     tall = !tall;
     render(at);
   },
@@ -696,35 +571,32 @@ const actions = {
   reload() {
     loadError = false;
     ready = boot();
-    updateCampus();
     render();
   },
 };
-function changeView(name, at) {
-  if (view === name) return;
-  view = name;
-  pane = 'both';
-  showCase(at);
-}
 function actionFor(code) {
   const cut = code.indexOf(':'),
     name = cut < 0 ? code : code.slice(0, cut),
     value = cut < 0 ? '' : code.slice(cut + 1);
-  actions[name]?.(+value, value, $('.widget .scroll')?.scrollTop || 0);
+  actions[name]?.(+value, value, scroller()?.scrollTop || 0);
 }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled || b.closest('[inert]')) return;
   const act = b.dataset.act;
+  if (
+    wide &&
+    !b.closest('.pane') &&
+    !/^(?:save|more|moreFind|filters|filterClose|filterReset|pick|theme|enlarge|hide|home|find|agenda|saved|about|back)(?::|$)/.test(act)
+  )
+    closePane();
   actionFor(act);
   // 자판으로 눌렀으면 다시 그린 뒤에도 초점을 잃지 않게 한다
   if (e.detail === 0 && !document.activeElement?.matches('input'))
-    (
-      $$('button[data-act]').find(t => t.dataset.act === act && t.offsetWidth && !t.closest('[inert]')) ||
-      $('.widgethead button') ||
-      $('.launcher')
-    )?.focus({ preventScroll: true });
+    ($$('button[data-act]').find(t => t.dataset.act === act && t.offsetWidth && !t.closest('[inert]')) || $('.widgethead button'))?.focus({
+      preventScroll: true,
+    });
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
@@ -737,16 +609,11 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.matches('.talk input')) draft = e.target.value;
-  if (e.target.matches('.searchBoard')) {
-    siteWord = e.target.value.trim();
-    siteLimit = 15;
-    $('.siterows').innerHTML = siteRows();
-  }
 });
 document.addEventListener('change', e => {
   const t = e.target,
     { field, check, select } = t.dataset,
-    at = $('.widget .scroll')?.scrollTop || 0;
+    at = scroller()?.scrollTop || 0;
   if (field) return changeFilter(field, t.value);
   if (check !== undefined) {
     if (t.checked) checked.add(check);
@@ -766,24 +633,126 @@ document.addEventListener('change', e => {
     $(`[data-select="${side}"]`)?.focus({ preventScroll: true });
   }
 });
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-  actionFor(hidden ? 'hide' : tall ? 'enlarge' : isTabRoot(phase) ? 'hide' : 'back');
-});
-window.addEventListener('resize', fit);
+if (kauPanel) kauPanel.peel = peel;
+else document.addEventListener('keydown', e => e.key === 'Escape' && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && peel());
+window.addEventListener('resize', () => isWide() !== wide && render(scroller()?.scrollTop || 0));
+
+/* ───────── 페이지를 옮겨도 이어지는 대화 ─────────
+ * 학교 페이지에 띄운 창은 다른 페이지로 넘어가면 함께 사라진다. 떠날 때 보던 쪽과 대화를 이 탭에만 적어 두고 다음 페이지에서 그대로 잇는다.
+ * 공지는 화면 안의 자리 대신 공지 번호로 적어, 그사이 자료가 바뀌어도 다른 공지로 바뀌지 않게 한다 */
+const TALK = 'kau:notices:talk';
+const idOf = j => docAt(j)?.id || '',
+  seatOf = id => byDoc.get(id) ?? -1;
+/** 한 쪽과 그 대화에 든 공지를 모두 바꿔 적는다(자리에서 번호로, 번호에서 자리로) */
+function recast(p, to) {
+  const all = list => list?.map(to).filter(x => x !== '' && x !== -1),
+    turn = r => r && { ...r, ids: all(r.ids) || [], later: all(r.later), before: r.before?.map(turn) };
+  return { ...p, notice: to(p.notice), liveState: turn(p.liveState), delegation: null };
+}
+function keepTalk() {
+  if (!loaded) return; // 자료를 못 읽은 페이지에서는 앞 페이지가 적어 둔 것을 지우지 않는다
+  // 비서에게 맡기는 글은 연 순간의 자료로 만든 것이라 잇지 않는다
+  const trail = [...prevState, { ...pageState(), scroll: scroller()?.scrollTop || 0 }].filter(p => p.phase !== 'handoff');
+  const find = { ...currentFilters(), word: searchTerm, sort: filterSort, limit };
+  try {
+    sessionStorage.setItem(
+      TALK,
+      JSON.stringify({
+        v: APP_VERSION,
+        trail: trail.map(p => recast(p, idOf)),
+        find,
+        cal: [calScope, calFrom, calSel],
+        compare: compare.map(idOf),
+        draft,
+      }),
+    );
+  } catch {
+    /* 저장소가 막혀 있거나 꽉 찼으면 다음 페이지는 첫 화면부터 연다 */
+  }
+}
+/** 앞 페이지에서 적어 둔 것. 없거나 판이 다르면 null */
+function keptTalk() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(TALK) || 'null');
+    return kept?.v === APP_VERSION ? kept : null;
+  } catch {
+    return null; // 저장소가 막혀 있다
+  }
+}
+/** 앞 페이지에서 보던 쪽을 편다 */
+async function resumeTalk() {
+  const kept = keptTalk();
+  if (!kept) return;
+  const trail = kept.trail.map(p => recast(p, seatOf)),
+    gone = trail.findIndex(p => p.notice < 0 && ['context', 'detail', 'src', 'files', 'event'].includes(p.phase));
+  if (gone >= 0) trail.length = gone; // 그사이 내려간 공지를 보던 쪽부터는 버린다
+  const last = trail.pop();
+  if (!last) return;
+  cancelWait();
+  setFilters(kept.find);
+  ({ word: searchTerm, sort: filterSort, limit } = kept.find);
+  [calScope, calFrom, calSel] = kept.cal;
+  compare = kept.compare.map(seatOf).filter(j => j >= 0);
+  if (compare.length < 2) pickCompare();
+  draft = kept.draft;
+  prevState.splice(0, prevState.length, ...trail);
+  usePage(last);
+  await needDocs(missing(needs())); // 공지 글까지 받은 뒤에 그려야 읽던 자리로 돌아간다
+  render(last.scroll);
+  if (!liveState?.wait) return;
+  // 답을 기다리다 넘어왔으면 그 질문을 다시 보낸다
+  const { q, from, before } = liveState;
+  liveState = before.length ? { ...before.at(-1), before: before.slice(0, -1) } : null;
+  ask(q, { quiet: true, from });
+}
+/** 하던 대화가 있으면 잇는다. 아직 묻기 전이면 지금 보고 있는 공지부터 보인다. 잇는 일이 겹치면 차례로 한다 */
+let picked = Promise.resolve();
+const pickUp = () => (picked = picked.then(pickUpNow, pickUpNow));
+async function pickUpNow() {
+  if (!loaded) return;
+  try {
+    await resumeTalk();
+  } catch (e) {
+    console.error(e.message);
+    begin();
+  }
+  const here = seatOf(kauPanel.notice);
+  if (here < 0 || here === notice || !['start', 'context'].includes(phase)) return;
+  if (phase === 'context') back(); // 앞 페이지의 공지는 지금 공지로 갈아 끼운다
+  connect(here);
+}
+/** 학교 페이지에 띄운 창의 첫 화면 */
+async function greet() {
+  window.addEventListener('pagehide', keepTalk);
+  // 브라우저의 뒤로 가기로 돌아온 페이지는 떠날 때 모습으로 살아난다. 그사이 다른 페이지에서 나눈 대화를 잇는다.
+  // 크롬은 되살아난 페이지를 먼저 깨우고 떠나는 페이지가 그 뒤에 적는다. 적힌 것이 바뀌었다는 알림이 오면 다시 잇는다
+  const again = () => ready.then(pickUp);
+  window.addEventListener('pageshow', e => e.persisted && again());
+  window.addEventListener('storage', e => e.key === TALK && e.newValue && again());
+  if (kauPanel.notice || keptTalk()) {
+    await Promise.race([ready, new Promise(ok => setTimeout(ok, 5000))]);
+    if (!loaded) {
+      kauPanel.ready();
+      await ready;
+      if (phase !== 'start' || draft) return; // 기다리는 동안 먼저 쓰기 시작했으면 그대로 둔다
+    }
+    await pickUp();
+  }
+  kauPanel.ready();
+}
 
 /* ───────── 처음 열기와 새 자료 확인 ───────── */
 async function boot() {
   try {
     if (!worker) startWorker();
-    readStatus().then(updateStamp);
+    readStatus();
     await openData();
     recallSaved();
   } catch (e) {
     loadError = true;
     console.error(e.message);
   }
-  refreshView(true);
+  refreshView();
 }
 let checking = false;
 async function checkFresh() {
@@ -796,7 +765,7 @@ async function checkFresh() {
       const added = await openData();
       if (added.length) toast(`새 공지 ${added.length}건이 올라왔어요.`);
     } else await restate();
-    refreshView(true);
+    refreshView();
   } catch (e) {
     console.error(e.message);
   }
@@ -808,10 +777,10 @@ if (!kauPanel?.blocked) {
   document.addEventListener('visibilitychange', checkFresh);
   theme = recall('theme') === 'dark' ? 'dark' : 'light';
   recallSearches();
+  $('#studio').className = kauPanel ? 'popup' : 'web';
   const firstQuestion = initialRoute();
-  showCase();
-  document.fonts.ready.then(fit);
+  render();
   ready = boot();
-  kauPanel?.ready();
+  if (kauPanel) greet();
   if (firstQuestion) ask(firstQuestion, { quiet: true });
 }
