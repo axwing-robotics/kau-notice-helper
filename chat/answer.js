@@ -435,7 +435,7 @@ function layAnswer(q, parts, one, quote, d, about) {
   const others = one
     ? (parts || [])
         .filter(p => p.tag === '그 밖의 내용')
-        .flatMap(p => String(p.text).split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-))(?=\S)/))
+        .flatMap(p => String(p.text).split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-|\s*(?:학번|학년도|년)))(?=\S)/))
         .map(x => x.trim())
         .filter((x, i, all) => x.length > 1 && all.indexOf(x) === i && !seen.includes(squash(x)))
     : [];

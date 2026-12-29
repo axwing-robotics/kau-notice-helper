@@ -173,7 +173,8 @@ const headOf = s => {
 };
 // '기말시험 기간', '상담 방법'처럼 앞말이 있어야 뜻이 통하는 이름표
 const BARE = /^(?:기간|기한|일시|일정|방법|절차|대상|장소)$/,
-  FRONT = /^[가-힣]{2,5}$/;
+  FRONT = /^[가-힣]{2,5}$/,
+  NOT_WHAT = /^(?:신청|지원|참가|참여|접수|수강)$/; // '전과 신청 불가 대상'
 function keyOf(label) {
   const whole = lastPiece(unmark(label)),
     t = whole
@@ -192,8 +193,9 @@ function keyOf(label) {
           : {
               k,
               name:
-                (n === 1 && BARE.test(x) && FRONT.test(t.at(-2) || '') && !PRE_STOP.test(t.at(-2)) ? t.at(-2) + ' ' : '') +
-                nameOf(k, x, t.slice(-n).join(' ')),
+                (n === 1 && BARE.test(x) && FRONT.test(t.at(-2) || '') && !PRE_STOP.test(t.at(-2))
+                  ? (/^(?:불가|제외)$/.test(t.at(-2)) && NOT_WHAT.test(t.at(-3) || '') ? t.at(-3) + ' ' : '') + t.at(-2) + ' '
+                  : '') + nameOf(k, x, t.slice(-n).join(' ')),
               pre: headOf(whole.split(/\s+/).slice(0, -n).join(' ')),
               whole: whole.split(/\s+/).slice(0, -n).join(' '),
               who: (whole
@@ -201,7 +203,7 @@ function keyOf(label) {
                 .slice(0, -n)
                 .join(' ')
                 .match(
-                  /^[(\[<][^)\]>]{2,20}[)\]>]|\d\s*(?:차|학년|학기)(?=\s|$)|(?:신입생|재학생|편입생|휴학생|복학생|졸업생|대학원생|학부생|외국인|이수자)(?=\s|$)/,
+                  /^[(\[<][^)\]>]{2,20}[)\]>]|\d\s*(?:차|학년|학기)(?=\s|$)|20\d\d\s*학번(?:부터|까지|이후|이전|이상|이하)?(?=\s|$)|(?:신입생|재학생|편입생|휴학생|복학생|졸업생|대학원생|학부생|외국인|이수자)(?=\s|$)/,
                 ) || [''])[0],
             };
   }
@@ -331,7 +333,7 @@ function fieldOf(seg) {
           k: f.k,
           name: f.name,
           pre: f.who ? '' : f.pre || '',
-          v: f.who && !v.includes(f.who) ? (WHO_FIRST.test(v) ? f.whole + ':' : f.who) + ' ' + v : v,
+          v: f.who && !(/학년$/.test(f.who) ? v.startsWith(f.who) : v.includes(f.who)) ? (WHO_FIRST.test(v) ? f.whole + ':' : f.who) + ' ' + v : v,
         };
       return null;
     }
@@ -462,7 +464,7 @@ const holdDate = s =>
 // 화면에 보일 때 줄을 나누는 자리: ' / '로 이은 항목, ※ 와 * 로 시작하는 단서
 const showLines = v =>
   String(v || '')
-    .replace(/(?<=[^\n/]{6})\s+\/\s+(?!\d{3,4}(?!\d|-))(?=[^\n/]{4})/g, '\n')
+    .replace(/(?<=[^\n/]{6})\s+\/\s+(?!\d{3,4}(?!\d|-|\s*(?:학번|학년도|년)))(?=[^\n/]{4})/g, '\n')
     .replace(/(?<=\d)\s+-\s+(?=[가-힣])/g, '\n')
     .replace(/(?<=\d(?:만|천)?\s?원)\s+(?=20\d\d(?:학년도|년))/g, '\n')
     .replace(/\s+(?=※)/g, '\n')
@@ -755,7 +757,7 @@ function answerRows(q, parts, one, quote, title = '', about = false) {
       text = undouble(String(p.text || '').trim());
     if (!text) continue;
     if (tag === '그 밖의 내용') {
-      loose.push(...text.split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-))(?=\S)/));
+      loose.push(...text.split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-|\s*(?:학번|학년도|년)))(?=\S)/));
       continue;
     }
     if (/^(?:확인 안 됨|공지 아직 없음|다른 회차|오래된 공지)$/.test(tag)) {
@@ -802,7 +804,7 @@ function answerRows(q, parts, one, quote, title = '', about = false) {
     let inner = false,
       k = f?.k || '',
       name = f?.name || lastPiece(unmark(tag)).trim() || tag;
-    const lines = text.split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-))(?=\S)/),
+    const lines = text.split(/\n|\s+\/\s+(?!\d{3,4}(?!\d|-|\s*(?:학번|학년도|년)))(?=\S)/),
       segs = lines
         .filter((x, i) => i + 1 === lines.length || !tableHead(x))
         .map((x, i, all) => (i + 1 === all.length ? x : x.replace(TABLE_ROW_AT_END, m => (tableHead(m.trim()) ? '' : m))))

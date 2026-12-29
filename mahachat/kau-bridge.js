@@ -1909,6 +1909,9 @@
 
   /* Detects multi-turn deictic / facet continuation vs topic switch (never hijacks queries with a new subject noun or calendar/list browse intent!) */
   function isFollowUpToPreviousTurn(rawQ, prevCard) {
+    return !!mineForm(rawQ, prevCard) || followsPrevious(rawQ, prevCard);
+  }
+  function followsPrevious(rawQ, prevCard) {
     if (!prevCard || !prevCard.id) return false;
     const talk = smallTalk(String(rawQ == null ? '' : rawQ));
     if (talk && talk !== 'how') return false;                    // '어떻게 써?'는 그 공지의 서류를 묻는 말일 수 있다
@@ -4555,7 +4558,236 @@
     };
   }
 
+  /* ───────── 묻는 사람의 학과 ─────────
+   * '○○학과 휴학 신청 언제야?'의 학과는 찾을 일이 아니라 묻는 사람을 말한 것일 때가 많다. 학교 전체에 알린 공지에는 학과 이름이 없으므로
+   * 적은 대로 찾아 그 학과의 글이 나오지 않으면 학과를 뺀 물음으로 다시 찾는다. 학교에 있는 학과인지는 홈페이지 메뉴의 이름으로 가린다 */
+  const unitFlat = function (s) { return String(s || '').toLowerCase().replace(/[^가-힣a-z0-9]/g, ''); };
+  const unitCache = new WeakMap();
+  /* 홈페이지 메뉴에 있는 학과, 학부, 대학, 전공. f 붙여 쓴 이름, stem 끝말을 뗀 앞말, ini 줄여 부를 때 쓰는 첫 글자들, up 속한 대학 */
+  function unitsOf(menus) {
+    if (!Array.isArray(menus)) return [];
+    let list = unitCache.get(menus);
+    if (list) return list;
+    list = [];
+    for (const m of menus) {
+      const path = String((m && m.path) || '').split(/\s*>\s*/), k = path.findIndex(function (p) { return /^대학(?:\(|$)/.test(p); }), f = unitFlat(m && m.title);
+      if (k < 1 || f === '대학' || !/(?:학과|학부|대학|전공)$/.test(f) || /\s융합전공$/.test(m.title) || list.some(function (u) { return u.f === f; })) continue;
+      const up = unitFlat(path[k + 1]), core = f.replace(/(?:학과|학부|대학|전공)$/, '').replace(/^ai/, '').replace(/및/g, '');
+      list.push({ f: f, stem: f.replace(/(?:(?<!전)공학과|(?<!전)공학부|학과|학부|과대학|대학|공학전공|전공)$/, ''), up: up && up !== f ? up : '',
+        ini: /전공$/.test(f) ? '' : (core.match(/소프트|컴퓨터|신소재|스마트|시스템|[가-힣]{2}|[가-힣]/g) || []).map(function (x) { return x[0]; }).join(''), core: core });
+    }
+    unitCache.set(menus, list);
+    return list;
+  }
+  /* 첫 글자를 따서 줄인 이름인가. 이름의 앞부분을 그대로 쓴 말('항공')은 줄인 이름이 아니다 */
+  const unitShort = function (w, u) {
+    if (!/^[가-힣]{2,4}$/.test(w) || /^(?:전공|자주)$/.test(w) || !u.ini || w[0] !== u.ini[0] || u.core.startsWith(w)) return false;
+    let i = 0;
+    for (const c of u.ini) if (c === w[i]) i++;
+    return i >= w.length;
+  };
+  /* 이름이 아니라 학과나 대학을 두루 부르는 말, 학교 이름, 여러 전공을 함께 하는 제도의 이름 */
+  const R_UNIT_ANY = new RegExp('^(?:(?:타|다른|해외|국내|외국|협정|자매|전문|일반|교류|우리|본|본교|모든|전체|각|소속|단과|주요|지방|수도권|사이버|산업|국립|사립|\\d*년제|종합|희망|지원|개설|주관|해당|관련|인근|상위|여러|복수|같은|참여|신설|계약|첨단|무|비|주|부|다|이중|연계|융합|심화|단일|세부|제?[12]|자율|(?:학생|자기)?설계)(?:학과|학부|대학|전공|과|대)'
+    + '|학과|학부|전공|대학|공학과?|공학부|항대|(?:한국)?항공대(?:학교?)?)$');
+  const R_UNIT_DUTY = /^(?:재?학생|학우|소속|[1-6]학년|휴학|복학|전과|복수|부전공|다전공|수강|등록|장학|국가장학|졸업|계절|교환|재입학|자퇴|성적|시험|학점)/;     // '운항과 휴학'처럼 학과 뒤에 오는 말. '드론과 로봇'의 '과'는 잇는 말이다
+  const R_UNIT_MOVE = /^(?:휴학|복학|전과|복수전공|부전공|다전공|재입학|자퇴|졸업)/;     // '신소재 휴학'처럼 끝말 없이 부른 학과 뒤에 오는 말
+  /* 낱말이 부른 학과: { known: 학교 홈페이지에 있는 이름인가, us: 그 이름에 맞는 학과들 }. 학과가 아니면 null */
+  function unitNamed(w, units, next) {
+    if (!w || w.length < 2 || R_UNIT_ANY.test(w)) return null;
+    const found = function (us) { return us.length ? { known: true, us: us } : null; };
+    const same = units.filter(function (u) { return u.f === w; });
+    if (same.length) return found(same);
+    let m = /^(.+)대(?:학)?$/.exec(w);
+    if (m) {
+      const col = units.filter(function (u) { return /대학$/.test(u.f); }), t = m[1].replace(/(?<=.)과$/, '');
+      return found(col.filter(function (u) { return u.stem === t || u.core.startsWith(t + '과') || (t.length >= 2 && t !== '항공' && u.stem.includes(t)) || unitShort(t, u); }))
+        || (/^[가-힣]{1,}(?:과|학|술|범|호|육|악)대학$/.test(w) ? { known: false, us: [] } : null);
+    }
+    m = /^(.{2,}?)(공학과|공학부|학과|학부|과|전공)$/.exec(w);
+    if (m) {
+      if (m[2] === '과' && !/^(?:인데|이고|이에요|이야|입니다|생|학생|에서)/.test(next) && !R_UNIT_DUTY.test(next)) return null;
+      const hit = found(units.filter(function (u) { return u.stem.includes(m[1]) || unitShort(m[1], u); }));
+      return hit || (/(?:학과|학부|예과)$/.test(w) && /^[가-힣]+$/.test(w) ? { known: false, us: [] } : null);
+    }
+    return found(units.filter(function (u) { return unitShort(w, u) || (u.stem === w && w.length >= 2 && R_UNIT_MOVE.test(next)); }));
+  }
+  const R_UNIT_TAIL = /^(.+?)((?:재?학생|생|소속)?(?:인데요?|이고요?|이라서|이라|라서|인|입니다만?|이에요|예요|이야|에서는?|에선|에는?|의|은|는|이|가|도|로|으로|만)?)$/;
+  const R_UNIT_WHO = /^(?:재?학생|학우|소속|재학|재학중|중|다니는데요?|다니고|있는데요?|다니는)(?:인데요?|이고요?|이에요|예요|이야|입니다만?|이라서?|으로서|인|이|은|도)?$/;
+  const R_UNIT_ME = /^(?:저는?|전|나는?|난|제가|내가|우리|저희|저흰|우린)$/;
+  const R_UNIT_OWN = /전화|번호|연락처|메일|사무실|위치|어디|교수|조교|학과장|학부장|홈페이지|사이트|누구|커리큘럼|교과과정|교육과정|교과목|(?:^|\s)(?:mt|엠티)(?![a-z])|총회|학생회|과방|과잠|소모임|동문회|학술제|졸업\s*(?:작품|논문|전시|설계)/i;     // 그 학과에 딸린 것을 물은 말
+  /* 물음에 섞이는, 무엇에 대한 것인지 알려 주지 않는 말 */
+  const R_UNIT_PLAIN = /^(?:공지(?:사항)?|게시글|글|소식|안내|정보|신청|접수|모집|지원|제출|기간|기한|일정|날짜|방법|절차|마감|언제|어떻게|무엇|뭐|뭘|뭔|몇|알려|보여|찾아|가르쳐|궁금|있|없|하|해|돼|되|지금|이번|다음|올해|내년|학기|학년|저는?|나는?|제가|내가|최근|최신|새로|올라온|전체|전부|모두|좀|꼭|혹시|[1-6일이삼사]학년|재?학생|막학기)/;
+  /* 묻는 사람의 처지를 적은 앞말: '저 3학년인데요', '편입생인데', '친구가 ○○학과 다니는데'. 앞은 답과 상관없는 말, 뒤는 공지에 적히기도 하는 말 */
+  const R_LEAD_END = /(?:인데요?|는데요?|이고요?|이라서?|라서|입니다만?|이에요|예요|이야|거든요?)$/;
+  const R_LEAD_PLAIN = /^(?:|저는?|전|나는?|난|제가|내가|제|내|우리|저희|이번에|지금|현재|학교|본교생?|(?:동생|친구|아들|딸|자녀|아이|형|누나|언니|오빠|후배|선배|룸메(?:이트)?|부모님?|엄마|아빠|학부모)(?:이|가|은|는|도)?|(?:한국)?항공대(?:학교)?(?:생|에|를)?|재?학생|대학생|\d{2}학번|다니|다니고|있|재학|재학중|중)$/;
+  const R_LEAD_COND = /^(?:[1-6일이삼사]학년|막학기|마지막학기|초과학기생?|신입생|새내기|편입생|휴학생|복학생|졸업예정자?|졸업생|수료생|대학원생|석사|박사|외국인|유학생|외국인유학생|교환학생|예비역|군인|직장인|만학도|장애학생)$/;
+  /* 물음에서 학과와 처지를 적은 앞말을 떼어 낸다. { q: 남은 말, said: [적은 학과], who: [적은 처지], lead: '…인데'로 처지를 먼저 말했는가, known, us, nouns: 남은 말에서 무엇을 묻는지 알려 주는 낱말 } */
+  function unitCut(raw, units) {
+    if (!units.length) return null;
+    const toks = String(raw || '').trim().split(/\s+/), keep = toks.map(function () { return true; }), said = [], us = [];
+    let known = true;
+    if (toks.length > 24) return null;
+    for (let i = 0; i < toks.length; i++) {
+      let hit = null, last = i;
+      for (let n = Math.min(4, toks.length - i); n >= 1 && !hit; n--) {
+        const w = unitFlat(toks.slice(i, i + n).join('')), m = R_UNIT_TAIL.exec(w), next = unitFlat(toks[i + n]);
+        if (!m || w.length > 24) continue;
+        const h = n > 1 ? (units.some(function (u) { return u.f === m[1]; }) ? unitNamed(m[1], units, '') : null) : unitNamed(w, units, next) || unitNamed(m[1], units, m[2] || next);
+        if (h) { hit = Object.assign({ w: n > 1 ? m[1] : unitNamed(w, units, next) ? w : m[1], n: n }, h); last = i + n - 1; }
+      }
+      if (!hit) continue;
+      const text = toks.slice(i, last + 1).join(' ');
+      let cut = text.length;                                                    // 적은 글자 그대로 이름까지만 옮긴다
+      while (cut > 1 && unitFlat(text.slice(0, cut)).length > hit.w.length) cut--;
+      said.push(text.slice(0, cut).trim()); hit.us.forEach(function (u) { if (!us.includes(u)) us.push(u); }); known = known && hit.known;
+      for (let k = i; k <= last; k++) keep[k] = false;
+      if (i > 0 && R_UNIT_ME.test(toks[i - 1])) keep[i - 1] = false;
+      while (last + 1 < toks.length && R_UNIT_WHO.test(toks[last + 1].replace(/[,.]+$/, ''))) keep[++last] = false;
+      i = last;
+    }
+    // '…인데'까지가 모두 묻는 사람을 말한 것이면 통째로 뗀다
+    const who = [], lead = [];
+    let from = -1;
+    for (let i = 0; i < Math.min(8, toks.length - 1); i++) {
+      const w = unitFlat(toks[i]), t = w.replace(R_LEAD_END, ''), cond = R_LEAD_COND.test(t);
+      if (keep[i] && !cond && !R_LEAD_PLAIN.test(t)) break;
+      if (keep[i] && cond) lead.push(t);
+      if (t !== w) { from = i; break; }
+    }
+    for (let i = 0; i <= from; i++) keep[i] = false;
+    if (from >= 0) who.push.apply(who, lead);
+    if (!said.length && from < 0) return null;
+    const rest = toks.filter(function (t, i) { return keep[i]; });
+    return { q: rest.join(' ').replace(/^[,.\s]+/, ''), said: said, who: who, lead: from >= 0, known: known, us: us, nouns: unitNouns(rest) };
+  }
+  function unitNouns(toks) {
+    return toks.map(function (t) { return unitFlat(t).replace(/(?<=..)(?:에서|에게|으로|까지|부터|은|는|이|가|을|를|의|에|로|와|과|랑|도|만)$/, ''); }).filter(function (t) { return t.length >= 2 && !R_UNIT_PLAIN.test(t); });
+  }
+  /* '저 편입생인데 ○○ 신청할 수 있어?', '4학년도 ○○ 돼?': 무엇을 묻는지와 되는지만 있고 다른 것은 묻지 않은 말 */
+  const R_CAN_END = /(?:(?:할|해볼|나갈|갈|낼|넣을|받을|들을|탈|쓸|될|[가-힣]할)\s*수(?:는|도)?\s*(?:있|없)|가능|(?:안\s*)?(?:돼|되|될)|(?:해도|가도|나가도|내도|넣어도)\s*(?:돼|되|될|괜찮)|해당\s*(?:돼|되|될)|대상(?:이야|인가|이에요|이|자야)?)[가-힣]{0,6}\s*[?？!.~]*$/;
+  const R_ASK_ELSE = /언제|어디|어떻게|어떡|얼마|며칠|몇|뭐|뭘|무엇|무슨|어떤|누가|누구|왜|까지|기간|방법|서류|비용|장소|알려|추천|목록|있는\s*(?:거|것|공지)/;
+  /* '4학년도', '편입생은'처럼 '…인데' 없이 처지만 말한 것을 뗀다 */
+  function condCut(raw) {
+    const toks = String(raw || '').trim().split(/\s+/), bare = function (t) { return unitFlat(t).replace(/(?:도|은|는|이|가)$/, ''); };
+    const i = toks.findIndex(function (t, k) { return k < 3 && bare(t) !== unitFlat(t) && R_LEAD_COND.test(bare(t)); });
+    if (i < 0) return null;
+    const rest = toks.filter(function (t, k) { return k !== i; });
+    return { q: rest.join(' '), said: [], who: [bare(toks[i])], lead: true, known: true, us: [], nouns: unitNouns(rest) };
+  }
+  function canForm(raw, units) {
+    const u = unitCut(raw, units) || condCut(raw);
+    return u && u.nouns.length && (u.said.length || u.who.length) && R_CAN_END.test(u.q) && !R_ASK_ELSE.test(u.q) ? u : null;
+  }
+  /* 새로 물은 말일 때. 떼고 남은 말에 무엇을 묻는지가 있어야 한다 */
+  function unitForm(raw, units) {
+    const u = unitCut(raw, units);
+    return u && u.nouns.length && !R_UNIT_OWN.test(u.q) ? u : null;
+  }
+  /* 보던 공지에 이어 '저 ○○학과인데 신청할 수 있어?', '○○학과도 돼?', '4학년인데 언제까지야?'라고 물은 말.
+   * 학과와 처지를 떼고 남은 말이 되는지만 묻거나 그 공지의 항목만 물으면 그 공지를 두고 한 말이다. { ask: 읽을 말, can: 되는지 물었는가, u } */
+  const R_CAN_ASK = /^(?:(?:그럼|그러면|혹시|그런데|근데|이거|그거|이것|그것|여기|거기|이런\s*거|같이|함께|저|나|친구)(?:도|에|에도)?\s*)*(?:(?:신청|접수|지원|참가|참여|등록|응모|수강|이용|제출|가입)(?:을|를|도|이|가)?\s*)?(?:(?:할|해볼|나갈|갈|낼|넣을|받을|들을|탈|쓸|될)\s*수(?:는|도)?\s*(?:있|없)|가능|(?:안\s*)?(?:돼|되|될)|(?:해도|가도|나가도|내도|넣어도)\s*(?:돼|되|될|괜찮)|(?:신청|지원|참가|참여)?\s*(?:해당|대상|자격)(?:이|은|자)?\s*(?:돼|되|될|이야|인가|이에요|예요|있|없|맞|안))[가-힣]{0,6}(?:\s*(?:알려\s*줘|궁금해요?))?\s*[?？!.~]*$/;
+  const mineKey = function (s) {
+    return withoutLead(s).replace(/(휴학|졸업|복학|편입|수료|재학)\s*(?:했는데|한\s*상태인데|중인데|하고\s*있는데)/, '$1생인데').replace(/졸업\s*예정인데/, '졸업예정자인데');
+  };
+  function mineForm(rawQ, prevCard) {
+    const agent = loadedCtx && loadedCtx.agent, d = agent && prevCard && prevCard.id ? agent.byId.get(String(prevCard.id).replace(/^#/, '')) : null;
+    const units = d && typeof rawQ === 'string' ? unitsOf(loadedCtx.DATA && loadedCtx.DATA.menus) : [], u = units.length ? unitCut(mineKey(rawQ), units) || condCut(mineKey(rawQ)) : null;
+    if (!u) return null;
+    const rest = u.q.trim(), bare = !unitFlat(rest);
+    if (R_CAN_ASK.test(rest) || (bare && !unitElse(u, d, units))) return { ask: '누가 신청할 수 있어?', can: true, u: u };
+    return u.lead && unitFlat(rest) && followsPrevious(rest, prevCard) ? { ask: rest, can: false, u: u } : null;
+  }
+  /* 글에 그 학과나 처지가 적혀 있는가. 학년은 다른 학년이 적혀 있어도 그 줄이 답이고, 학과는 속한 대학의 이름도 본다 */
+  const mineIn = function (u, text) {
+    const t = unitFlat(text), who = u.who.map(function (w) { return /학년$/.test(w) ? '학년' : w.replace(/^외국인유학생$/, '유학생').replace(/(편입|졸업|수료|휴학|복학|교환학)생$/, '$1').replace(/자$/, ''); });
+    return who.some(function (w) { return t.includes(w); }) || (u.said.length > 0 && unitIn({ said: u.said, who: [], us: u.us }, text)) || u.us.some(function (x) { return x.up && t.includes(x.up); });
+  };
+  /* 글에 그 학과가 적혀 있는가. 줄인 이름('항교물')으로 적은 것도 본다 */
+  const unitIn = function (u, text) {
+    const t = unitFlat(text);
+    return u.said.concat(u.who).some(function (w) { return t.includes(unitFlat(w)); }) || u.us.some(function (x) { return t.includes(x.f) || (x.stem.length >= 3 && t.includes(x.stem)) || (x.ini.length >= 3 && t.includes(x.ini.slice(0, 3))); });
+  };
+  /* 다른 학과나 다른 대학에만 알린 글인가. 물은 학과가 속한 대학의 글은 아니다 */
+  const unitElse = function (u, d, units) {
+    const t = unitFlat(d.title), named = units.filter(function (x) { return !/전공$/.test(x.f) && t.includes(x.f); });      // 올린 부서는 대상이 아니다
+    return !unitIn(u, d.title) && named.length > 0 && !named.some(function (x) { return u.us.some(function (y) { return y.f === x.f || y.up === x.f; }); });
+  };
+  const unitDoc = function (r) { return (r && Array.isArray(r.sourceIds) && r.sourceIds[0] && loadedCtx.agent.byId.get(r.sourceIds[0])) || null; };
+  const unitText = function (d) { return [d.title, d.body, d.ocr, JSON.stringify(d.att || '')].join(' '); };
+  const unitTag = function (r) { return ((r.answerParts || [])[0] || {}).tag || ''; };
+  const unitTold = function (r) { return !!r && /^(?:found|list)$/.test(r.kind) && !r.groundMiss && !/^(?:확인 안 됨|오래된 공지)$/.test(unitTag(r)); };
+  /* 기준일보다 n년 넘게 앞서 올라온 글인가 */
+  const unitOld = function (d, asOf, n) { return !!d && !!asOf && String(d.date || '') < String(Number(String(asOf).slice(0, 4)) - n) + String(asOf).slice(4); };
+  /* 학과를 빼고 찾은 답(second)보다 적은 대로 찾은 답(first)이 나은가 */
+  function unitKeeps(first, second, u) {
+    if (!unitTold(first)) return false;
+    const d1 = unitDoc(first), d2 = unitDoc(second), t1 = d1 ? unitFlat(d1.title) : '', t2 = d2 ? unitFlat(d2.title) : '', standing = function (r) { return unitTag(r) === '상시 안내'; };
+    const says = function (t) { return function (w) { return t.includes(w); }; };
+    if (d1 && d2 && d1.id === d2.id) return unitIn(u, unitText(d2));
+    if (d1 && unitOld(d1, second.asOf, 1) && (d2 ? !unitOld(d2, second.asOf, 1) && u.nouns.every(says(t2)) : !standing(second))) return false;
+    if (d1 && d2 && unitOld(d2, second.asOf, 1) && !unitOld(d1, second.asOf, 1)) return true;
+    if (d1 && unitIn(u, d1.title) && (u.nouns.some(says(t1)) || (d2 && !u.nouns.every(says(t2))))) return true;      // 그 학과의 글
+    if (!d1 && !d2 && (standing(second) || (first.answerParts && !standing(first)))) return true;
+    return standing(first) && !!d2 && !u.nouns.some(says(t2));                                                         // 그 학과의 메뉴를 알려 준 답이, 제목에 물은 말이 없는 글보다 낫다
+  }
+  /* 학과를 빼고 찾은 답임을 밝힌다 */
+  function unitSay(second, u, asked, other) {
+    const told = u.said.concat(u.who.filter(function (w) { return !/학년$/.test(w); })), last = told[told.length - 1] || '', c = last.charCodeAt(last.length - 1) - 0xac00;
+    const out = Object.assign({}, second, { q: String(asked).trim() }), d = unitDoc(second);
+    if (!told.length) return out;
+    const names = (u.known ? told : u.said).map(function (w) { return '‘' + w + '’'; }).join(', ');
+    const parts = Array.isArray(second.answerParts) && second.answerParts.length ? second.answerParts.slice() : [{ tag: '', text: String(second.answer || '') }];
+    if (!u.known || other) {
+      parts.unshift({ tag: '확인 안 됨', text: other ? names + '에 알린 글은 찾지 못했어요. 아래는 다른 학과나 대학에서 알린 글이에요.' : names + (c >= 0 && c <= 11171 && c % 28 ? '은' : '는') + ' 학교 홈페이지에서 찾지 못했어요. 아래는 학교 전체에 알린 내용이에요.' });
+      out.kind = 'near'; out.groundMiss = u.said.slice();
+    } else if (d && !unitIn(u, unitText(d))) parts.push({ tag: '참고', text: names + '만 따로 알린 글은 찾지 못해서 학교 전체 공지로 답했어요.' });
+    else return out;
+    out.answerParts = parts;
+    out.answer = parts.map(function (p) { return p.tag ? '[' + p.tag + '] ' + p.text : p.text; }).join(' ');
+    return out;
+  }
   async function ask(queryText, opt) {
+    const o = opt || {};
+    if (!loadedCtx) await init();
+    const mine = !o.noReader && (o.prevCard || o.prevCards) ? mineForm(queryText, (o.prevCards || [o.prevCard])[0]) : null;
+    if (mine) {
+      const r = await askWhole(mine.ask, Object.assign({}, o, { mine: mine.can ? mineOf(mine.u) : null }));
+      return r ? Object.assign(r, { q: queryText.trim() }) : r;
+    }
+    return canAnswer(await askUnit(queryText, opt), queryText, o);
+  }
+  const mineOf = function (u) { return { names: u.said.concat(u.who), unit: !u.who.length, known: u.known, has: function (t) { return mineIn(u, t); } }; };
+  /* 처지를 말하고 되는지 물었으면, 찾은 공지에 적힌 대상과 그 처지가 적힌 줄로 답한다 */
+  async function canAnswer(out, queryText, o) {
+    if (o.prev || o.prevCard || o.noReader || typeof queryText !== 'string' || !out || !/^(?:found|near)$/.test(out.kind) || !(out.reader && out.reader.mode === 'single')) return out;
+    const units = unitsOf(loadedCtx.DATA && loadedCtx.DATA.menus), u = units.length ? canForm(mineKey(queryText), units) : null, d = u ? unitDoc(out) : null;
+    if (!d) return out;
+    const mine = u.said.concat(u.who).map(unitFlat), near = function (w) { return mine.some(function (m) { return m.includes(unitFlat(w)) || unitFlat(w).includes(m); }); };
+    const title = unitFlat(d.title), named = u.nouns.some(function (w) { return title.includes(w.replace(/(?<=..)(?:할|하는|하려면|하면|해도|해)$/, '')); });
+    if (!named || (out.groundMiss || []).some(function (w) { return !near(w); }) || unitElse(u, d, units)) return out;       // 물은 일을 다룬 글이 아니다
+    const card = { id: d.id, title: d.title }, r = await askWhole('누가 신청할 수 있어?', Object.assign({}, o, { prev: { id: d.id }, prevCard: card, prevCards: [card], mine: mineOf(u) }));
+    return r && r.kind === 'found' && r.about ? Object.assign(r, { q: queryText.trim(), reader: out.reader }) : out;
+  }
+  async function askUnit(queryText, opt) {
+    const o = opt || {};
+    const units = loadedCtx && loadedCtx.agent && typeof queryText === 'string' && !o.prev && !o.prevCard && !o.noReader ? unitsOf(loadedCtx.DATA && loadedCtx.DATA.menus) : [];
+    const u = units.length ? unitForm(queryText, units) : null;
+    if (!u) return askWhole(queryText, opt);
+    let second = null;
+    try { second = await askWhole(u.q, opt); } catch (_) { return askWhole(queryText, opt); }
+    const d = unitDoc(second), other = !!d && unitTold(second) && unitElse(u, d, units), usable = unitTold(second) && !other, asOf = (second && second.asOf) || '';
+    // 그 학과의 글이 따로 있거나, 찾은 글에 그 학과가 적혀 있거나, 찾은 글이 물은 일과 덜 맞을 때만 적은 대로도 찾아 견준다
+    if (usable && !(d && (unitOld(d, asOf, 1) || unitIn(u, unitText(d)) || !u.nouns.every(function (w) { return unitFlat(d.title).includes(w); }))) && !(loadedCtx.agent.docs || []).some(function (x) { return x && x.date <= asOf && !unitOld(x, asOf, 2) && unitIn(u, x.title) && u.nouns.some(function (w) { return unitFlat(x.title).includes(w); }); })) return unitSay(second, u, queryText);
+    const first = await askWhole(queryText, opt), d1 = unitDoc(first), inTitle = function (x) { return function (w) { return unitFlat(x.title).includes(w); }; };
+    if (!first || !/^(?:found|list|list0|near|none)$/.test(first.kind) || first.noneWhy === 'scope') return first;
+    if (usable) return unitKeeps(first, second, u) ? first : unitSay(second, u, queryText);
+    if (other) return first.kind === 'none' && u.nouns.every(inTitle(d)) ? unitSay(second, u, queryText, true) : first;
+    // 학과를 빼도 꼭 맞는 글이 없다. 적은 대로 찾은 답이 그 학과의 글도 아니고 제목에 물은 말도 없으면 학과를 뺀 답이 낫다
+    const fits = d1 ? unitIn(u, d1.title) || u.nouns.some(inTitle(d1)) : unitTold(first);
+    return fits || !second || !/^(?:near|none)$/.test(second.kind) ? first : Object.assign({}, second, { q: String(queryText).trim() });
+  }
+
+  async function askWhole(queryText, opt) {
     const o = Object.assign({}, opt || {});
     const trace = {};
     o._trace = trace;
@@ -4594,7 +4826,7 @@
     }
     const res = await askCore(queryText, o);
     if (openAsk && res && res.kind === 'list0') {                                // 일주일 안에 마감되는 것이 없으면 지금 신청할 수 있는 것을 답한다
-      const wide = await ask(openAsk, opt);
+      const wide = await askWhole(openAsk, opt);
       if (wide && wide.q) wide.q = String(asked).trim();
       return wide;
     }
@@ -4624,7 +4856,7 @@
         if (!doc || res.answerParts || typeof RD.answerAbout !== 'function') return res;
         // 물은 말에 따라 다른 직원의 번호가 나오지 않게, 부서 번호는 그 공지의 제목으로 고른다
         const about = readerEnv(rawQ, today, hm, Object.assign({}, trace, { normQ: normalizeColloquialQuery(doc.title) }));
-        const read = await RD.answerAbout(res, Object.assign({}, env, { deptTel: about.deptTel, keep: trace.keep }), doc);
+        const read = await RD.answerAbout(res, Object.assign({}, env, { deptTel: about.deptTel, keep: trace.keep, mine: o.mine || null }), doc);
         if (!read) return res;
         read.advisorContacts = contactsForNotice(normalizeColloquialQuery(doc.title), read.cards[0] || doc);
         return Object.assign(read, { near: [], portalMenus: [] });
@@ -4652,7 +4884,7 @@
         if (lq && !(plain && !many) && !(c0 && saysTitle(queryText, c0.title)) && squash(lq.q) !== squash(queryText)) {
           const listed = got.kind === 'list' || (got.kind === 'found' && got.reader && got.reader.mode === 'list');
           if (!listed || (!lq.keep.length && !lq.mean)) {
-            const r2 = await ask(lq.q, Object.assign({}, opt || {}, { _loose: true, skip: o.skip, _fields: fields || (lq.who ? { q: lq.q, keys: ['who'], src: lq.q } : null) }));
+            const r2 = await askWhole(lq.q, Object.assign({}, opt || {}, { _loose: true, skip: o.skip, _fields: fields || (lq.who ? { q: lq.q, keys: ['who'], src: lq.q } : null) }));
             if (r2 && (r2.sourceIds || []).length && r2.kind !== 'none' && r2.kind !== 'refuse') { r2.q = String(asked).trim(); return r2; }
           }
         }
@@ -4966,6 +5198,7 @@
     autoQuery: readAutoQuery(),
     init: init,
     ask: ask,
+    unitForm: function (q) { return unitForm(q, unitsOf(loadedCtx && loadedCtx.DATA && loadedCtx.DATA.menus)); },
     setAsof: setAsof,
     getAsof: getAsof,
     downloadIcs: downloadIcs,
