@@ -21,7 +21,7 @@ let searchTerm = '',
   filterDraft = null, // 필터를 열어 둔 동안만 쓰는 값. 적용 전에는 목록과 기록을 바꾸지 않는다.
   limit = 10;
 let calScope = 'end',
-  calFrom = '', // 일정에 보이는 다섯 주의 첫날(일요일). 비어 있으면 이번 주부터
+  calMonth = '', // 일정에 보이는 달('2027-01'). 비어 있으면 이번 달
   calSel = '';
 let advice = '',
   choice = '',
@@ -72,7 +72,7 @@ function renderWide(box, at) {
   const was = [$('.main .scroll')?.scrollTop || 0, $('.pane .scroll')?.scrollTop || 0];
   box.innerHTML = `<section class="widget wide${rising()}" aria-label="공지 도우미">${wideFrame()}</section>`;
   const first = side, // wideFrame이 고른 오른쪽 첫 쪽
-    paneKey = last ? spots.opened.length + last.phase + last.notice : 'first' + first + (spots.main.phase === 'agenda' ? calSel + calFrom : '');
+    paneKey = last ? spots.opened.length + last.phase + last.notice : 'first' + first + (spots.main.phase === 'agenda' ? calSel + calMonth : '');
   const left = $('.main .scroll'),
     pane = $('.pane .scroll');
   left.scrollTop = inMain(phase) ? at : mainKey === drawnMain ? was[0] : spots.main.scroll || 0;
@@ -567,12 +567,13 @@ const actions = {
   moreFind: (n, v, at) => ((limit += 12), render(at)),
   more: (n, v, at) => ((liveState.limit += 10), render(at)),
   calmove(n) {
-    calFrom = dayPlus(calFrom || weekStart(clock().date), n * 35);
+    const month = monthPlus(calMonth || thisMonth(), n);
+    calMonth = month === thisMonth() ? '' : month;
     calSel = '';
     render();
   },
   calday: (n, v, at) => ((calSel = v), render(at)),
-  caltoday: () => ((calFrom = calSel = ''), render()),
+  caltoday: () => ((calMonth = calSel = ''), render()),
   calmode: (n, v) => ((calScope = v), (calSel = ''), render()),
   reload() {
     loadError = false;
@@ -667,7 +668,7 @@ function keepTalk() {
         v: APP_VERSION,
         trail: trail.map(p => recast(p, idOf)),
         find,
-        cal: [calScope, calFrom, calSel],
+        cal: [calScope, calMonth, calSel],
         compare: compare.map(idOf),
         draft,
       }),
@@ -697,7 +698,7 @@ async function resumeTalk() {
   cancelWait();
   setFilters(kept.find);
   ({ word: searchTerm, sort: filterSort, limit } = kept.find);
-  [calScope, calFrom, calSel] = kept.cal;
+  [calScope, calMonth, calSel] = kept.cal;
   compare = kept.compare.map(seatOf).filter(j => j >= 0);
   if (compare.length < 2) pickCompare();
   draft = kept.draft;

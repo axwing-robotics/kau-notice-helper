@@ -466,6 +466,8 @@
     // '휴학생', '졸업생'은 사람을 가리키는 말이다. 앞말(휴학, 졸업)이 따로 나오지 않았으면 그 일을 물은 것이 아니다('휴학생인데 복학 신청 언제야')
     { const qf = flat(env.askQ || q);
       for (const g of groups) if (/^(?:휴학|복학|졸업|편입|재입학|입학|자퇴|제적)$/.test(g.label) && qf.includes(g.label + '생') && !qf.split(g.label + '생').join(' ').includes(g.label) && groups.some(o => o !== g && o.said && o.known && !o.aux && !o.label.startsWith(g.label))) g.w *= 0.35; }
+    // '교환학생 준비하는 법'의 '준비하는'은 찾을 일의 이름이 아니다. 다른 이름말이 함께 있으면 공지를 고르는 데서 거의 보지 않는다
+    for (const g of groups) if (!g.aux && rawWords.some(w => w !== g.label && w.startsWith(g.label) && R_TOPIC_DO.test(w)) && !rawWords.includes(g.label) && groups.some(o => o !== g && o.said && o.known && !o.aux)) { g.aux = true; g.w *= 0.15; }
     // 계절·방학 낱말뿐인 묶음은 약하게 본다: 계절이 맞는지는 학기 맞춤(동계, 하계)에서 따로 따진다
     const ysQ = yearSemOf(q);
     if (ysQ.sem === 'W' || ysQ.sem === 'S') for (const g of groups) if (g.terms.every(([t]) => R_SEASON.test(t))) g.w *= 0.35;
@@ -3371,6 +3373,7 @@
       if (qw && qw !== g.label && qw.includes(g.label) && !full.includes(g.label)) { soft.push(g.label); continue; }
       // 풀이말로 쓰인 말('한다고 들었는데'의 '한다')은 주제가 아니다
       if (qw && qw.includes(g.label) && declarative(g.label, qw.slice(qw.indexOf(g.label) + g.label.length))) { soft.push(g.label); continue; }
+      if (qw && qw.startsWith(g.label) && (R_TOPIC_DO.test(qw) || R_TOPIC_PAST.test(qw))) { soft.push(g.label); continue; }   // '준비할 거', '놓친 신청'
       // '○○중'(방학중, 수강중)은 그런 상태나 때를 말한다. 앞말이 공지에 있으면 맞은 것으로, 없어도 빠진 것으로 치지 않는다
       const stateStem = /^[가-힣]{2,}중$/.test(g.label) ? g.label.slice(0, -1) : '';
       if (stateStem && !ts.includes(stateStem)) ts.push(stateStem);
@@ -3779,6 +3782,15 @@
   const R_ACT_TAIL = /^(?:하|한|할|해|했|함|되|된|될|돼|됐|됨|받|시키|당하|드리|들)/;
   const R_TONGUE = /^(?:영|일본|중국|한국|독일|프랑스|스페인|러시아|베트남|아랍|외국|제2외국)어$/;          // '일본어'의 '어'는 풀이말의 끝이 아니다
   const TOPIC_ACTS = [['모집', '선발', '채용', '신청', '접수'], ['발급', '교부'], ['대여', '대관', '예약'], ['납부', '입금']];
+  /* 일의 이름이 아니라 정도나 때를 꾸미는 말. '중요한', '특별한'처럼 '-한'으로 꾸민 말도 이름말이 아니지만, '특별 장학금'의 '특별'은 이름말이다 */
+  const R_TOPIC_ADV = /^(?:가장|제일|빨리|빠르게|일찍|늦게|먼저|바로|얼른|어서|급히|계속|자주|가끔|다시|이미|아직|벌써|새로|당장|금방|조만간|임박|필요|중요|유명|저렴|괜찮|인기|제대로|자세히|간단히|쉽게|편하게|무조건|최대한)$/;
+  const R_TOPIC_ADJ = /^(?:간단|특별|다양|편리|안전|건강|적합|적절|적당|우수|유용|유익|친절|완벽|충분|비슷|동일|가능|정확|상세|자세)(?:한|하|할|해)/;
+  /* 일의 이름이 아니라 무엇을 한다는 말로 쓰인 것: '준비할 거', '추천해 줘'. '취업 준비', '공모전 추천'처럼 이름으로 쓰인 것은 그대로 본다 */
+  const R_TOPIC_DO = /^(?:준비|고민|생각|걱정|선택|도전|시도|활용|대비|희망|주의|유의|조심|고려|기억|이해|파악|구분|비교|부탁|설명|소개|정리|요약|추천)(?:하|할|해|했|한)/;
+  /* 지나간 일을 꾸미는 말: '놓친', '졸업을 앞둔' */
+  const R_TOPIC_PAST = /^(?:놓친|지친|넘친|펼친|합친|걸친|망친|다친|빠진|모인|쌓인|보인|쓰인|붙인|섞인|줄인|높인|나눈|들어간|나간|지나간|올라간|돌아간|내려간|넘어간|가져온|그만둔|미뤄둔|앞둔)$/;
+  /* '열리는', '빌리는'처럼 뒤의 이름말을 꾸미는 풀이말. 줄기에 받침이 있으면('듣는') 언제나 풀이말이고, 받침이 없으면('휴가는', '빌리는') 자주 쓰는 줄기만 풀이말로 본다 */
+  const R_VERB_MOD = /(?:하|되|열리|걸리|빌리|올리|알리|달리|돌리|들리|배우|채우|세우|키우|지우|외우|바꾸|바뀌|나누|미루|이루|다루|만드|모이|보이|쓰이|들이|끝나|만나|떠나|나가|들어가|돌아가|올라가|넘어가|나오|들어오|돌아오|올라오|다녀오|다니|가르치|마치|거치|치르|고르|부르|모르|누르|맡기|남기|옮기|즐기|챙기|생기|꾸미|맞추|갖추|그리|느끼|지내|보내|꺼내|해내|이어지|이루어지|정해지|주어지|알려주|도와주|빌려주|돌려주|나눠주|지켜보|알아보|살펴보|해보|써보|가보)$/;
   /* 두 글자 말은 본문에서 낱말 첫머리에 있을 때만 맞은 것으로 본다('본교생'의 '교생'). 숫자에 바로 붙은 말은 세는 말이다('1주차'). 번호 뒤의 말('5. 성적입력기간')은 아니다 */
   function saidIn(sp, t, title) {
     if (!t || t.length < 2) return false;
@@ -3798,6 +3810,13 @@
     const read = env.flat(env.normQ || '');
     const groups = an.groups.filter(g => g.said && !g.aux), named = g => [g.label].concat(g.lit || []), labels = [...new Set(groups.flatMap(named))].filter(l => l.length >= 2).sort((a, b) => b.length - a.length);
     const plain = w => /^\d/.test(w) || GATE_GENERIC.test(w) || GATE_STOP.has(w) || FACET_WORDS.has(w) || R_TOPIC_SKIP.test(w) || R_SEASON.test(w);
+    const inTitles = w => (env.info.titleSet || (env.info.titleSet = new Set([...env.info.tLit.values()].flat()))).has(w);
+    const jong = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c <= 11171 && c % 28 > 0; };
+    const modifier = w0 => {
+      if (R_TOPIC_ADJ.test(w0) || R_TOPIC_DO.test(w0) || R_TOPIC_PAST.test(w0)) return true;
+      const m = /^([가-힣]{2,})(?:는|던)$/.exec(w0), w = m && m[1]; if (!w || inTitles(w)) return false;
+      return jong(w) || R_VERB_MOD.test(w);
+    };
     const bare = w0 => {
       let w = w0;
       for (let k = 0; k < 2; k++) { const c = w.replace(R_GATE_JOSA, ''); if (c === w) break; if (c.length < 2) return w.length > 2 ? c : w; w = c; }
@@ -3813,7 +3832,7 @@
       const one = w.length >= 3 && ONE_SAID[w[0]] && labels.includes(w.slice(1)) ? w[0] : '';                        // '군휴학'은 '군'과 '휴학'으로 나눠 본다
       if (one) { out.push({ w: one, i, last: i, say: one, full: one, one: ONE_SAID[one], light: true, v: 3, glued: true }); w = w.slice(1); say = say.replace(/^.\s*/, ''); }
       if (R_ARMY.test(w)) { out.push({ w, i, last, say, full: raw[i], one: ONE_SAID.군, light: true, v: 3 }); return; }
-      if (R_COUNT_JOSA.test(w) || plain(w)) return;
+      if (R_COUNT_JOSA.test(w) || plain(w) || R_TOPIC_ADV.test(w) || modifier(w0)) return;
       const gs = groups.filter(g => named(g).some(l => w.includes(l))), whole = gs.filter(g => named(g).includes(w));
       if (!whole.some(g => g.known) && !R_TONGUE.test(w) && !nounLike(env, { label: w }, words.concat(w))) { if (gs.some(g => g.known)) out.unsure = true; return; }   // 아는 말이 섞였는데 이름말인지 모르겠으면 이 확인을 하지 않는다
       if (!gs.length) {
@@ -3829,9 +3848,11 @@
       if (an.facets.some(f => !['when', 'how', 'where', 'who', 'limit'].includes(String(f.key).split(':')[0]) && ((f.label && f.label.test(w)) || (f.q && f.q.test(w))))) return;
       const alike = [w]; for (const g of whole) for (const t of g.terms) if (t[1] >= 0.85 && !alike.includes(t[0])) alike.push(t[0]);
       for (const k in TRANSLIT) if (w === k || w === TRANSLIT[k]) for (const t of [k, TRANSLIT[k]]) if (!alike.includes(t)) alike.push(t);
+      const own = alike.slice();                                                               // 다른 글을 찾을 때는 이 말로만 찾는다('등록금' ↔ '응시료 지원')
       if (/^(?:등록금|수강료|수업료|참가비|회비|요금)$/.test(w)) for (const t of FEE_KIND) if (!alike.includes(t)) alike.push(t);
-      const kn = whole.filter(g => g.known);
-      out.push({ w, i, last, say, full: last > i ? say : raw[i], ts: alike, learn: LEARN_KIND.includes(w), gs, tails: whole.flatMap(g => g.terms.filter(t => t[1] >= 0.6 && t[0].length >= 2 && t[0] !== w && w.endsWith(t[0])).map(t => t[0])), light: kn.length > 0 && kn.every(g => g.w < KNOWN_MISS_MIN), v: kn.length ? Math.max(...kn.map(g => g.w)) : U_MISS });
+      const kn = whole.filter(g => g.known), next = toks[last + 1] || '';
+      const place = /에서(?:의)?$/.test(toks[last]) && (modifier(next) || /^(?:하는|있는|하|진행|개최|운영|모집|주최|주관)/.test(next));       // '부산에서 하는 캠프'의 '부산'은 주제가 아니라 조건이다
+      out.push({ w, i, last, say, place, full: last > i ? say : raw[i], ts: alike, own, learn: LEARN_KIND.includes(w), gs, tails: whole.flatMap(g => g.terms.filter(t => t[1] >= 0.6 && t[0].length >= 2 && t[0] !== w && w.endsWith(t[0])).map(t => t[0])), light: kn.length > 0 && kn.every(g => g.w < KNOWN_MISS_MIN), v: kn.length ? Math.max(...kn.map(g => g.w)) : U_MISS });
     });
     // 바로 뒤의 행위말('비행교육원 모집'의 '모집')도 부를 때 함께 적는다
     const end = out[out.length - 1], act = end && toks[end.last + 1] ? bare(toks[end.last + 1]) : '';
@@ -3888,22 +3909,24 @@
   }
   /* 이름말이 제목에 든 다른 글을 찾는다. full은 물은 말을 다 담은 글, part는 앞말(주제)이 제목에 든 글이다('영어 회화 스터디'의 '영어 회화') */
   function topicElse(env, an, xs, cur) {
-    const ys = an.ys || {}, head = xs[0], full = [], part = [], inT = (T, x, t) => (x.one ? x.one.test(t || '') : x.ts.some(y => T.includes(y)));
+    const ys = an.ys || {}, hi = Math.max(0, xs.findIndex(x => !x.place)), head = xs[hi], full = [], part = [], inT = (T, x, t) => (x.one ? x.one.test(t || '') : (x.own || x.ts).some(y => T.includes(y)));
     for (const e of env.agent.docs || []) {
       if (!e || e.id === cur.id || !e.hb || !e.date || e.date > env.today || (!ys.y && env.T - dnumOf(e.date) > 400) || (an.board && e.board !== an.board)) continue;
       const T = env.info.tAll.get(e.id) || env.flat(e.title || '');
-      if (!xs.some(x => !x.light && inT(T, x, e.title)) && !xs.every(x => inT(T, x, e.title))) continue;
+      if (!xs.some(x => !x.light && inT(T, x, e.title)) && !xs.every(x => inT(T, x, e.title) || (x.learn && xs.some(y => !y.learn)))) continue;
       // 학년도를 적어 물었으면 그 해의 글만, 아니면 최근 1년 남짓의 글만 본다
       if (ys.y) { const y = env.info.ys.get(e.id) || {}; if (ys.sem ? !sameTerm(y, ys) : !(y.y === ys.y || (!y.y && e.date.startsWith(String(ys.y))))) continue; }
       if (sideNotice(env, an, e) || awayNotice(env, e) || stale(env, e)) continue;
-      const src = topicSrc(env, e), at = xs.map(x => topicAt(env, x, src));
+      const src = topicSrc(env, e), at = xs.map(x => topicAt(env, x.own ? Object.assign({}, x, { ts: x.own }) : x, src));
       const close = (x, k) => [xs[k - 1] && [xs[k - 1], x], xs[k + 1] && [x, xs[k + 1]]].some(p => p && !p[0].one && !p[1].one && p[0].ts.some(a => p[1].ts.some(b => src.B.f.includes(a + b))));
       const real = xs.map(x => (x.one ? x.one.test(src.title) : x.ts.some(t => saidIn(x.learn ? src.K : src.T, t, true))));
       if (at.every((v, k) => (v === 'T' && (!xs[k].learn || real[k])) || (v === 'B' && xs[k].light && close(xs[k], k)))) full.push({ e, v: at.filter(v => v === 'T').length });
-      else if (at[0] === 'T' && !head.light) part.push({ e, v: xs.reduce((n, x, k) => n + (at[k] === 'T' ? x.v * (T.includes(x.w) ? 1 : 0.8) : at[k] === 'B' ? x.v * 0.4 : 0), 0), miss: xs.filter((x, k) => k && !(at[k] === 'T' && real[k])) });
+      else if (at[hi] === 'T' && (!head.light || at.every(v => v === 'T'))) part.push({ e, all: at.every(v => v === 'T'), v: xs.reduce((n, x, k) => n + (at[k] === 'T' ? x.v * (T.includes(x.w) ? 1 : 0.8) : at[k] === 'B' ? x.v * 0.4 : 0), 0), miss: xs.filter((x, k) => k !== hi && !(at[k] === 'T' && real[k])) });
     }
     const best = L => L.sort((a, b) => b.v - a.v || String(b.e.date).localeCompare(String(a.e.date)))[0] || null;
-    return { full: best(full), part: best(part) };
+    // 이미 끝난 글이나 물은 말이 본문에만 있는 글보다, 제목이 모두 맞는 더 새로운 글을 앞세운다(지난 학기의 '영어 강좌'보다 이번 방학의 '영어회화 프로그램')
+    const f = best(full), p = best(part), over = e => (e.per || []).length > 0 && e.per.every(x => x && (x.end || x.start) && (x.end || x.start) < env.today);
+    return f && p && p.all && p.e.date > f.e.date && (f.v < xs.length || over(f.e)) ? { full: null, part: p } : { full: f, part: p };
   }
   async function topicCheck(res, env, plain, out) {
     const an = env.an, mode = out && out.reader && out.reader.mode;
@@ -3911,6 +3934,7 @@
     const told0 = !!out && out.kind === 'near' && Array.isArray(out.groundMiss) && ((out.answerParts || [])[0] || {}).tag === '확인 안 됨';
     if (!an || !env.info || !out || !(told0 || (out.kind === 'found' && !out.groundMiss)) || env.fullBody === false || env.gate === 'off' || env.listAsk || GATE_LIST_MODES.has(mode) || out.unpostedTarget || (an.P && an.P.post)
       || env.via === 'followup' || (env.via === 'datelist' && mode !== 'single') || env.via === 'compare' || env.markRef) return out;
+    if (an.P && an.P.topic === '' && (an.P.win || an.P.time)) return out;                       // '다음 달에 시작하는 신청'처럼 때만 물었으면 빠진 이름말도 없다
     const lead = (out.cards || []).find(c => c && c.kind !== 'menu' && c.id), id = (Array.isArray(out.sourceIds) && out.sourceIds[0]) || (lead && lead.id), d = id ? env.agent.byId.get(id) : null;
     if (!d) return out;
     const xs = topicWords(env, an);
@@ -3923,8 +3947,10 @@
     if (env.debug) env.topicDbg = xs.map(x => x.w + (x.light ? '~' : '')).join('+') + (gap ? ' 빠짐 ' + gap.miss.map(x => x.w).join('+') + ' 제목 ' + gap.got.toFixed(1) : ' 맞음');
     if (!gap || (gap.told && !an.facets.length)) return out;
     const alt = topicElse(env, an, xs, d);
+    let soft = null;                                                                            // 주제는 맞지만 물은 것 하나가 적혀 있지 않은 글
     const read = async (e, near) => {
       const env2 = Object.assign({}, plain, { pin: e.id }, near ? { gate: 'off' } : {}), two = await refineOnce(res, env2);       // 가까운 글은 물은 말이 빠진 것을 이미 안다
+      if (!near && two && Array.isArray(two.groundMiss) && (two.sourceIds || [])[0] === e.id) soft = two;
       if (!two || two.kind !== 'found' || two.groundMiss) return null;
       // 지금 답에 물은 말이 이름표로 적혀 있고 물은 항목도 있으면, 그 항목까지 찾은 글로만 바꾼다(다른 줄에 스친 말이면 제목이 맞는 글을 앞세운다)
       const tells = i => an.facets.every(f => f.key === 'limit' || ((i && i.covered) || []).includes('f:' + f.key));
@@ -3938,10 +3964,11 @@
     let near = out, miss = gap.miss;
     // '연계전공'을 물었을 때의 '복수전공'처럼 한 낱말의 뒷부분이 제목에 맞은 글도 가까운 글이다
     const kin = xs.length === 1 && !!(xs[0].tails || []).length && xs[0].tails.some(t => saidIn(spanText(env.KS, cleanTitle(d.title)), t, true));
-    const same = kin || gap.many || (!miss.includes(xs[0]) && gap.got > 0 && Array.isArray(out.sourceIds) && out.sourceIds.length > 0);
+    const same = kin || gap.many || (!miss.includes(xs.find(x => !x.place) || xs[0]) && gap.got > 0 && Array.isArray(out.sourceIds) && out.sourceIds.length > 0);
     if (!same) {
       const two = alt.part ? await read(alt.part.e, true) : null;
       if (!two) {
+        if (soft) return soft;                                                                 // 빠진 말을 밝힌 채로 그 글을 보여 준다
         const menu = (res.cards || [])[0];                                                     // 엔진이 그 이름의 홈페이지 메뉴를 찾아 두었으면 그 메뉴를 알려 준다
         if (menu && menu.kind === 'menu' && res.kind === 'found' && xs.some(x => !x.light && x.ts && x.ts.some(t => env.flat(menu.title || '').includes(t)))) return res;
         return groundNone(res, out, topicSay(env, xs, miss), an.ys && an.ys.y ? '' : '최근 1년 사이 ');

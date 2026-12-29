@@ -139,6 +139,46 @@ const core = require('../mcp/kau_mcp_core.js');
     const r = await ask(q);
     check('맞는 글로 답한다: ' + q, r.kind === 'found' && r.id === id && !LACK.test(r.text), r.kind + ' ' + r.id + ' | ' + r.text);
   }
+
+  // 4) 꾸미는 말, 느낌말, 때를 붙였다고 멀쩡한 공지를 없다고 하지 않는다
+  for (const [q, id] of [
+    ['3월에 열리는 사진 공모전 있어?', 'n91002'],
+    ['가장 빨리 마감되는 사진 공모전 알려줘', 'n91002'],
+    ['괜찮은 사진 공모전 추천해줘', 'n91002'],
+    ['재밌는 야영 없어?', 'n91005'],
+    ['인기 많은 사진 공모전 있어?', 'n91002'],
+    ['논문 발표 대회 준비하는 법 알려줘', 'n91001'],
+    ['자전거 보관증 미리 준비할 거 있어?', 'n91004'],
+    ['작년에 놓친 달빛 사진 공모전 올해 언제 해?', 'n91002'],
+  ]) {
+    const r = await ask(q);
+    check('꾸미는 말이 붙어도 찾는다: ' + q, r.kind === 'found' && r.id === id && !LACK.test(r.text), r.kind + ' ' + r.id + ' | ' + r.text);
+  }
+  for (const q of ['3월에 시작하는 신청 알려줘', '마감 임박한 공지 알려줘', '가장 빨리 마감되는 공지 뭐야?', '공모전 있어?', '좋은 장학금 있어?']) {
+    const r = await ask(q);
+    check('주제 없이 때나 종류만 물은 질문을 막지 않는다: ' + q, !/에 대한 글을 찾지 못했어요/.test(r.text), r.kind + ' ' + r.id + ' | ' + r.text);
+  }
+
+  // 5) 장소는 조건이다. 그 장소의 일이 없으면 없다고 밝히고 같은 일의 글을 보여 준다. 주제가 없으면 그대로 없다고 한다
+  {
+    const r = await ask('산호섬에서 하는 사진 공모전 있어?');
+    check(
+      '장소가 다르면 밝히고 보여 준다',
+      r.kind === 'near' && r.id === 'n91002' && /‘산호섬’에 대한 내용은/.test(r.text),
+      r.kind + ' ' + r.id + ' | ' + r.text,
+    );
+    for (const [q, name] of [
+      ['산호섬에서 하는 도자기 수업 있어?', '산호섬|도자기'],
+      ['휴가는 언제 신청해?', '휴가'],
+    ]) {
+      const n = await ask(q);
+      check(
+        '주제가 없으면 없다고 한다: ' + q,
+        n.id === 'n' && new RegExp('‘[^’]*(?:' + name + ')').test(n.text) && /찾지 못했어요|공지는 없어요/.test(n.text),
+        n.kind + ' ' + n.id + ' | ' + n.text,
+      );
+    }
+  }
   done('short_topic_test');
 })().catch(e => {
   console.error(e);

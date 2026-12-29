@@ -354,7 +354,7 @@ async function main() {
   at('agenda', 'agenda', 0);
   press('calmove:1');
   press('calmode:start');
-  const day = run('dayPlus(calFrom, 12)');
+  const day = run("calMonth + '-13'");
   press('calday:' + day);
   scroll.scrollTop = 88;
   press('menu');
@@ -363,8 +363,8 @@ async function main() {
   check('다른 탭에서 돌아와도 찾기 위치 유지', scroll.scrollTop === 245);
   press('agenda');
   check(
-    '달력 다섯 주, 기준, 선택일, 스크롤 유지',
-    run('[calFrom,calScope,calSel].join()') === run('dayPlus(weekStart(clock().date), 35)') + ',start,' + day && scroll.scrollTop === 88,
+    '달력의 달, 기준, 선택일, 스크롤 유지',
+    run('[calMonth,calScope,calSel].join()') === run('monthPlus(thisMonth(), 1)') + ',start,' + day && scroll.scrollTop === 88,
   );
   press('home');
   at('start', 'home', 0, '최근 검색은 홈에서 열기');

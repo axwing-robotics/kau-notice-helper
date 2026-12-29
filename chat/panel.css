@@ -507,12 +507,25 @@
   font-weight: 450;
 }
 .widget .left {
-  color: var(--g700);
-  font-size: 15px;
-  font-weight: 650;
+  display: grid;
+  justify-items: end;
   white-space: nowrap;
 }
-.widget .left.hot {
+.widget .left b {
+  color: var(--g800);
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.widget .left small {
+  margin-top: 2px;
+  color: var(--g600);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.widget .left.hot b {
   color: var(--red);
 }
 .resultMain > svg:last-child {
@@ -1153,23 +1166,42 @@ h2 + .say,
 }
 .caltop {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+  gap: 4px;
 }
-.widget .caltop h2 {
-  font-size: 22px;
-  line-height: 31px;
+.calnav {
+  display: flex;
+  align-items: center;
+  margin-left: -11px;
+}
+.widget .calnav h2 {
+  min-width: 6.15em; /* 달이 한 자리든 두 자리든 화살표가 움직이지 않게 */
+  font-size: 21px;
+  line-height: 44px;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.widget .calnav .ico {
+  width: 38px;
+}
+.widget .totoday {
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--g700);
+  font-size: 15px;
+  font-weight: 650;
 }
 .caltop .seg {
   flex: none;
-  width: 128px;
+  width: 116px;
+  margin-left: auto;
 }
 .widget .calgrid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   row-gap: 2px;
-  margin: 18px -8px 0;
+  margin: 12px -8px 0;
 }
 .calgrid b {
   color: var(--g600);
@@ -1220,24 +1252,8 @@ h2 + .say,
 .calgrid .on {
   background: var(--main);
 }
-.calmove {
-  display: flex;
-  justify-content: space-between;
-  margin: 8px -6px 0;
-}
-.calmove button {
-  gap: 2px;
-  min-height: 44px;
-  padding: 0 6px;
-  color: var(--g700);
-  font-size: 15px;
-  font-weight: 600;
-}
-.calmove svg {
-  color: var(--g400);
-}
 .daylist {
-  margin: 10px -20px 0;
+  margin: 14px -20px 0;
   border-top: 12px solid var(--g100);
 }
 .widget .daylist .grouphead {
@@ -1356,6 +1372,15 @@ h2 + .say,
   line-height: 21px;
   font-weight: 450;
 }
+/* 칸이 좁아 남은 날과 '마감'을 한 줄에 적는다 */
+.vs .left {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.widget .vs .left small {
+  margin: 0;
+}
 .values {
   margin-top: 20px;
 }
@@ -1460,7 +1485,8 @@ h2 + .say,
 
 /* ───────── 손을 올렸을 때, 눌렀을 때 ───────── */
 @media (hover: hover) {
-  .widget :is(.resultItem, .card > .resultMain, .bleed > .resultMain, .switchrow, .file, .calmove button, .calgrid button:not(.on, .today)):hover {
+  .widget
+    :is(.resultItem, .card > .resultMain, .bleed > .resultMain, .switchrow, .file, .calnav button, .totoday, .calgrid button:not(.on, .today)):hover {
     background: var(--g50);
     color: inherit;
   }
@@ -1521,11 +1547,8 @@ h2 + .say,
   --gap: 8px;
   --day: 48px;
 }
-.popup .calmove {
-  margin-top: 2px;
-}
 .popup .daylist {
-  margin-top: 2px;
+  margin-top: 8px;
   border-top-width: 10px;
 }
 .popup .widget .daylist .grouphead {
@@ -1557,6 +1580,23 @@ h2 + .say,
   }
   .widget .calgrid {
     margin-inline: -14px;
+  }
+  .widget .calnav h2 {
+    font-size: 18px;
+    line-height: 44px;
+  }
+  .widget .calnav .ico {
+    width: 32px;
+  }
+  .calnav {
+    margin-left: -8px;
+  }
+  .caltop .seg {
+    width: 98px;
+  }
+  .caltop .seg button {
+    padding-inline: 0;
+    font-size: 14px;
   }
   .widget .cta.two {
     grid-template-columns: 96px 1fr;
@@ -1776,6 +1816,10 @@ h2 + .say,
 }
 .widget.wide .calgrid {
   margin-top: 24px;
+}
+/* 여섯 줄인 달도 한 화면에 들어오게 */
+.widget.wide .calgrid.six {
+  --day: clamp(50px, calc((100cqh - 156px) / 6), 92px);
 }
 .widget.wide .entry {
   padding: 8px 20px 20px;

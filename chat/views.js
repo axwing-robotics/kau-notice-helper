@@ -61,8 +61,10 @@ function spanOf(d) {
 }
 /** 열리는 때. 오늘 열리면 날짜 대신 시각을 말한다 */
 const opensAt = (start, beg) => (start === clock().date ? '오늘' + atHour(beg) : shortMD(start));
-const leftText = (n, word) => (n === 0 ? '오늘 ' + word : n === 1 ? '내일 ' + word : word === '마감' ? n + '일 남음' : n + '일 뒤 ' + word);
-/** 한 줄에 쓸 글: when 언제까지, left 며칠 남았는지, hot 사흘 안에 닫히는지. scope는 달력에서 고른 기준(마감일, 시작일)이라 날짜 대신 시각을, 시각이 없으면 부서를 쓴다.
+/** 남은 날. 앞에 며칠인지 크게, 뒤에 무엇까지인지 작게 적는다. 오늘과 내일은 말로 쓴다. hot은 사흘 안에 닫히는 공지다 */
+const leftMark = (n, word, hot) =>
+  `<em class="left${hot ? ' hot' : ''}"><b>${n > 1 ? 'D-' + n : n ? '내일' : '오늘'}</b> <small>${word}</small></em>`;
+/** 한 줄에 쓸 글: when 언제까지, left 며칠 남았는지. scope는 달력에서 고른 기준(마감일, 시작일)이라 날짜 대신 시각을, 시각이 없으면 부서를 쓴다.
  * showPosted는 최신순 목록이다. 차례가 눈에 보이게 올라온 날을 앞에 쓴다 */
 function dueOf(d, scope = '', showPosted = false) {
   const { start, end, beg, tm, step } = spanOf(d),
@@ -70,11 +72,10 @@ function dueOf(d, scope = '', showPosted = false) {
   const word =
       { open: '신청 중', upcoming: '신청 예정', closed: '마감', rolling: '상시 접수', result: '결과 발표', ended: '지난 행사' }[d.state] || '',
     note = step === 'closed' ? '마감' : word;
-  const hot = step === 'open' && !!end && daysTo(end) <= 3;
   let when,
     left = '';
-  if (step === 'before') left = leftText(daysTo(start), '시작');
-  if (step === 'open' && end) left = leftText(daysTo(end), '마감');
+  if (step === 'before') left = leftMark(daysTo(start), '시작');
+  if (step === 'open' && end) left = leftMark(daysTo(end), '마감', daysTo(end) <= 3);
   if (scope) {
     const hm = scope === 'start' ? beg : tm;
     when = hm ? hourText(hm) + (scope === 'start' ? '부터' : '까지') : esc(d.dept || boardName(d.board));
@@ -84,7 +85,7 @@ function dueOf(d, scope = '', showPosted = false) {
   else if (step === 'before') when = opensAt(start, beg) + '부터' + (end ? ' ' + shortMD(end) + '까지' : '');
   else if (step === 'open' && end) when = wkDay(end) + atHour(tm) + '까지';
   else when = [note, posted].filter(Boolean).join(' · ');
-  return { when, left, hot: hot && !scope.startsWith('s') };
+  return { when, left };
 }
 /** 아직 남은 날짜라 달력에 넣을 수 있는지 */
 const canAdd = (d, kind) => {
@@ -111,10 +112,8 @@ const glyphOf = d =>
 function record(j, scope = '', showPosted = false, tail = '') {
   const d = docAt(j);
   if (!d) return '';
-  const { when, left, hot } = dueOf(d, scope, showPosted);
-  return `<div class="resultItem"><button type="button" class="resultMain" data-act="detail:${j}">${pic(glyphOf(d))}<span><b>${esc(briefOf(d))}</b><small>${when}</small></span>${
-    left ? `<em class="left${hot ? ' hot' : ''}">${left}</em>` : ''
-  }</button>${tail}</div>`;
+  const { when, left } = dueOf(d, scope, showPosted);
+  return `<div class="resultItem"><button type="button" class="resultMain" data-act="detail:${j}">${pic(glyphOf(d))}<span><b>${esc(briefOf(d))}</b><small>${when}</small></span>${left}</button>${tail}</div>`;
 }
 const results = (ids, max, more = 'more') =>
   ids
@@ -183,7 +182,7 @@ function head() {
   if (isSheet(phase))
     return `<div class="widgethead sheethead"><b>${sheetName()}</b><div class="flex"></div>${btn('back', ic('close', 24, 2), 'ico', '닫기')}</div>`;
   if (isTabRoot(phase))
-    return `<div class="widgethead">${phase === 'start' ? `<img alt="" class="miniavatar" src="${art.face}">` : ''}<b>${heads[phase]}</b><div class="flex"></div>${btn(
+    return `<div class="widgethead">${phase === 'start' ? `<img alt="" class="miniavatar" src="${art.face}">` : ''}<b>${heads[phase]}</b><div class="flex"></div>${phase === 'agenda' ? todayButton() : ''}${btn(
       'menu',
       ic('menu', 24, 2),
       'ico',
@@ -199,7 +198,7 @@ const talk = hint =>
     draft,
   )}"><button aria-label="질문 보내기" class="submit" type="submit">${ic('up', 20, 2.6)}</button></form>`;
 const entry = () =>
-  ['ask', 'context'].includes(phase) ? `<div class="entry">${talk(phase === 'ask' ? '이어서 물어보세요' : '이 공지에 물어보세요')}</div>` : '';
+  ['ask', 'context'].includes(phase) ? `<div class="entry">${talk(phase === 'ask' ? '이어서 물어보세요' : '이 공지에 대해 물어보세요')}</div>` : '';
 const tabs = () => [
   ['home', 'home', '홈', 'start'],
   ['find', 'search', '찾기', 'find'],
@@ -281,7 +280,7 @@ const homeMenus = () => {
     'AI 비서에게 맡기기',
   )}</section><p class="prototype">${loaded ? '공지 ' + archive.length.toLocaleString('ko-KR') + '건에서 찾아요' : ''}<span>엑스윙 학생 팀 시제품</span></p>`;
 };
-const homeView = () => `<div class="pad home">${talk('궁금한 공지를 물어보세요')}<div class="homebody">${homeBody()}</div></div>`;
+const homeView = () => `<div class="pad home">${talk('궁금한 점을 물어보세요')}<div class="homebody">${homeBody()}</div></div>`;
 const toggle = (action, name, on) =>
   btn(action, `<span>${name}</span><i aria-hidden="true"></i>`, 'switchrow', '', `role="switch" aria-checked="${on}"`);
 const menuView = () =>
@@ -384,8 +383,11 @@ function savedView() {
   }</div>`;
 }
 
-/* ───────── 일정: 이번 주부터 다섯 주 ───────── */
-const weekStart = s => dayPlus(s, -new Date(s).getUTCDay());
+/* ───────── 일정: 한 달씩 ───────── */
+const thisMonth = () => clock().date.slice(0, 7);
+const monthPlus = (month, n) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5) - 1 + n)).toISOString().slice(0, 7);
+/** 다른 달이나 다른 날을 보고 있을 때만 나온다 */
+const todayButton = () => (calMonth || (calSel && calSel !== clock().date) ? btn('caltoday', '오늘', 'totoday') : '');
 function calendarView() {
   if (!loaded) return `<div class="pad calendar">${loading()}</div>`;
   const { grid, day } = calendarParts();
@@ -393,51 +395,51 @@ function calendarView() {
 }
 function calendarParts() {
   const { date: today } = clock();
-  const from = calFrom || weekStart(today),
-    days = Array.from({ length: 35 }, (_, i) => dayPlus(from, i)),
-    to = days[34];
+  const month = calMonth || thisMonth(),
+    [y, m] = month.split('-').map(Number),
+    blank = new Date(month + '-01').getUTCDay(), // 1일 앞에 비워 둘 칸
+    size = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const map = new Map();
   for (const j of archive) {
     const d = docAt(j),
       day = d[calScope];
-    if (!['open', 'upcoming', 'closed'].includes(d.state) || !day || day < from || day > to || !noticeDay(day)) continue;
+    if (!['open', 'upcoming', 'closed'].includes(d.state) || !day?.startsWith(month) || !noticeDay(day)) continue;
     if (!map.has(day)) map.set(day, []);
     map.get(day).push(j);
   }
-  const keys = [...map.keys()].sort(),
-    here = from <= today && today <= to;
-  const active = calSel >= from && calSel <= to ? calSel : keys.find(k => k >= today) || keys[0] || '';
-  const sum = keys.filter(k => !here || k >= today).reduce((n, k) => n + map.get(k).length, 0);
+  const keys = [...map.keys()].sort();
+  // 고른 날이 없으면 앞으로 올 첫 일정, 이번 달에 남은 일정이 없으면 오늘, 지난달이면 그달의 첫 일정
+  const active = calSel.startsWith(month) ? calSel : keys.find(k => k >= today) || (month === thisMonth() ? today : keys[0]) || '';
   const end = calScope === 'end',
-    past = to < today;
-  const verb = end ? (past ? '마감됐어요' : '마감돼요') : past ? '열렸어요' : '열려요';
-  const cells = days
-    .map(day => {
-      const n = +day.slice(8),
-        count = map.get(day)?.length || 0;
-      const under = count ? count + '건' : day === today ? '오늘' : n === 1 ? +day.slice(5, 7) + '월' : '';
-      return btn(
-        'calday:' + day,
-        `${n}<small>${under}</small>`,
-        [day < today && 'past', !count && 'none', day === active ? 'on' : day === today && 'today'].filter(Boolean).join(' '),
-        `${md(day)} ${wk(day)}요일${count ? ' 일정 ' + count + '건' : ''}`,
-        `aria-pressed="${day === active}"`,
-      );
-    })
-    .join('');
+    past = month < thisMonth();
+  const cells = Array.from({ length: size }, (_, i) => {
+    const day = dayPlus(month + '-01', i),
+      count = map.get(day)?.length || 0;
+    return btn(
+      'calday:' + day,
+      `${i + 1}<small>${count ? count + '건' : day === today ? '오늘' : ''}</small>`,
+      [day < today && 'past', !count && 'none', day === active ? 'on' : day === today && 'today'].filter(Boolean).join(' '),
+      `${md(day)} ${wk(day)}요일${count ? ' 일정 ' + count + '건' : ''}`,
+      `aria-pressed="${day === active}"`,
+    );
+  }).join('');
   const all = map.get(active) || [];
-  const grid = `<div class="caltop"><h2>${here ? '5주 안에' : longMD(from) + '부터<br>5주 동안'}<br><span class="key">${sum}건</span>이 ${verb}</h2><div class="seg" role="group" aria-label="날짜 기준">${nav(
-    'calmode:end',
-    '마감',
-    end,
-  )}${nav('calmode:start', '시작', !end)}</div></div><div class="calgrid">${[...'일월화수목금토'].map(t => `<b>${t}</b>`).join('')}${cells}</div><div class="calmove">${btn(
-    'calmove:-1',
-    ic('left', 18, 2.2) + '이전 5주',
-  )}${here && !calSel ? '' : btn('caltoday', '오늘')}${btn('calmove:1', '다음 5주' + ic('right', 18, 2.2))}</div>`;
+  const grid = `<div class="caltop"><div class="calnav">${btn('calmove:-1', ic('left', 22, 2.2), 'ico', '이전 달')}<h2>${y}년 ${m}월</h2>${btn(
+    'calmove:1',
+    ic('right', 22, 2.2),
+    'ico',
+    '다음 달',
+  )}</div>${wide ? todayButton() : ''}<div class="seg" role="group" aria-label="날짜 기준">${nav('calmode:end', '마감', end)}${nav(
+    'calmode:start',
+    '시작',
+    !end,
+  )}</div></div><div class="calgrid${blank + size > 35 ? ' six' : ''}">${[...'일월화수목금토'].map(t => `<b>${t}</b>`).join('')}${'<i></i>'.repeat(blank)}${cells}</div>`;
   const dayRows = (k, list) =>
     `<h3 class="grouphead">${wkDay(k)}</h3>${list.length ? list.map(j => record(j, calScope)).join('') : sub('이날은 일정이 없어요.')}`;
   const later = wide ? keys.filter(k => k > active) : [];
-  const day = active ? dayRows(active, all) + later.map(k => dayRows(k, map.get(k))).join('') : sub('이 기간에 확인된 일정이 없어요.');
+  const day = active
+    ? dayRows(active, all) + later.map(k => dayRows(k, map.get(k))).join('')
+    : sub(`${m}월에 ${end ? '마감' : '신청이 시작'}${past ? '된' : '되는'} 공지가 없어요.`);
   return { grid, day };
 }
 /** 달력에 넣을 일정. 시작일을 골랐으면 시작일을, 아니면 마감일을 쓴다 */
@@ -569,12 +571,12 @@ function compareView() {
     got = both.map(d => (d.quote === undefined ? null : digest(d, 14).list));
   const pick = side => {
     const d = both[side],
-      { when, left, hot } = dueOf(d);
+      { when, left } = dueOf(d);
     return `<div class="side"><label><select data-select="${side}" aria-label="${side ? '오른쪽' : '왼쪽'} 공지">${pool
       .map(j => `<option value="${j}"${j === compare[side] ? ' selected' : ''}>${esc(briefOf(docAt(j)))}</option>`)
       .join(
         '',
-      )}</select>${ic('down', 18, 2.2)}</label>${btn('detail:' + compare[side], `<b>${esc(briefOf(d))}</b><small>${when}</small>${left ? `<em class="left${hot ? ' hot' : ''}">${left}</em>` : ''}`)}</div>`;
+      )}</select>${ic('down', 18, 2.2)}</label>${btn('detail:' + compare[side], `<b>${esc(briefOf(d))}</b><small>${when}</small>${left}`)}</div>`;
   };
   const cell = (n, k) => {
     const rows = got[n].filter(r => r.k === k);
